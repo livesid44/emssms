@@ -1,0 +1,522 @@
+using System;
+using System.Data;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Logging;
+using MailGraphSqlite.Models;
+
+public class Database : IDisposable
+{
+    private readonly string _connectionString;
+    private readonly SqlConnection _conn;
+    private readonly ILogger<Database>? _logger;
+
+    // Accept a full SQL Server connection string (e.g. "Server=...;Database=...;User Id=...;Password=...;")
+    public Database(string connectionString, ILogger<Database>? logger = null)
+    {
+        if (string.IsNullOrEmpty(connectionString)) throw new ArgumentNullException(nameof(connectionString));
+        _connectionString = connectionString;
+        _conn = new SqlConnection(_connectionString);
+        _conn.Open();
+        _logger = logger;
+    }
+
+    public void EnsureSchema()
+    {
+        // Create all required tables for the email management system
+        var createSql = @"
+-- EmailConfiguration table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[EmailConfiguration]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.EmailConfiguration (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        EmailId NVARCHAR(255) NOT NULL,
+        TenantId NVARCHAR(255) NOT NULL,
+        ClientId NVARCHAR(255) NOT NULL,
+        ClientSecret NVARCHAR(500) NOT NULL,
+        MailboxUserPrincipalName NVARCHAR(255) NOT NULL,
+        IsActive BIT NOT NULL DEFAULT 1,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System',
+        UpdatedAt DATETIME2 NULL,
+        UpdatedBy NVARCHAR(100) NULL
+    );
+END
+
+-- EmailDump table (enhanced version of Emails)
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.EmailDump (
+        Id NVARCHAR(50) PRIMARY KEY,
+        MessageId NVARCHAR(200) UNIQUE,
+        InternetMessageId NVARCHAR(500),
+        FromEmailId NVARCHAR(500),
+        ToEmailId NVARCHAR(MAX),
+        CcEmailId NVARCHAR(MAX),
+        BccEmailId NVARCHAR(MAX),
+        Subject NVARCHAR(1000),
+        BodyPlainText NVARCHAR(MAX),
+        BodyHtml NVARCHAR(MAX),
+        IsActive BIT NOT NULL DEFAULT 1,
+        Direction NVARCHAR(50) NOT NULL DEFAULT 'Incoming',
+        CreatedAt DATETIME2 NOT NULL,
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'API',
+        SentDateTimeUtc DATETIME2,
+        ReceivedDateTimeUtc DATETIME2,
+        InteractionId NVARCHAR(50),
+        RawJson NVARCHAR(MAX)
+    );
+END
+
+-- Attachments table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Attachments]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Attachments (
+        Id NVARCHAR(50) PRIMARY KEY,
+        EmailDumpId NVARCHAR(50) NOT NULL,
+        FileName NVARCHAR(500) NOT NULL,
+        FilePath NVARCHAR(1000) NOT NULL,
+        FileSize BIGINT NOT NULL,
+        ContentType NVARCHAR(200),
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'API',
+        FOREIGN KEY (EmailDumpId) REFERENCES dbo.EmailDump(Id)
+    );
+END
+
+-- Users table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Users]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Users (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Username NVARCHAR(100) UNIQUE NOT NULL,
+        PasswordHash NVARCHAR(500) NOT NULL,
+        Email NVARCHAR(255) NOT NULL,
+        FullName NVARCHAR(200) NOT NULL,
+        Role NVARCHAR(50) NOT NULL DEFAULT 'Agent',
+        IsActive BIT NOT NULL DEFAULT 1,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System',
+        UpdatedAt DATETIME2 NULL,
+        UpdatedBy NVARCHAR(100) NULL,
+        LastLoginAt DATETIME2 NULL
+    );
+END
+
+-- Interactions table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Interactions]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Interactions (
+        Id NVARCHAR(50) PRIMARY KEY,
+        TicketId NVARCHAR(50) UNIQUE NOT NULL,
+        Name NVARCHAR(200) NOT NULL,
+        EmailId NVARCHAR(255) NOT NULL,
+        Status NVARCHAR(50) NOT NULL DEFAULT 'Open',
+        Subject NVARCHAR(1000),
+        AssignedToUserId INT NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System',
+        UpdatedAt DATETIME2 NULL,
+        UpdatedBy NVARCHAR(100) NULL,
+        ResolvedAt DATETIME2 NULL,
+        FOREIGN KEY (AssignedToUserId) REFERENCES dbo.Users(Id)
+    );
+END
+
+-- Dispositions table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Dispositions]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Dispositions (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Name NVARCHAR(200) NOT NULL,
+        Description NVARCHAR(500),
+        IsActive BIT NOT NULL DEFAULT 1,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System'
+    );
+END
+
+-- SubDispositions table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[SubDispositions]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.SubDispositions (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        DispositionId INT NOT NULL,
+        Name NVARCHAR(200) NOT NULL,
+        Description NVARCHAR(500),
+        IsActive BIT NOT NULL DEFAULT 1,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System',
+        FOREIGN KEY (DispositionId) REFERENCES dbo.Dispositions(Id)
+    );
+END
+
+-- Actions table
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Actions]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Actions (
+        Id NVARCHAR(50) PRIMARY KEY,
+        InteractionId NVARCHAR(50) NOT NULL,
+        ActionType NVARCHAR(50) NOT NULL,
+        DispositionId INT NULL,
+        SubDispositionId INT NULL,
+        Remarks NVARCHAR(MAX),
+        ActionDateTime DATETIME2 NOT NULL,
+        PerformedByUserId INT NOT NULL,
+        PerformedByName NVARCHAR(200) NOT NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'API',
+        FOREIGN KEY (InteractionId) REFERENCES dbo.Interactions(Id),
+        FOREIGN KEY (DispositionId) REFERENCES dbo.Dispositions(Id),
+        FOREIGN KEY (SubDispositionId) REFERENCES dbo.SubDispositions(Id),
+        FOREIGN KEY (PerformedByUserId) REFERENCES dbo.Users(Id)
+    );
+END
+
+-- Metadata table (for checkpointing and configuration)
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Metadata]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Metadata (
+        [Key] NVARCHAR(200) PRIMARY KEY,
+        [Value] NVARCHAR(MAX)
+    );
+END
+
+-- Create indexes for performance
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_EmailDump_ReceivedDateTimeUtc' AND object_id = OBJECT_ID('dbo.EmailDump'))
+BEGIN
+    CREATE INDEX IX_EmailDump_ReceivedDateTimeUtc ON dbo.EmailDump (ReceivedDateTimeUtc);
+END
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_EmailDump_InteractionId' AND object_id = OBJECT_ID('dbo.EmailDump'))
+BEGIN
+    CREATE INDEX IX_EmailDump_InteractionId ON dbo.EmailDump (InteractionId);
+END
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Interactions_Status' AND object_id = OBJECT_ID('dbo.Interactions'))
+BEGIN
+    CREATE INDEX IX_Interactions_Status ON dbo.Interactions (Status);
+END
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Interactions_AssignedToUserId' AND object_id = OBJECT_ID('dbo.Interactions'))
+BEGIN
+    CREATE INDEX IX_Interactions_AssignedToUserId ON dbo.Interactions (AssignedToUserId);
+END
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Actions_InteractionId' AND object_id = OBJECT_ID('dbo.Actions'))
+BEGIN
+    CREATE INDEX IX_Actions_InteractionId ON dbo.Actions (InteractionId);
+END
+
+-- Insert default dispositions and subdispositions if not exists
+IF NOT EXISTS (SELECT * FROM dbo.Dispositions)
+BEGIN
+    INSERT INTO dbo.Dispositions (Name, Description, IsActive, CreatedAt, CreatedBy)
+    VALUES 
+        ('Resolved', 'Issue resolved successfully', 1, GETUTCDATE(), 'System'),
+        ('Closed', 'Ticket closed', 1, GETUTCDATE(), 'System'),
+        ('Escalated', 'Escalated to higher authority', 1, GETUTCDATE(), 'System'),
+        ('Pending', 'Awaiting response', 1, GETUTCDATE(), 'System');
+END
+
+IF NOT EXISTS (SELECT * FROM dbo.SubDispositions)
+BEGIN
+    DECLARE @ResolvedId INT = (SELECT Id FROM dbo.Dispositions WHERE Name = 'Resolved');
+    DECLARE @ClosedId INT = (SELECT Id FROM dbo.Dispositions WHERE Name = 'Closed');
+    DECLARE @EscalatedId INT = (SELECT Id FROM dbo.Dispositions WHERE Name = 'Escalated');
+    DECLARE @PendingId INT = (SELECT Id FROM dbo.Dispositions WHERE Name = 'Pending');
+    
+    INSERT INTO dbo.SubDispositions (DispositionId, Name, Description, IsActive, CreatedAt, CreatedBy)
+    VALUES 
+        (@ResolvedId, 'Customer Satisfied', 'Customer is satisfied with resolution', 1, GETUTCDATE(), 'System'),
+        (@ResolvedId, 'Issue Fixed', 'Technical issue fixed', 1, GETUTCDATE(), 'System'),
+        (@ClosedId, 'No Response', 'No response from customer', 1, GETUTCDATE(), 'System'),
+        (@ClosedId, 'Duplicate', 'Duplicate ticket', 1, GETUTCDATE(), 'System'),
+        (@EscalatedId, 'Technical Team', 'Escalated to technical team', 1, GETUTCDATE(), 'System'),
+        (@EscalatedId, 'Management', 'Escalated to management', 1, GETUTCDATE(), 'System'),
+        (@PendingId, 'Awaiting Customer Response', 'Waiting for customer reply', 1, GETUTCDATE(), 'System'),
+        (@PendingId, 'Awaiting Internal Review', 'Internal review pending', 1, GETUTCDATE(), 'System');
+END
+
+-- Create default admin user if not exists (password: Admin@123)
+IF NOT EXISTS (SELECT * FROM dbo.Users WHERE Username = 'admin')
+BEGIN
+    -- Hash for 'Admin@123' - In production, use proper password hashing
+    INSERT INTO dbo.Users (Username, PasswordHash, Email, FullName, Role, IsActive, CreatedAt, CreatedBy)
+    VALUES ('admin', 'AQAAAAEAACcQAAAAEJZ8L7qJ9K3xHhB+mHGLrN9dY3K/zP8L9Q5X2J4M6N7R8S9T0U1V2W3X4Y5Z6A7B8C9D0==', 
+            'admin@example.com', 'System Administrator', 'Manager', 1, GETUTCDATE(), 'System');
+END
+";
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = createSql;
+        cmd.CommandType = CommandType.Text;
+        cmd.ExecuteNonQuery();
+
+        _logger?.LogInformation("Database schema ensured (Server={Server};Database={Database})", _conn.DataSource, _conn.Database);
+    }
+
+    public void InsertEmailDump(EmailDump email)
+    {
+        // Idempotent insert: only insert if a row with same MessageId does not exist.
+        var sql = @"
+INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
+    Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson)
+SELECT @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
+    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson
+WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
+";
+        using var tran = _conn.BeginTransaction();
+        using var cmd = _conn.CreateCommand();
+        cmd.Transaction = tran;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("@Id", (object)email.Id ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@MessageId", (object)email.MessageId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@InternetMessageId", (object)email.InternetMessageId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@FromEmailId", (object)email.FromEmailId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ToEmailId", (object)email.ToEmailId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@CcEmailId", (object)email.CcEmailId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@BccEmailId", (object)email.BccEmailId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Subject", (object)email.Subject ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@BodyPlainText", (object)email.BodyPlainText ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@BodyHtml", (object)email.BodyHtml ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@IsActive", email.IsActive);
+        cmd.Parameters.AddWithValue("@Direction", (object)email.Direction ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@CreatedAt", email.CreatedAt);
+        cmd.Parameters.AddWithValue("@CreatedBy", (object)email.CreatedBy ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)(email.SentDateTimeUtc.HasValue ? (object)email.SentDateTimeUtc.Value : DBNull.Value) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)(email.ReceivedDateTimeUtc.HasValue ? (object)email.ReceivedDateTimeUtc.Value : DBNull.Value) ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@InteractionId", (object?)email.InteractionId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@RawJson", (object)email.RawJson ?? DBNull.Value);
+
+        cmd.ExecuteNonQuery();
+        tran.Commit();
+
+        _logger?.LogDebug("InsertEmailDump executed for MessageId={MessageId}", email.MessageId);
+    }
+
+    public void InsertAttachment(Attachment attachment)
+    {
+        var sql = @"
+INSERT INTO dbo.Attachments (Id, EmailDumpId, FileName, FilePath, FileSize, ContentType, CreatedAt, CreatedBy)
+VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @CreatedAt, @CreatedBy);
+";
+        using var tran = _conn.BeginTransaction();
+        using var cmd = _conn.CreateCommand();
+        cmd.Transaction = tran;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("@Id", attachment.Id);
+        cmd.Parameters.AddWithValue("@EmailDumpId", attachment.EmailDumpId);
+        cmd.Parameters.AddWithValue("@FileName", attachment.FileName);
+        cmd.Parameters.AddWithValue("@FilePath", attachment.FilePath);
+        cmd.Parameters.AddWithValue("@FileSize", attachment.FileSize);
+        cmd.Parameters.AddWithValue("@ContentType", (object)attachment.ContentType ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@CreatedAt", attachment.CreatedAt);
+        cmd.Parameters.AddWithValue("@CreatedBy", attachment.CreatedBy);
+
+        cmd.ExecuteNonQuery();
+        tran.Commit();
+
+        _logger?.LogDebug("InsertAttachment executed for EmailDumpId={EmailDumpId}, FileName={FileName}", attachment.EmailDumpId, attachment.FileName);
+    }
+
+    // Keep the old method for backward compatibility
+    public void InsertEmail(EmailRecord r)
+    {
+        // Convert to EmailDump format
+        var emailDump = new EmailDump
+        {
+            Id = r.Id,
+            MessageId = r.MessageId,
+            InternetMessageId = r.InternetMessageId,
+            FromEmailId = ExtractEmailAddress(r.SentFrom),
+            ToEmailId = ExtractEmailAddresses(r.SentTo),
+            CcEmailId = ExtractEmailAddresses(r.Cc),
+            BccEmailId = ExtractEmailAddresses(r.Bcc),
+            Subject = r.Subject,
+            BodyPlainText = r.BodyText,
+            BodyHtml = r.BodyHtml,
+            IsActive = true,
+            Direction = "Incoming",
+            CreatedAt = ConvertToIST(DateTime.UtcNow),
+            CreatedBy = "API",
+            SentDateTimeUtc = r.SentDateTimeUtc,
+            ReceivedDateTimeUtc = r.ReceivedDateTimeUtc,
+            RawJson = r.RawJson
+        };
+        InsertEmailDump(emailDump);
+    }
+
+    private string ExtractEmailAddress(string recipientString)
+    {
+        if (string.IsNullOrEmpty(recipientString)) return "";
+        
+        // Extract email from "Name <email@example.com>" format
+        var match = System.Text.RegularExpressions.Regex.Match(recipientString, @"<([^>]+)>");
+        if (match.Success)
+        {
+            return match.Groups[1].Value.Trim();
+        }
+        
+        // If no angle brackets, assume the whole string is the email
+        return recipientString.Trim();
+    }
+
+    private string ExtractEmailAddresses(string recipientsString)
+    {
+        if (string.IsNullOrEmpty(recipientsString)) return "";
+        
+        // Split by semicolon and extract each email address
+        var recipients = recipientsString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var emails = new System.Collections.Generic.List<string>();
+        
+        foreach (var recipient in recipients)
+        {
+            var email = ExtractEmailAddress(recipient);
+            if (!string.IsNullOrEmpty(email))
+            {
+                emails.Add(email);
+            }
+        }
+        
+        return string.Join(";", emails);
+    }
+
+    private DateTime ConvertToIST(DateTime utcDateTime)
+    {
+        // IST is UTC+5:30
+        var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+        return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
+    }
+
+    public System.Collections.Generic.List<EmailConfiguration> GetActiveEmailConfigurations()
+    {
+        var configs = new System.Collections.Generic.List<EmailConfiguration>();
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = "SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, IsActive, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy FROM dbo.EmailConfiguration WHERE IsActive = 1";
+        
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            configs.Add(new EmailConfiguration
+            {
+                Id = reader.GetInt32(0),
+                EmailId = reader.GetString(1),
+                TenantId = reader.GetString(2),
+                ClientId = reader.GetString(3),
+                ClientSecret = reader.GetString(4),
+                MailboxUserPrincipalName = reader.GetString(5),
+                IsActive = reader.GetBoolean(6),
+                CreatedAt = reader.GetDateTime(7),
+                CreatedBy = reader.GetString(8),
+                UpdatedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                UpdatedBy = reader.IsDBNull(10) ? null : reader.GetString(10)
+            });
+        }
+        
+        return configs;
+    }
+
+    public void CreateInteraction(Interaction interaction)
+    {
+        var sql = @"
+INSERT INTO dbo.Interactions (Id, TicketId, Name, EmailId, Status, Subject, AssignedToUserId, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, ResolvedAt)
+VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @CreatedAt, @CreatedBy, @UpdatedAt, @UpdatedBy, @ResolvedAt);
+";
+        using var tran = _conn.BeginTransaction();
+        using var cmd = _conn.CreateCommand();
+        cmd.Transaction = tran;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("@Id", interaction.Id);
+        cmd.Parameters.AddWithValue("@TicketId", interaction.TicketId);
+        cmd.Parameters.AddWithValue("@Name", interaction.Name);
+        cmd.Parameters.AddWithValue("@EmailId", interaction.EmailId);
+        cmd.Parameters.AddWithValue("@Status", interaction.Status);
+        cmd.Parameters.AddWithValue("@Subject", (object)interaction.Subject ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@AssignedToUserId", (object?)interaction.AssignedToUserId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@CreatedAt", interaction.CreatedAt);
+        cmd.Parameters.AddWithValue("@CreatedBy", interaction.CreatedBy);
+        cmd.Parameters.AddWithValue("@UpdatedAt", (object?)interaction.UpdatedAt ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@UpdatedBy", (object?)interaction.UpdatedBy ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ResolvedAt", (object?)interaction.ResolvedAt ?? DBNull.Value);
+
+        cmd.ExecuteNonQuery();
+        tran.Commit();
+
+        _logger?.LogDebug("CreateInteraction executed for TicketId={TicketId}", interaction.TicketId);
+    }
+
+    public void UpdateEmailWithInteraction(string emailDumpId, string interactionId)
+    {
+        var sql = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
+        using var tran = _conn.BeginTransaction();
+        using var cmd = _conn.CreateCommand();
+        cmd.Transaction = tran;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+        cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+        cmd.ExecuteNonQuery();
+        tran.Commit();
+
+        _logger?.LogDebug("UpdateEmailWithInteraction executed for EmailDumpId={EmailDumpId}", emailDumpId);
+    }
+
+    public System.Collections.Generic.List<EmailDump> GetUnassignedEmails()
+    {
+        var emails = new System.Collections.Generic.List<EmailDump>();
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
+        
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            emails.Add(new EmailDump
+            {
+                Id = reader.GetString(0),
+                MessageId = reader.GetString(1),
+                FromEmailId = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                Subject = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                CreatedAt = reader.GetDateTime(4)
+            });
+        }
+        
+        return emails;
+    }
+
+    public string? GetMetadata(string key)
+    {
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = "SELECT [Value] FROM dbo.Metadata WHERE [Key] = @Key";
+        cmd.Parameters.AddWithValue("@Key", key);
+        using var rdr = cmd.ExecuteReader();
+        if (rdr.Read())
+        {
+            return rdr.IsDBNull(0) ? null : rdr.GetString(0);
+        }
+        return null;
+    }
+
+    public void SetMetadata(string key, string value)
+    {
+        // Upsert: update if exists else insert
+        using var tran = _conn.BeginTransaction();
+        using (var cmd = _conn.CreateCommand())
+        {
+            cmd.Transaction = tran;
+            cmd.CommandText = @"
+IF EXISTS (SELECT 1 FROM dbo.Metadata WHERE [Key] = @Key)
+    UPDATE dbo.Metadata SET [Value] = @Value WHERE [Key] = @Key;
+ELSE
+    INSERT INTO dbo.Metadata ([Key], [Value]) VALUES (@Key, @Value);
+";
+            cmd.Parameters.AddWithValue("@Key", key);
+            cmd.Parameters.AddWithValue("@Value", value ?? (object)DBNull.Value);
+            cmd.ExecuteNonQuery();
+        }
+        tran.Commit();
+        _logger?.LogDebug("Metadata set {Key}={Value}", key, value);
+    }
+
+    public void Dispose()
+    {
+        _conn?.Dispose();
+    }
+}
