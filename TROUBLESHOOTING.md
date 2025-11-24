@@ -137,7 +137,12 @@ Request reached the end of the middleware pipeline without being handled
 
 **Solution**:
 
-1. **Verify Web API is running**:
+1. **Check what URL is being called** - The login page now shows the actual API URL being called at the bottom:
+   - Look for the message starting with "**Debug:** Calling API at:"
+   - Verify it shows: `http://localhost:5000/api/Auth/login`
+   - If it shows a different URL, check your appsettings.json
+
+2. **Verify Web API is running**:
    ```bash
    # Open a separate terminal
    cd EmailManagementAPI

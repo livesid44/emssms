@@ -79,14 +79,14 @@
 
         try
         {
-            var success = await AuthService.LoginAsync(loginModel.Username, loginModel.Password);
+            var (success, debugUrl) = await AuthService.LoginAsync(loginModel.Username, loginModel.Password);
             if (success)
             {
                 Navigation.NavigateTo("/tickets");
             }
             else
             {
-                errorMessage = "Invalid username or password";
+                errorMessage = $"Invalid username or password. URL called: {debugUrl}";
             }
         }
         catch (HttpRequestException ex)
