@@ -48,8 +48,42 @@
         <p>Loading tickets...</p>
     </div>
 }
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        <h4 class="alert-heading">Error Loading Tickets</h4>
+        <p>@errorMessage</p>
+        <hr>
+        <p class="mb-0">
+            <strong>Troubleshooting:</strong><br />
+            • Make sure the Web API is running on <code>http://localhost:5000</code><br />
+            • Check that interactions have been created from emails (run SQL/ManualInteractionCreation.sql)<br />
+            • Verify your authentication token is valid (try logging out and back in)<br />
+            • Check browser console (F12) for detailed error messages
+        </p>
+        <button class="btn btn-primary mt-3" @onclick="LoadTickets">Retry</button>
+    </div>
+}
+else if (tickets != null && tickets.Count == 0)
+{
+    <div class="alert alert-info" role="alert">
+        <h4 class="alert-heading">No Tickets Found</h4>
+        <p>There are currently no tickets in the system.</p>
+        <hr>
+        <p class="mb-0">
+            <strong>To create tickets:</strong><br />
+            1. Make sure emails are being polled by the Windows Service<br />
+            2. Ensure interactions are created from emails - run <code>SQL/ManualInteractionCreation.sql</code> in SSMS<br />
+            3. Or wait for the InteractionCreationService to run (every 2 minutes)<br />
+            4. Check the SQL/README.md file for more details
+        </p>
+    </div>
+}
 else if (tickets != null)
 {
+    <div class="alert alert-success mb-3" role="alert">
+        <strong>@tickets.Count</strong> ticket(s) found
+    </div>
     <div class="table-responsive">
         <table class="table table-hover">
             <thead>
@@ -95,6 +129,7 @@ else if (tickets != null)
     private List<InteractionDto>? tickets;
     private string statusFilter = "";
     private bool isLoading = false;
+    private string errorMessage = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -104,14 +139,19 @@ else if (tickets != null)
     private async Task LoadTickets()
     {
         isLoading = true;
+        errorMessage = "";
         try
         {
-            var endpoint = $"/api/Interactions{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            var endpoint = $"/Interactions{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
             tickets = await ApiService.GetAsync<List<InteractionDto>>(endpoint);
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Cannot connect to API: {ex.Message}. Make sure the Web API is running on http://localhost:5000";
         }
         catch (Exception ex)
         {
-            // Log error
+            errorMessage = $"Error loading tickets: {ex.Message}";
         }
         finally
         {
@@ -133,13 +173,13 @@ else if (tickets != null)
     {
         try
         {
-            var endpoint = $"/api/Interactions/export{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            var endpoint = $"/Interactions/export{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
             var bytes = await ApiService.GetBytesAsync(endpoint);
             // Download file logic
         }
         catch (Exception ex)
         {
-            // Log error
+            errorMessage = $"Error exporting tickets: {ex.Message}";
         }
     }
 

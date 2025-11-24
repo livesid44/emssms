@@ -11,6 +11,61 @@ This guide helps you resolve common issues when running the Email Management Sys
 
 ## Web Application Issues
 
+### Blank Page or No Tickets Showing
+
+**Symptom**: The Blazor web application loads but shows a blank page or "No Tickets Found" even though interactions exist in the database.
+
+**Root Causes**:
+1. Missing `appsettings.json` configuration file
+2. API connection issues
+3. Authentication problems
+4. No interactions created from emails
+
+**Solution**:
+
+1. **Verify `appsettings.json` exists** in `BlazorEmailUI/`:
+   ```json
+   {
+     "Logging": {
+       "LogLevel": {
+         "Default": "Information",
+         "Microsoft.AspNetCore": "Warning"
+       }
+     },
+     "AllowedHosts": "*",
+     "ApiSettings": {
+       "BaseUrl": "http://localhost:5000"
+     }
+   }
+   ```
+   
+   If this file is missing, create it with the above content.
+
+2. **Ensure Web API is running**:
+   ```bash
+   cd EmailManagementAPI
+   dotnet run
+   # Should show: Now listening on: http://localhost:5000
+   ```
+
+3. **Check browser console** (F12) for errors. Common errors:
+   - `Failed to fetch` = API not running
+   - `401 Unauthorized` = Login again
+   - `404 Not Found` = Wrong API URL
+
+4. **Verify interactions exist in database**:
+   ```sql
+   SELECT COUNT(*) FROM Interactions;
+   ```
+   
+   If count is 0, run `SQL/ManualInteractionCreation.sql` to create tickets from existing emails.
+
+5. **Try logging out and back in**:
+   - Clear browser storage (F12 → Application → Local Storage → Clear)
+   - Login again with: admin / Admin@123
+
+6. **Check the page shows error messages** - The updated Tickets page will now display specific error messages instead of a blank page.
+
 ### HTTP 404 Error on Login
 
 **Symptom**: When trying to login, you see:

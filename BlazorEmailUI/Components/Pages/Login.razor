@@ -1,5 +1,6 @@
 @page "/login"
 @using BlazorEmailUI.Services
+@using System.ComponentModel.DataAnnotations
 @inject AuthService AuthService
 @inject NavigationManager Navigation
 
@@ -88,9 +89,13 @@
                 errorMessage = "Invalid username or password";
             }
         }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Cannot connect to API. Make sure the Web API is running on http://localhost:5000. Error: {ex.Message}";
+        }
         catch (Exception ex)
         {
-            errorMessage = "An error occurred during login. Please try again.";
+            errorMessage = $"An error occurred during login: {ex.Message}";
         }
         finally
         {

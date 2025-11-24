@@ -25,7 +25,7 @@ namespace BlazorEmailUI.Services
             try
             {
                 var request = new LoginRequest { Username = username, Password = password };
-                var response = await _apiService.PostAsync<LoginRequest, LoginResponse>("/api/Auth/login", request);
+                var response = await _apiService.PostAsync<LoginRequest, LoginResponse>("/Auth/login", request);
 
                 if (response != null && !string.IsNullOrEmpty(response.Token))
                 {
