@@ -1,6 +1,7 @@
 @page "/emails/{Id}"
 @rendermode InteractiveServer
 @inject IEmailRepository EmailRepository
+@inject HtmlSanitizerService HtmlSanitizer
 @inject NavigationManager Navigation
 
 <PageTitle>Email Details</PageTitle>
@@ -95,7 +96,7 @@ else
                     @if (showHtml)
                     {
                         <div class="email-body-html">
-                            @((MarkupString)email.BodyHtml)
+                            @((MarkupString)sanitizedHtml)
                         </div>
                     }
                     else
@@ -126,6 +127,7 @@ else
     public string? Id { get; set; }
 
     private EmailRecord? email;
+    private string sanitizedHtml = "";
     private bool isLoading = true;
     private string? errorMessage;
     private bool showHtml = true;
@@ -150,6 +152,11 @@ else
         try
         {
             email = await EmailRepository.GetEmailByIdAsync(Id);
+            if (email != null)
+            {
+                // Sanitize HTML to prevent XSS attacks
+                sanitizedHtml = HtmlSanitizer.Sanitize(email.BodyHtml);
+            }
         }
         catch (Exception ex)
         {

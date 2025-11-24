@@ -1,5 +1,6 @@
 using MailGraph.Web.Components;
 using MailGraph.Shared.Data;
+using MailGraph.Shared.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,9 @@ if (string.IsNullOrEmpty(connectionString))
 }
 builder.Services.AddScoped<IEmailRepository>(sp => 
     new EmailRepository(connectionString, sp.GetService<ILogger<EmailRepository>>()));
+
+// Register HTML sanitizer service for XSS protection
+builder.Services.AddSingleton<HtmlSanitizerService>();
 
 var app = builder.Build();
 
