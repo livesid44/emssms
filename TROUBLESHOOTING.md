@@ -1,0 +1,384 @@
+# Troubleshooting Guide
+
+This guide helps you resolve common issues when running the Email Management System.
+
+## Table of Contents
+
+- [Web Application Issues](#web-application-issues)
+- [Web API Issues](#web-api-issues)
+- [Database Issues](#database-issues)
+- [Windows Service Issues](#windows-service-issues)
+
+## Web Application Issues
+
+### HTTP 404 Error on Login
+
+**Symptom**: When trying to login, you see:
+```
+Request finished HTTP/1.1 POST http://localhost:5000/api/Auth/login - 404 0 - 0.3354ms
+Request reached the end of the middleware pipeline without being handled
+```
+
+**Root Cause**: The Blazor web application cannot reach the Web API.
+
+**Solution**:
+
+1. **Verify Web API is running**:
+   ```bash
+   # Open a separate terminal
+   cd EmailManagementAPI
+   dotnet run
+   ```
+   
+   You should see:
+   ```
+   Now listening on: http://localhost:5000
+   ```
+
+2. **Verify the API URL in Blazor app**:
+   
+   Check `BlazorEmailUI/appsettings.json`:
+   ```json
+   {
+     "ApiSettings": {
+       "BaseUrl": "http://localhost:5000/api"
+     }
+   }
+   ```
+   
+   The port (5000) must match where your API is actually running!
+
+3. **Test API directly**:
+   
+   Open browser to: http://localhost:5000/swagger
+   
+   If this doesn't work, your API isn't running properly.
+
+4. **Restart both applications**:
+   ```bash
+   # Terminal 1 - Web API
+   cd EmailManagementAPI
+   dotnet run
+   
+   # Terminal 2 - Blazor UI (wait for API to start first!)
+   cd BlazorEmailUI
+   dotnet run
+   ```
+
+### Port Mismatch
+
+**Symptom**: Connection errors or timeouts
+
+**Cause**: The Blazor app is configured for the wrong API port.
+
+**Solution**:
+
+1. Check what port the API is using:
+   ```bash
+   cd EmailManagementAPI
+   dotnet run
+   # Look for "Now listening on: http://localhost:XXXXX"
+   ```
+
+2. Update `BlazorEmailUI/appsettings.json`:
+   ```json
+   {
+     "ApiSettings": {
+       "BaseUrl": "http://localhost:XXXXX/api"  // Use the actual port
+     }
+   }
+   ```
+
+3. Restart the Blazor app
+
+### CORS Errors
+
+**Symptom**: Browser console shows CORS policy errors
+
+**Solution**: The Web API already has CORS enabled with `AllowAll` policy. This shouldn't be an issue unless you modified the API configuration.
+
+Check `EmailManagementAPI/Program.cs` has:
+```csharp
+app.UseCors("AllowAll");
+```
+
+## Web API Issues
+
+### API Won't Start
+
+**Symptom**: Error when running `dotnet run` in EmailManagementAPI
+
+**Common Causes**:
+
+1. **Port already in use**:
+   ```
+   Error: Failed to bind to address http://localhost:5000: address already in use.
+   ```
+   
+   Solution: Kill the process using the port or change the port in `Properties/launchSettings.json`
+
+2. **Missing appsettings.json**:
+   ```
+   Could not find connection string 'DefaultConnection'
+   ```
+   
+   Solution: Copy the template:
+   ```bash
+   copy appsettings.template.json appsettings.json
+   ```
+
+3. **Database connection error**:
+   ```
+   A network-related or instance-specific error occurred
+   ```
+   
+   Solution: Verify SQL Server is running and connection string is correct in `appsettings.json`
+
+### Swagger Not Showing
+
+**Symptom**: http://localhost:5000/swagger shows 404
+
+**Cause**: Swagger is only enabled in Development mode
+
+**Solution**: Set environment variable:
+```bash
+# Windows Command Prompt
+set ASPNETCORE_ENVIRONMENT=Development
+dotnet run
+
+# Windows PowerShell
+$env:ASPNETCORE_ENVIRONMENT="Development"
+dotnet run
+
+# Linux/Mac
+export ASPNETCORE_ENVIRONMENT=Development
+dotnet run
+```
+
+## Database Issues
+
+### Cannot Connect to Database
+
+**Symptom**: 
+```
+A network-related or instance-specific error occurred while establishing a connection to SQL Server.
+The server was not found or was not accessible.
+```
+
+**Solutions**:
+
+1. **Verify SQL Server is running**:
+   ```powershell
+   # Check SQL Server service status
+   Get-Service -Name "MSSQL*"
+   
+   # Start if stopped
+   Start-Service -Name "MSSQL$SQLEXPRESS"
+   ```
+
+2. **Verify instance name**:
+   
+   Your connection string should match your actual SQL Server instance:
+   ```
+   Data Source=LAPTOP-KCLULSF0\SQLEXPRESS;Database=MailDb;...
+   ```
+   
+   To find your instance name, run:
+   ```sql
+   SELECT @@SERVERNAME
+   ```
+
+3. **Test connection with SQL Server Management Studio (SSMS)**:
+   - Open SSMS
+   - Connect using: `LAPTOP-KCLULSF0\SQLEXPRESS`
+   - If this fails, your SQL Server isn't accessible
+
+4. **Enable TCP/IP protocol**:
+   - Open SQL Server Configuration Manager
+   - Navigate to SQL Server Network Configuration
+   - Enable TCP/IP protocol
+   - Restart SQL Server service
+
+### Database Schema Not Created
+
+**Symptom**: Errors about missing tables when running the application
+
+**Solution**: The Windows Service or API should create tables automatically on first run.
+
+If tables aren't created:
+
+1. **Run the Windows Service once**:
+   ```bash
+   cd mail-graph-sqlite
+   dotnet run
+   # Let it run for 10 seconds, then stop with Ctrl+C
+   ```
+
+2. **Verify tables were created**:
+   ```sql
+   USE MailDb;
+   SELECT * FROM INFORMATION_SCHEMA.TABLES;
+   ```
+
+3. **If database doesn't exist, create it**:
+   ```sql
+   CREATE DATABASE MailDb;
+   ```
+
+## Windows Service Issues
+
+### Service Won't Start
+
+**Symptom**: Error when running the service
+
+**Solutions**:
+
+1. **Check connection string**:
+   
+   Verify `appsettings.json` exists and has correct connection string:
+   ```bash
+   copy appsettings.template.json appsettings.json
+   ```
+
+2. **Verify Microsoft.Graph credentials**:
+   
+   The service needs valid Azure AD credentials to access Microsoft Graph API.
+   
+   Check `EmailConfiguration` table has valid entries:
+   ```sql
+   SELECT * FROM EmailConfiguration;
+   ```
+
+3. **Check logs**:
+   
+   Look in the `logs` folder for error details.
+
+## IIS Deployment Issues
+
+### HTTP Error 500.19 (Error Code 0x8007000d)
+
+**Symptom**: Internal Server Error when accessing IIS-hosted site
+
+**Cause**: ASP.NET Core Module not installed
+
+**Solution**:
+1. Download and install [ASP.NET Core 8.0 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. Restart IIS: `net stop was /y && net start w3svc`
+3. Verify AspNetCoreModuleV2 is installed in IIS modules
+
+**Complete IIS troubleshooting**: See `BlazorEmailUI/IIS_DEPLOYMENT_GUIDE.md`
+
+### HTTP Error 500.30
+
+**Symptom**: In-Process Start Failure
+
+**Solutions**:
+1. Enable stdout logging in web.config
+2. Check Event Viewer → Windows Logs → Application
+3. Verify appsettings.json exists in published folder
+4. Verify Web API URL is correct in appsettings.json
+
+### HTTP Error 502.5
+
+**Symptom**: Process Failure
+
+**Solutions**:
+1. Verify .NET 8.0 runtime is installed
+2. Check Application Pool is set to "No Managed Code"
+3. Verify folder permissions for IIS_IUSRS
+4. Check if Web API is accessible from IIS server
+
+## General Debugging Tips
+
+### Enable Detailed Logging
+
+Update `appsettings.json`:
+```json
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Debug",
+      "Microsoft.AspNetCore": "Information"
+    }
+  }
+}
+```
+
+### Test Components Independently
+
+1. **Test Database Connection**:
+   ```sql
+   -- Run in SSMS
+   SELECT @@VERSION;
+   USE MailDb;
+   SELECT * FROM Users;
+   ```
+
+2. **Test Web API**:
+   ```bash
+   cd EmailManagementAPI
+   dotnet run
+   # Open browser to http://localhost:5000/swagger
+   ```
+
+3. **Test Blazor UI**:
+   ```bash
+   cd BlazorEmailUI
+   dotnet run
+   # Open browser to https://localhost:7001
+   ```
+
+### Verify Prerequisites
+
+Ensure you have installed:
+- [ ] .NET 7.0 SDK (for Windows Service and Web API)
+- [ ] .NET 8.0 SDK (for Blazor UI)
+- [ ] SQL Server 2019 or later
+- [ ] SQL Server Management Studio (optional but recommended)
+- [ ] ASP.NET Core 8.0 Hosting Bundle (for IIS deployment)
+
+Check versions:
+```bash
+dotnet --list-sdks
+dotnet --list-runtimes
+```
+
+## Getting Help
+
+If you're still experiencing issues:
+
+1. Check the logs in the `logs` folder
+2. Review the documentation:
+   - QUICKSTART.md - Quick setup guide
+   - SETUP_GUIDE.md - Comprehensive guide
+   - BlazorEmailUI/README.md - Blazor-specific docs
+   - BlazorEmailUI/IIS_DEPLOYMENT_GUIDE.md - IIS deployment
+3. Verify all prerequisites are installed
+4. Test each component independently
+5. Enable debug logging for more details
+
+## Common Error Messages and Solutions
+
+| Error | Cause | Solution |
+|-------|-------|----------|
+| "404 Not Found" on /api/Auth/login | API not running or wrong URL | Start Web API, verify URL in appsettings.json |
+| "Connection refused" | Service not accessible | Check firewall, verify service is running |
+| "Login failed for user" | Database credentials wrong | Update connection string |
+| "Cannot open database" | Database doesn't exist | Create MailDb database |
+| "500.19 Error Code 0x8007000d" | ASP.NET Core Module missing | Install Hosting Bundle, restart IIS |
+| "Port already in use" | Another app using the port | Change port or stop other app |
+| "Token validation failed" | JWT configuration mismatch | Ensure API and Blazor use same JWT settings |
+
+## Quick Checklist
+
+Before reporting an issue, verify:
+
+- [ ] SQL Server is running
+- [ ] MailDb database exists
+- [ ] Connection strings are correct in all appsettings.json files
+- [ ] Web API is running on http://localhost:5000
+- [ ] Blazor UI appsettings.json points to http://localhost:5000/api
+- [ ] You can access http://localhost:5000/swagger
+- [ ] Both terminals (API and Blazor) are running
+- [ ] No firewall blocking the ports
+- [ ] All .NET SDKs are installed

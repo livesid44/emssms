@@ -54,14 +54,72 @@ Update `appsettings.json`:
 ```json
 {
   "ApiSettings": {
-    "BaseUrl": "http://localhost:5000"
+    "BaseUrl": "http://localhost:5000/api"
   }
 }
 ```
 
-The `BaseUrl` should point to your EmailManagementAPI instance.
+**IMPORTANT**: The `BaseUrl` should point to your EmailManagementAPI instance.
+
+### Common Configuration Issues
+
+#### Web API URL Mismatch
+**Symptom**: HTTP 404 errors when trying to login
+**Cause**: The Blazor app's `ApiSettings:BaseUrl` doesn't match the Web API's actual URL
+**Solution**: 
+1. Check where your Web API is running (look at the console output when you start it)
+2. Update `appsettings.json` to match:
+   ```json
+   {
+     "ApiSettings": {
+       "BaseUrl": "http://localhost:5000/api"  // Match your API port
+     }
+   }
+   ```
+3. **Restart the Blazor application** after changing appsettings.json
+
+#### API Not Running
+**Symptom**: Connection errors or 404 when accessing the app
+**Cause**: The EmailManagementAPI is not running
+**Solution**:
+1. Open a separate terminal/command prompt
+2. Navigate to EmailManagementAPI folder
+3. Run: `dotnet run`
+4. Wait for "Now listening on: http://localhost:5000"
+5. Then start the Blazor app in another terminal
+
+#### Port Already in Use
+**Symptom**: "Address already in use" error
+**Cause**: Another application is using the port
+**Solution**: 
+- Change the port in `Properties/launchSettings.json`
+- Or stop the other application using that port
 
 ## Running the Application
+
+**PREREQUISITE**: The EmailManagementAPI must be running before you start the Blazor app!
+
+### Step-by-Step Startup
+
+1. **Start the Web API first**:
+   ```bash
+   # Terminal 1
+   cd EmailManagementAPI
+   dotnet run
+   # Wait for: "Now listening on: http://localhost:5000"
+   ```
+
+2. **Then start the Blazor app**:
+   ```bash
+   # Terminal 2
+   cd BlazorEmailUI
+   dotnet run
+   # Navigate to: https://localhost:7001
+   ```
+
+3. **Verify API is accessible**:
+   - Open browser to: http://localhost:5000/swagger
+   - You should see the API documentation
 
 ### Development Mode
 
