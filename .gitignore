@@ -8,5 +8,8 @@ publish/
 logs/
 *.db
 *.sqlite
-appsettings.json
 secrets.json
+# Root appsettings.json for console app (contains secrets)
+/appsettings.json
+# Development appsettings files
+appsettings.Development.json

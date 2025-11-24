@@ -1,0 +1,37 @@
+﻿@page "/"
+
+<PageTitle>MailGraph - Email Management</PageTitle>
+
+<h1>Welcome to MailGraph</h1>
+
+<p class="lead">
+    A web application for viewing and managing emails fetched from Microsoft Graph API.
+</p>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">📧 View Emails</h5>
+                <p class="card-text">Browse and search through your synchronized emails from the mailbox.</p>
+                <a href="/emails" class="btn btn-primary">Go to Emails</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mt-4">
+    <h4>About</h4>
+    <p>
+        This application connects to emails stored in SQL Server that are synchronized from a Microsoft 365 mailbox 
+        via Microsoft Graph API using the companion console application.
+    </p>
+    <p>
+        Features:
+    </p>
+    <ul>
+        <li>View all synchronized emails with pagination</li>
+        <li>Search emails by subject, sender, recipient, or body content</li>
+        <li>View email details including HTML and plain text versions</li>
+    </ul>
+</div>

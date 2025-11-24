@@ -1,0 +1,170 @@
+@page "/emails/{Id}"
+@rendermode InteractiveServer
+@inject IEmailRepository EmailRepository
+@inject HtmlSanitizerService HtmlSanitizer
+@inject NavigationManager Navigation
+
+<PageTitle>Email Details</PageTitle>
+
+<div class="mb-3">
+    <a href="/emails" class="btn btn-secondary">
+        <span>← Back to Emails</span>
+    </a>
+</div>
+
+@if (isLoading)
+{
+    <div class="d-flex justify-content-center">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (errorMessage != null)
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+else if (email == null)
+{
+    <div class="alert alert-warning" role="alert">
+        Email not found.
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="card-header">
+            <h4 class="mb-0">@email.Subject</h4>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <strong>From:</strong>
+                    <p class="mb-1">@email.SentFrom</p>
+                </div>
+                <div class="col-md-6">
+                    <strong>Sent:</strong>
+                    <p class="mb-1">@email.SentDateTimeUtc?.ToString("yyyy-MM-dd HH:mm:ss") UTC</p>
+                </div>
+            </div>
+            
+            <div class="row mb-3">
+                <div class="col-md-6">
+                    <strong>To:</strong>
+                    <p class="mb-1">@email.SentTo</p>
+                </div>
+                <div class="col-md-6">
+                    <strong>Received:</strong>
+                    <p class="mb-1">@email.ReceivedDateTimeUtc?.ToString("yyyy-MM-dd HH:mm:ss") UTC</p>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(email.Cc))
+            {
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <strong>CC:</strong>
+                        <p class="mb-1">@email.Cc</p>
+                    </div>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(email.Bcc))
+            {
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <strong>BCC:</strong>
+                        <p class="mb-1">@email.Bcc</p>
+                    </div>
+                </div>
+            }
+
+            <hr />
+
+            <div class="mb-3">
+                <ul class="nav nav-tabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link @(showHtml ? "active" : "")" @onclick="@(() => showHtml = true)">HTML</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link @(!showHtml ? "active" : "")" @onclick="@(() => showHtml = false)">Plain Text</button>
+                    </li>
+                </ul>
+                <div class="tab-content border border-top-0 p-3">
+                    @if (showHtml)
+                    {
+                        <div class="email-body-html">
+                            @((MarkupString)sanitizedHtml)
+                        </div>
+                    }
+                    else
+                    {
+                        <pre class="email-body-text" style="white-space: pre-wrap; word-wrap: break-word;">@email.BodyText</pre>
+                    }
+                </div>
+            </div>
+
+            <hr />
+
+            <div class="mb-3">
+                <details>
+                    <summary class="btn btn-sm btn-outline-secondary">Show Message IDs</summary>
+                    <div class="mt-2 small text-muted">
+                        <p><strong>Internal ID:</strong> @email.Id</p>
+                        <p><strong>Graph Message ID:</strong> @email.MessageId</p>
+                        <p><strong>Internet Message ID:</strong> @email.InternetMessageId</p>
+                    </div>
+                </details>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string? Id { get; set; }
+
+    private EmailRecord? email;
+    private string sanitizedHtml = "";
+    private bool isLoading = true;
+    private string? errorMessage;
+    private bool showHtml = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmail();
+    }
+
+    private async Task LoadEmail()
+    {
+        if (string.IsNullOrEmpty(Id))
+        {
+            errorMessage = "No email ID provided.";
+            isLoading = false;
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            email = await EmailRepository.GetEmailByIdAsync(Id);
+            if (email != null)
+            {
+                // Sanitize HTML to prevent XSS attacks
+                sanitizedHtml = HtmlSanitizer.Sanitize(email.BodyHtml);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading email: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
