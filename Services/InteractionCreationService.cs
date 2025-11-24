@@ -1,0 +1,156 @@
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using MailGraphSqlite.Models;
+
+namespace MailGraphSqlite.Services
+{
+    public class InteractionCreationService : BackgroundService
+    {
+        private readonly ILogger<InteractionCreationService> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly ILoggerFactory _loggerFactory;
+        private Timer? _timer;
+
+        public InteractionCreationService(ILogger<InteractionCreationService> logger, IConfiguration configuration, ILoggerFactory loggerFactory)
+        {
+            _logger = logger;
+            _configuration = configuration;
+            _loggerFactory = loggerFactory;
+        }
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            _logger.LogInformation("Interaction Creation Service is starting.");
+
+            // Wait before first execution
+            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+
+            var pollingIntervalSeconds = _configuration.GetValue<int>("AppSettings:InteractionPollingIntervalSeconds", 120);
+            
+            _timer = new Timer(DoWork, null, TimeSpan.Zero, TimeSpan.FromSeconds(pollingIntervalSeconds));
+
+            // Keep the service running
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            }
+        }
+
+        private void DoWork(object? state)
+        {
+            try
+            {
+                _logger.LogInformation("Interaction creation cycle started at {Time}", DateTime.UtcNow);
+
+                var connString = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrWhiteSpace(connString))
+                {
+                    _logger.LogError("Missing ConnectionStrings:DefaultConnection in configuration");
+                    return;
+                }
+
+                using var db = new Database(connString, _loggerFactory.CreateLogger<Database>());
+
+                // Get emails without interactions
+                var unassignedEmails = db.GetUnassignedEmails();
+                _logger.LogInformation("Found {Count} emails without interactions", unassignedEmails.Count);
+
+                foreach (var email in unassignedEmails)
+                {
+                    try
+                    {
+                        CreateInteractionFromEmail(email, db);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error creating interaction for email {MessageId}", email.MessageId);
+                    }
+                }
+
+                _logger.LogInformation("Interaction creation cycle completed at {Time}", DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in interaction creation service");
+            }
+        }
+
+        private void CreateInteractionFromEmail(EmailDump email, Database db)
+        {
+            try
+            {
+                // Generate ticket ID
+                var ticketId = GenerateTicketId();
+
+                // Extract name from email address (use part before @)
+                var name = ExtractNameFromEmail(email.FromEmailId);
+
+                var interaction = new Interaction
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    TicketId = ticketId,
+                    Name = name,
+                    EmailId = email.FromEmailId,
+                    Status = "Open",
+                    Subject = email.Subject,
+                    AssignedToUserId = null,
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = "System",
+                    UpdatedAt = null,
+                    UpdatedBy = null,
+                    ResolvedAt = null
+                };
+
+                db.CreateInteraction(interaction);
+                db.UpdateEmailWithInteraction(email.Id, interaction.Id);
+
+                _logger.LogInformation("Created interaction {TicketId} for email from {FromEmail}", ticketId, email.FromEmailId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error creating interaction for email {MessageId}", email.MessageId);
+                throw;
+            }
+        }
+
+        private string GenerateTicketId()
+        {
+            // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
+            var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
+            var randomPart = new Random().Next(10000, 99999);
+            return $"TKT-{datePart}-{randomPart}";
+        }
+
+        private string ExtractNameFromEmail(string email)
+        {
+            if (string.IsNullOrEmpty(email)) return "Unknown";
+
+            var atIndex = email.IndexOf('@');
+            if (atIndex > 0)
+            {
+                var localPart = email.Substring(0, atIndex);
+                // Capitalize first letter
+                return char.ToUpper(localPart[0]) + localPart.Substring(1);
+            }
+
+            return email;
+        }
+
+        public override async Task StopAsync(CancellationToken stoppingToken)
+        {
+            _logger.LogInformation("Interaction Creation Service is stopping.");
+            _timer?.Change(Timeout.Infinite, 0);
+            await base.StopAsync(stoppingToken);
+        }
+
+        public override void Dispose()
+        {
+            _timer?.Dispose();
+            base.Dispose();
+        }
+    }
+}

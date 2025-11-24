@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -11,6 +12,7 @@ using Microsoft.Graph.Models;
 using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using MailGraphSqlite.Models;
 
 public class GraphHelper
 {
@@ -111,25 +113,35 @@ public class GraphHelper
                     {
                         string rawJson = SerializeMessage(msg);
 
-                        var record = new EmailRecord
+                        var emailDump = new EmailDump
                         {
                             Id = Guid.NewGuid().ToString(),
                             MessageId = msg.Id ?? "",
                             InternetMessageId = msg.InternetMessageId ?? "",
+                            FromEmailId = ExtractEmailAddress(RecipientToString(msg.From)),
+                            ToEmailId = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients)),
+                            CcEmailId = ExtractEmailAddresses(RecipientsToString(msg.CcRecipients)),
+                            BccEmailId = ExtractEmailAddresses(RecipientsToString(msg.BccRecipients)),
                             Subject = msg.Subject ?? "",
+                            BodyPlainText = ExtractPlainText(msg.Body?.Content ?? ""),
                             BodyHtml = msg.Body?.Content ?? "",
-                            BodyText = ExtractPlainText(msg.Body?.Content ?? ""),
-                            SentTo = RecipientsToString(msg.ToRecipients),
-                            SentFrom = RecipientToString(msg.From),
-                            Cc = RecipientsToString(msg.CcRecipients),
-                            Bcc = RecipientsToString(msg.BccRecipients),
+                            IsActive = true,
+                            Direction = "Incoming",
+                            CreatedAt = ConvertToIST(DateTime.UtcNow),
+                            CreatedBy = "API",
                             SentDateTimeUtc = msg.SentDateTime?.UtcDateTime,
                             ReceivedDateTimeUtc = msg.ReceivedDateTime?.UtcDateTime,
                             RawJson = rawJson
                         };
 
-                        _db.InsertEmail(record);
-                        _logger.LogInformation("Saved message {MessageId} received {ReceivedDate}", record.MessageId, record.ReceivedDateTimeUtc);
+                        _db.InsertEmailDump(emailDump);
+                        _logger.LogInformation("Saved message {MessageId} received {ReceivedDate}", emailDump.MessageId, emailDump.ReceivedDateTimeUtc);
+
+                        // Download and save attachments
+                        if (msg.HasAttachments == true)
+                        {
+                            await DownloadAndSaveAttachments(msg.Id, emailDump.Id);
+                        }
                     }
                     catch (Exception exMsg)
                     {
@@ -206,6 +218,123 @@ public class GraphHelper
         {
             _logger.LogWarning(ex, "Failed to serialize message {Id} to JSON; storing minimal metadata", msg?.Id);
             return $"{{\"id\":\"{msg?.Id}\",\"subject\":\"{msg?.Subject?.Replace("\"", "\\\"")}\"}}";
+        }
+    }
+
+    private async Task DownloadAndSaveAttachments(string? messageId, string emailDumpId)
+    {
+        if (string.IsNullOrEmpty(messageId)) return;
+
+        try
+        {
+            var attachments = await _graph.Users[_settings.MailboxUserPrincipalName]
+                .Messages[messageId]
+                .Attachments
+                .GetAsync();
+
+            if (attachments?.Value == null) return;
+
+            // Ensure attachment storage directory exists
+            var attachmentBasePath = _settings.AttachmentStoragePath ?? "Attachments";
+            var emailAttachmentPath = Path.Combine(attachmentBasePath, emailDumpId);
+            Directory.CreateDirectory(emailAttachmentPath);
+
+            foreach (var attachment in attachments.Value)
+            {
+                if (attachment is FileAttachment fileAttachment)
+                {
+                    await SaveFileAttachment(fileAttachment, emailDumpId, emailAttachmentPath);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error downloading attachments for message {MessageId}", messageId);
+        }
+    }
+
+    private async Task SaveFileAttachment(FileAttachment fileAttachment, string emailDumpId, string storagePath)
+    {
+        try
+        {
+            var fileName = fileAttachment.Name ?? "unknown_attachment";
+            var filePath = Path.Combine(storagePath, fileName);
+
+            // Save file content
+            if (fileAttachment.ContentBytes != null)
+            {
+                await File.WriteAllBytesAsync(filePath, fileAttachment.ContentBytes);
+
+                // Save attachment metadata to database
+                var attachmentRecord = new MailGraphSqlite.Models.Attachment
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    EmailDumpId = emailDumpId,
+                    FileName = fileName,
+                    FilePath = filePath,
+                    FileSize = fileAttachment.Size ?? 0,
+                    ContentType = fileAttachment.ContentType ?? "application/octet-stream",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = "API"
+                };
+
+                _db.InsertAttachment(attachmentRecord);
+                _logger.LogInformation("Saved attachment {FileName} for email {EmailDumpId}", fileName, emailDumpId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving attachment {FileName}", fileAttachment.Name);
+        }
+    }
+
+    private string ExtractEmailAddress(string recipientString)
+    {
+        if (string.IsNullOrEmpty(recipientString)) return "";
+        
+        // Extract email from "Name <email@example.com>" format
+        var match = System.Text.RegularExpressions.Regex.Match(recipientString, @"<([^>]+)>");
+        if (match.Success)
+        {
+            return match.Groups[1].Value.Trim();
+        }
+        
+        // If no angle brackets, assume the whole string is the email
+        return recipientString.Trim();
+    }
+
+    private string ExtractEmailAddresses(string recipientsString)
+    {
+        if (string.IsNullOrEmpty(recipientsString)) return "";
+        
+        // Split by semicolon and extract each email address
+        var recipients = recipientsString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var emails = new List<string>();
+        
+        foreach (var recipient in recipients)
+        {
+            var email = ExtractEmailAddress(recipient);
+            if (!string.IsNullOrEmpty(email))
+            {
+                emails.Add(email);
+            }
+        }
+        
+        return string.Join(";", emails);
+    }
+
+    private DateTime ConvertToIST(DateTime utcDateTime)
+    {
+        try
+        {
+            // IST is UTC+5:30
+            var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+            return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
+        }
+        catch
+        {
+            // Fallback if timezone not found (e.g., on Linux)
+            return utcDateTime.AddHours(5).AddMinutes(30);
         }
     }
 
