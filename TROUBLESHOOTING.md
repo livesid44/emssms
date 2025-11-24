@@ -357,6 +357,97 @@ If you're still experiencing issues:
 4. Test each component independently
 5. Enable debug logging for more details
 
+## Data Issues
+
+### No Tickets Showing in Web Application
+
+**Symptom**: Emails are stored in database (EmailDump table) but no tickets appear in the web application.
+
+**Root Cause**: Interactions (tickets) haven't been created from the emails. Emails need to be linked to Interaction records to appear in the web UI.
+
+**Solution**:
+
+**Option 1: Using SQL Script (Quickest)**
+
+1. Open SQL Server Management Studio
+2. Open the file: `SQL/ManualInteractionCreation.sql`
+3. Execute the entire script
+4. Verify interactions were created
+
+**Option 2: Using SQL Server Agent Job (Automated)**
+
+1. Create the stored procedure:
+   - Open and run `SQL/CreateInteractionsFromEmails.sql`
+
+2. Create the SQL Agent Job:
+   - Open and run `SQL/CreateSQLAgentJob.sql`
+   - This will create a job that runs every 2 minutes
+
+3. Manually trigger the job (or wait 2 minutes):
+   ```sql
+   EXEC msdb.dbo.sp_start_job @job_name = N'CreateInteractionsFromEmails';
+   ```
+
+4. Check job history:
+   ```sql
+   SELECT TOP 10
+       job.name,
+       history.run_date,
+       history.run_time,
+       CASE history.run_status
+           WHEN 1 THEN 'Succeeded'
+           WHEN 0 THEN 'Failed'
+       END AS Status,
+       history.message
+   FROM msdb.dbo.sysjobs job
+   INNER JOIN msdb.dbo.sysjobhistory history ON job.job_id = history.job_id
+   WHERE job.name = 'CreateInteractionsFromEmails'
+   ORDER BY history.run_date DESC, history.run_time DESC;
+   ```
+
+**Option 3: Using Windows Service (Production Recommended)**
+
+The Windows Service (`InteractionCreationService`) should automatically create interactions every 2 minutes. If it's not working:
+
+1. Verify the service is running:
+   - Check Windows Services
+   - Or run the console application directly for testing
+
+2. Check the logs at `logs/email-service.log`:
+   ```
+   Look for: "Interaction creation cycle started"
+   ```
+
+3. Verify configuration in `appsettings.json`:
+   ```json
+   {
+     "AppSettings": {
+       "InteractionPollingIntervalSeconds": 120
+     }
+   }
+   ```
+
+**Verification**:
+
+After running any option, verify with SQL:
+
+```sql
+-- Check if interactions were created
+SELECT COUNT(*) AS TotalInteractions FROM dbo.Interactions;
+
+-- View recent interactions
+SELECT TOP 10 TicketId, Name, EmailId, Subject, Status, CreatedAt
+FROM dbo.Interactions
+ORDER BY CreatedAt DESC;
+
+-- Check emails still without interactions
+SELECT COUNT(*) AS EmailsWithoutInteractions
+FROM dbo.EmailDump
+WHERE InteractionId IS NULL AND Direction = 'Incoming';
+```
+
+**See Also**: Check the `SQL/README.md` file for complete documentation on all three methods.
+
 ## Common Error Messages and Solutions
 
 | Error | Cause | Solution |
@@ -368,6 +459,7 @@ If you're still experiencing issues:
 | "500.19 Error Code 0x8007000d" | ASP.NET Core Module missing | Install Hosting Bundle, restart IIS |
 | "Port already in use" | Another app using the port | Change port or stop other app |
 | "Token validation failed" | JWT configuration mismatch | Ensure API and Blazor use same JWT settings |
+| "No tickets in web app" | Interactions not created | Run SQL scripts or start Windows Service |
 
 ## Quick Checklist
 

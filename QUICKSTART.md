@@ -679,7 +679,35 @@ sc.exe create EmailManagementService binPath= "C:\EmailService\mail-graph-sqlite
 sc.exe start EmailManagementService
 ```
 
-### Issue 2: No Emails Being Retrieved
+### Issue 2: No Tickets Showing in Web Application
+
+**Symptoms**: Emails are in EmailDump table but no tickets appear in the web UI
+
+**Root Cause**: Interactions (tickets) haven't been created from the emails
+
+**Quick Fix**:
+```sql
+-- Option 1: Run manual SQL script (quickest)
+-- Open SQL Server Management Studio
+-- Run the file: SQL/ManualInteractionCreation.sql
+
+-- Option 2: Execute stored procedure directly
+-- First create it by running: SQL/CreateInteractionsFromEmails.sql
+-- Then execute:
+EXEC dbo.CreateInteractionsFromEmails @BatchSize = 100;
+
+-- Verify:
+SELECT COUNT(*) AS TotalInteractions FROM dbo.Interactions;
+SELECT TOP 10 TicketId, Subject, Status FROM dbo.Interactions ORDER BY CreatedAt DESC;
+```
+
+**Permanent Solution**: Set up automatic interaction creation:
+- **Option A**: Ensure Windows Service is running (InteractionCreationService runs every 2 minutes)
+- **Option B**: Set up SQL Server Agent Job (see `SQL/CreateSQLAgentJob.sql`)
+
+See `SQL/README.md` for complete documentation.
+
+### Issue 3: No Emails Being Retrieved
 
 **Symptoms**: EmailDump table is empty after several minutes
 
