@@ -126,7 +126,7 @@
     {
         try
         {
-            interaction = await ApiService.GetAsync<InteractionDto>($"/api/Interactions/{Id}");
+            interaction = await ApiService.GetAsync<InteractionDto>($"Interactions/{Id}");
         }
         catch { }
     }
@@ -135,7 +135,7 @@
     {
         try
         {
-            emails = await ApiService.GetAsync<List<EmailDto>>($"/api/Interactions/{Id}/emails");
+            emails = await ApiService.GetAsync<List<EmailDto>>($"Interactions/{Id}/emails");
         }
         catch { }
     }
@@ -150,7 +150,7 @@
         try
         {
             actionModel.InteractionId = Id;
-            await ApiService.PostAsync("/api/Actions", actionModel);
+            await ApiService.PostAsync("Actions", actionModel);
             actionModel = new RecordActionRequest();
             await LoadInteraction();
         }

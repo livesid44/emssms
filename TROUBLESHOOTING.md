@@ -122,11 +122,18 @@ This guide helps you resolve common issues when running the Email Management Sys
 
 **Symptom**: When trying to login, you see:
 ```
+Cannot connect to API. Error: Response status code does not indicate success: 404 (Not Found).
+```
+OR in the Web API logs:
+```
 Request finished HTTP/1.1 POST http://localhost:5000/api/Auth/login - 404 0 - 0.3354ms
 Request reached the end of the middleware pipeline without being handled
 ```
 
-**Root Cause**: The Blazor web application cannot reach the Web API.
+**Root Causes**:
+1. Web API is not running
+2. Incorrect API URL configuration
+3. API endpoint path misconfiguration (FIXED in latest commit)
 
 **Solution**:
 
@@ -142,12 +149,44 @@ Request reached the end of the middleware pipeline without being handled
    Now listening on: http://localhost:5000
    ```
 
-2. **Verify the API URL in Blazor app**:
+2. **Test API directly with Swagger**:
+   - Open http://localhost:5000/swagger in your browser
+   - Expand POST /api/Auth/login
+   - Click "Try it out"
+   - Enter: `{"username":"admin","password":"Admin@123"}`
+   - Click "Execute"
+   - You should get a 200 response with a token
+
+3. **Verify the API URL in Blazor app**:
    
    Check `BlazorEmailUI/appsettings.json`:
    ```json
    {
      "ApiSettings": {
+       "BaseUrl": "http://localhost:5000"
+     }
+   }
+   ```
+   
+   **IMPORTANT**: The BaseUrl should be `http://localhost:5000` WITHOUT `/api` at the end.
+   The `/api` prefix is automatically added by the Program.cs configuration.
+
+4. **Restart Blazor application** after making any configuration changes:
+   ```bash
+   # Stop the app (Ctrl+C) then restart
+   cd BlazorEmailUI
+   dotnet run
+   ```
+
+5. **Check browser console (F12)** to see the actual URL being called:
+   - Network tab should show: `POST http://localhost:5000/api/Auth/login`
+   - If you see a different URL, the configuration is incorrect
+
+6. **Verify both applications are running on correct ports**:
+   - Web API: http://localhost:5000 (or https://localhost:7000)
+   - Blazor UI: http://localhost:5001 (or https://localhost:7001)
+
+**Note**: The latest commit (f72cec9) fixed an issue where API endpoint paths had double slashes or incorrect `/api` prefixes. If you're still seeing 404 errors after pulling the latest changes, make sure to restart both the Web API and Blazor UI applications.
        "BaseUrl": "http://localhost:5000/api"
      }
    }

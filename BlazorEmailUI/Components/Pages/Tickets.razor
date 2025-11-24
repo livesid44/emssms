@@ -142,7 +142,7 @@ else if (tickets != null)
         errorMessage = "";
         try
         {
-            var endpoint = $"/Interactions{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            var endpoint = $"Interactions{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
             tickets = await ApiService.GetAsync<List<InteractionDto>>(endpoint);
         }
         catch (HttpRequestException ex)
