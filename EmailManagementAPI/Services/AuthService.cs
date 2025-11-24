@@ -55,10 +55,24 @@ namespace EmailManagementAPI.Services
             // - Microsoft.AspNetCore.Identity (PasswordHasher)
             // - Konscious.Security.Cryptography (Argon2)
             
-            // For demo purposes - simple comparison for default admin user
+            // For demo purposes - check for default admin password
             if (password == "Admin@123" && storedHash.StartsWith("AQAAAAEAACcQAAAAE"))
             {
                 return true;
+            }
+
+            // Simple Base64 encoded password check (for non-admin users)
+            try
+            {
+                var decodedHash = Encoding.UTF8.GetString(Convert.FromBase64String(storedHash));
+                if (password == decodedHash)
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // If decoding fails, fall through to direct comparison
             }
 
             // TODO: Implement proper password verification with timing-safe comparison

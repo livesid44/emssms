@@ -12,7 +12,31 @@ The Email Management System stores emails in the `EmailDump` table. To make thes
 
 ## Files
 
-### 1. CreateInteractionsFromEmails.sql
+### 1. VerifyAdminUser.sql (NEW)
+
+**Purpose**: Verifies the admin user exists and is properly configured in the database.
+
+**Features**:
+- Checks if admin user exists
+- Displays user status (Active/Inactive)
+- Shows role and email
+- Automatically creates admin user if missing
+- Lists all users in the system
+
+**Usage**:
+```sql
+-- Run this script in SQL Server Management Studio
+-- It will check the admin user and create it if needed
+-- Use file: SQL/VerifyAdminUser.sql
+```
+
+**When to use**:
+- Login fails with admin credentials
+- After fresh database setup
+- To verify user configuration
+- To troubleshoot authentication issues
+
+### 2. CreateInteractionsFromEmails.sql
 
 **Purpose**: Creates a stored procedure that processes emails and creates interactions.
 
@@ -31,7 +55,7 @@ The Email Management System stores emails in the `EmailDump` table. To make thes
 EXEC dbo.CreateInteractionsFromEmails @BatchSize = 100;
 ```
 
-### 2. CreateSQLAgentJob.sql
+### 3. CreateSQLAgentJob.sql
 
 **Purpose**: Creates a SQL Server Agent Job that runs the stored procedure every 2 minutes.
 
@@ -56,7 +80,7 @@ WHERE job.name = 'CreateInteractionsFromEmails'
 ORDER BY history.run_date DESC, history.run_time DESC;
 ```
 
-### 3. ManualInteractionCreation.sql
+### 4. ManualInteractionCreation.sql
 
 **Purpose**: One-time script to manually create interactions from existing emails.
 

@@ -66,6 +66,58 @@ This guide helps you resolve common issues when running the Email Management Sys
 
 6. **Check the page shows error messages** - The updated Tickets page will now display specific error messages instead of a blank page.
 
+### Login Fails with Error Message
+
+**Symptom**: Login page shows an error when using admin / Admin@123 credentials.
+
+**Root Causes**:
+1. Admin user not created in database
+2. Admin user exists but is inactive
+3. Database connection issue
+4. API authentication service error
+
+**Solution**:
+
+1. **Verify admin user exists and is active**:
+   ```sql
+   -- Run this in SQL Server Management Studio
+   SELECT Id, Username, Email, Role, IsActive 
+   FROM dbo.Users 
+   WHERE Username = 'admin';
+   ```
+   
+   Or run the verification script: `SQL/VerifyAdminUser.sql`
+
+2. **If user doesn't exist, create it**:
+   ```sql
+   INSERT INTO dbo.Users (Username, PasswordHash, Email, FullName, Role, IsActive, CreatedAt, CreatedBy)
+   VALUES ('admin', 'AQAAAAEAACcQAAAAEJZ8L7qJ9K3xHhB+mHGLrN9dY3K/zP8L9Q5X2J4M6N7R8S9T0U1V2W3X4Y5Z6A7B8C9D0==', 
+           'admin@example.com', 'System Administrator', 'Manager', 1, GETUTCDATE(), 'System');
+   ```
+
+3. **If user exists but IsActive = 0, activate it**:
+   ```sql
+   UPDATE dbo.Users SET IsActive = 1 WHERE Username = 'admin';
+   ```
+
+4. **Check Web API logs** for authentication errors:
+   - Look at console output where `dotnet run` is running
+   - Check for errors in the logs folder
+
+5. **Verify database connection**:
+   ```sql
+   -- Test basic connectivity
+   SELECT GETDATE() AS CurrentTime;
+   ```
+
+6. **Try logging in with exact credentials**:
+   - Username: `admin` (lowercase)
+   - Password: `Admin@123` (case-sensitive!)
+
+7. **Check browser console (F12)** for detailed error messages:
+   - Look for API response errors
+   - Check network tab for failed requests
+
 ### HTTP 404 Error on Login
 
 **Symptom**: When trying to login, you see:
