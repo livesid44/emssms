@@ -88,12 +88,23 @@ A comprehensive email management solution using Microsoft Graph API with Windows
 CREATE DATABASE MailDb;
 ```
 
-2. Update connection string in `appsettings.json` for both the Windows Service and Web API:
+2. Copy the template configuration files and update if needed:
+```bash
+# Windows Service - copy appsettings.template.json to appsettings.json
+copy appsettings.template.json appsettings.json
+
+# Web API - copy EmailManagementAPI/appsettings.template.json to appsettings.json
+copy EmailManagementAPI\appsettings.template.json EmailManagementAPI\appsettings.json
+```
+
+The template files include the connection string:
 ```json
 "ConnectionStrings": {
-  "DefaultConnection": "Server=your-server;Database=MailDb;User Id=your-user;Password=your-password;TrustServerCertificate=True;Encrypt=True;"
+  "DefaultConnection": "Data Source=LAPTOP-KCLULSF0\\SQLEXPRESS;Database=MailDb;Integrated Security=True;Persist Security Info=False;Pooling=False;MultipleActiveResultSets=False;Encrypt=False;TrustServerCertificate=False"
 }
 ```
+
+**Note:** Update the `Data Source` if your SQL Server instance name is different.
 
 3. The database schema will be created automatically on first run.
 

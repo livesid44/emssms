@@ -51,15 +51,26 @@ dotnet build
 
 **Step 3: Update Connection String (1 minute)**
 
-Create `appsettings.json` in the root folder:
+Copy the template configuration files:
+```bash
+# Windows Service configuration
+copy appsettings.template.json appsettings.json
+
+# Web API configuration
+cd EmailManagementAPI
+copy appsettings.template.json appsettings.json
+cd ..
+```
+
+The template files are pre-configured with the connection string:
 ```json
 {
   "ConnectionStrings": {
-    "DefaultConnection": "Server=localhost;Database=MailDb;Integrated Security=True;TrustServerCertificate=True;"
+    "DefaultConnection": "Data Source=LAPTOP-KCLULSF0\\SQLEXPRESS;Database=MailDb;Integrated Security=True;Persist Security Info=False;Pooling=False;MultipleActiveResultSets=False;Encrypt=False;TrustServerCertificate=False"
   },
   "AppSettings": {
-    "PollingIntervalSeconds": 300,
-    "InteractionPollingIntervalSeconds": 300,
+    "PollingIntervalSeconds": 60,
+    "InteractionPollingIntervalSeconds": 120,
     "AttachmentStoragePath": "C:\\EmailAttachments",
     "PageSize": 50,
     "LogFilePath": "logs/email-service.log",
@@ -67,6 +78,8 @@ Create `appsettings.json` in the root folder:
   }
 }
 ```
+
+**Note:** Update the connection string if your SQL Server instance name is different.
 
 **Step 4: Initialize Database (1 minute)**
 ```bash
@@ -201,7 +214,12 @@ WHERE dp.name = 'MailAppUser';
 
 #### 2.3 Connection String Examples
 
-**Windows Authentication (Recommended for local dev)**:
+**Windows Authentication with Named Instance (Current Configuration)**:
+```json
+"Data Source=LAPTOP-KCLULSF0\\SQLEXPRESS;Database=MailDb;Integrated Security=True;Persist Security Info=False;Pooling=False;MultipleActiveResultSets=False;Encrypt=False;TrustServerCertificate=False"
+```
+
+**Windows Authentication (Simplified)**:
 ```json
 "Server=localhost;Database=MailDb;Integrated Security=True;TrustServerCertificate=True;"
 ```
@@ -216,7 +234,7 @@ WHERE dp.name = 'MailAppUser';
 "Server=tcp:yourserver.database.windows.net,1433;Database=MailDb;User ID=youradmin;Password=YourPassword!;Encrypt=True;TrustServerCertificate=False;"
 ```
 
-**Named Instance**:
+**Named Instance (Generic)**:
 ```json
 "Server=localhost\\SQLEXPRESS;Database=MailDb;Integrated Security=True;TrustServerCertificate=True;"
 ```
