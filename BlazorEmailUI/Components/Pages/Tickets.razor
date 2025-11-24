@@ -1,0 +1,156 @@
+@page "/tickets"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject AuthService AuthService
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Tickets - Email Management System</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    <p>Redirecting to login...</p>
+    Navigation.NavigateTo("/login");
+    return;
+}
+
+<h3>Ticket Management</h3>
+
+<div class="mb-3">
+    <div class="row">
+        <div class="col-md-3">
+            <label>Status Filter</label>
+            <select @bind="statusFilter" class="form-select">
+                <option value="">All Status</option>
+                <option value="Open">Open</option>
+                <option value="Assigned">Assigned</option>
+                <option value="Resolved">Resolved</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label>&nbsp;</label>
+            <button class="btn btn-primary d-block" @onclick="LoadTickets">Apply Filter</button>
+        </div>
+        @if (AuthService.IsManager())
+        {
+            <div class="col-md-2 ms-auto">
+                <label>&nbsp;</label>
+                <button class="btn btn-success d-block" @onclick="ExportTickets">Export CSV</button>
+            </div>
+        }
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center">
+        <div class="spinner-border"></div>
+        <p>Loading tickets...</p>
+    </div>
+}
+else if (tickets != null)
+{
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Ticket ID</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Subject</th>
+                    <th>Status</th>
+                    <th>Assigned To</th>
+                    <th>Emails</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var ticket in tickets)
+                {
+                    <tr>
+                        <td><strong>@ticket.TicketId</strong></td>
+                        <td>@ticket.Name</td>
+                        <td>@ticket.EmailId</td>
+                        <td>@(ticket.Subject ?? "N/A")</td>
+                        <td><span class="badge bg-@GetStatusColor(ticket.Status)">@ticket.Status</span></td>
+                        <td>@(ticket.AssignedToUserName ?? "Unassigned")</td>
+                        <td><span class="badge bg-info">@ticket.EmailCount</span></td>
+                        <td>@ticket.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" @onclick="() => ViewInteraction(ticket.Id)">View</button>
+                            @if (AuthService.IsManager() && ticket.Status != "Resolved")
+                            {
+                                <button class="btn btn-sm btn-secondary" @onclick="() => ShowAssignModal(ticket.Id)">Assign</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<InteractionDto>? tickets;
+    private string statusFilter = "";
+    private bool isLoading = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTickets();
+    }
+
+    private async Task LoadTickets()
+    {
+        isLoading = true;
+        try
+        {
+            var endpoint = $"/api/Interactions{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            tickets = await ApiService.GetAsync<List<InteractionDto>>(endpoint);
+        }
+        catch (Exception ex)
+        {
+            // Log error
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ViewInteraction(string id)
+    {
+        Navigation.NavigateTo($"/interaction/{id}");
+    }
+
+    private void ShowAssignModal(string id)
+    {
+        // Implement assign modal
+    }
+
+    private async Task ExportTickets()
+    {
+        try
+        {
+            var endpoint = $"/api/Interactions/export{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            var bytes = await ApiService.GetBytesAsync(endpoint);
+            // Download file logic
+        }
+        catch (Exception ex)
+        {
+            // Log error
+        }
+    }
+
+    private string GetStatusColor(string status)
+    {
+        return status switch
+        {
+            "Open" => "primary",
+            "Assigned" => "warning",
+            "Resolved" => "success",
+            _ => "secondary"
+        };
+    }
+}

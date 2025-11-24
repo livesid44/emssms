@@ -1,0 +1,159 @@
+@page "/interaction/{id}"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject AuthService AuthService
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Interaction Details - Email Management System</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+
+<div class="mb-3">
+    <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/tickets")'>← Back to Tickets</button>
+</div>
+
+@if (interaction != null)
+{
+    <div class="card mb-3">
+        <div class="card-header">
+            <h4>Ticket: @interaction.TicketId</h4>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-3">
+                    <strong>Name:</strong> @interaction.Name
+                </div>
+                <div class="col-md-3">
+                    <strong>Email:</strong> @interaction.EmailId
+                </div>
+                <div class="col-md-3">
+                    <strong>Status:</strong> <span class="badge bg-primary">@interaction.Status</span>
+                </div>
+                <div class="col-md-3">
+                    <strong>Created:</strong> @interaction.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between">
+            <h5>Email Thread</h5>
+            <button class="btn btn-sm btn-primary" @onclick="ShowReplyModal">Reply</button>
+        </div>
+        <div class="card-body">
+            @if (emails != null)
+            {
+                @foreach (var email in emails)
+                {
+                    <div class="email-item mb-3 p-3 border rounded">
+                        <div class="d-flex justify-content-between mb-2">
+                            <div>
+                                <strong>@email.FromEmailId</strong>
+                                <div class="text-muted small">To: @email.ToEmailId</div>
+                            </div>
+                            <div>
+                                <span class="badge bg-@(email.Direction == "Incoming" ? "info" : "warning")">@email.Direction</span>
+                                <span class="text-muted small">@email.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
+                            </div>
+                        </div>
+                        <div><strong>@email.Subject</strong></div>
+                        <div class="mt-2">@((MarkupString)(email.BodyPlainText ?? email.BodyHtml))</div>
+                        @if (email.Attachments.Any())
+                        {
+                            <div class="mt-2 pt-2 border-top">
+                                <strong>Attachments (@email.Attachments.Count):</strong>
+                                @foreach (var att in email.Attachments)
+                                {
+                                    <span class="badge bg-light text-dark ms-2">📎 @att.FileName (@(att.FileSize / 1024) KB)</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h5>Record Action</h5>
+        </div>
+        <div class="card-body">
+            <EditForm Model="@actionModel" OnValidSubmit="@HandleRecordAction">
+                <div class="row">
+                    <div class="col-md-4">
+                        <label>Action Type</label>
+                        <InputSelect @bind-Value="actionModel.ActionType" class="form-select">
+                            <option value="">Select Action</option>
+                            <option value="Forward">Forward</option>
+                            <option value="Resolve">Resolve</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-8">
+                        <label>Remarks</label>
+                        <InputTextArea @bind-Value="actionModel.Remarks" class="form-control" rows="2" />
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-primary">Record Action</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Id { get; set; } = "";
+
+    private InteractionDto? interaction;
+    private List<EmailDto>? emails;
+    private RecordActionRequest actionModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadInteraction();
+        await LoadEmails();
+    }
+
+    private async Task LoadInteraction()
+    {
+        try
+        {
+            interaction = await ApiService.GetAsync<InteractionDto>($"/api/Interactions/{Id}");
+        }
+        catch { }
+    }
+
+    private async Task LoadEmails()
+    {
+        try
+        {
+            emails = await ApiService.GetAsync<List<EmailDto>>($"/api/Interactions/{Id}/emails");
+        }
+        catch { }
+    }
+
+    private void ShowReplyModal()
+    {
+        // Implement reply modal
+    }
+
+    private async Task HandleRecordAction()
+    {
+        try
+        {
+            actionModel.InteractionId = Id;
+            await ApiService.PostAsync("/api/Actions", actionModel);
+            actionModel = new RecordActionRequest();
+            await LoadInteraction();
+        }
+        catch { }
+    }
+}

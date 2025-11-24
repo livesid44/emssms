@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Remove="EmailManagementAPI/**/*.cs" />
     <Compile Remove="WebFrontend/**/*" />
+    <Compile Remove="BlazorEmailUI/**/*.cs" />
   </ItemGroup>
 
   <ItemGroup>
