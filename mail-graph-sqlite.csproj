@@ -8,6 +8,22 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Exclude subdirectory projects from compilation -->
+    <Compile Remove="MailGraph.Api\**" />
+    <Compile Remove="MailGraph.Shared\**" />
+    <Compile Remove="MailGraph.Web\**" />
+    <Content Remove="MailGraph.Api\**" />
+    <Content Remove="MailGraph.Shared\**" />
+    <Content Remove="MailGraph.Web\**" />
+    <EmbeddedResource Remove="MailGraph.Api\**" />
+    <EmbeddedResource Remove="MailGraph.Shared\**" />
+    <EmbeddedResource Remove="MailGraph.Web\**" />
+    <None Remove="MailGraph.Api\**" />
+    <None Remove="MailGraph.Shared\**" />
+    <None Remove="MailGraph.Web\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration" Version="9.0.10" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="9.0.11" />
     <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="9.0.10" />
