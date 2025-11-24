@@ -428,7 +428,51 @@ curl -X POST http://localhost:5000/api/Auth/login `
 
 ### Part 6: Web Frontend Setup (5 minutes)
 
-#### 6.1 Configure Frontend
+**RECOMMENDED: Use Blazor Server Frontend (.NET 8.0)**
+
+The recommended frontend is the Blazor Server application for a complete Microsoft stack.
+
+#### 6.1 Configure Blazor Frontend
+
+Edit `BlazorEmailUI/appsettings.json` (or create from template):
+```json
+{
+  "ApiBaseUrl": "http://localhost:5000",
+  "ApiSettings": {
+    "BaseUrl": "http://localhost:5000"
+  }
+}
+```
+
+#### 6.2 Run Blazor Frontend
+
+**Development Mode:**
+```bash
+cd BlazorEmailUI
+dotnet run
+
+# Access at: https://localhost:7001 or http://localhost:5001
+```
+
+**IIS Production Deployment:**
+
+⚠️ **Important**: If deploying to IIS, install prerequisites first:
+1. Download and install [ASP.NET Core 8.0 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. Restart IIS: `net stop was /y && net start w3svc`
+
+Then publish:
+```bash
+cd BlazorEmailUI
+dotnet publish -c Release -o C:\Publish\BlazorEmailUI
+```
+
+**Complete IIS setup guide**: See `BlazorEmailUI/IIS_DEPLOYMENT_GUIDE.md` for detailed instructions.
+
+---
+
+**ALTERNATIVE: Static HTML Frontend (Legacy)**
+
+If you prefer the static HTML/JavaScript frontend:
 
 Edit `WebFrontend/js/config.js`:
 ```javascript
@@ -437,42 +481,16 @@ const CONFIG = {
 };
 ```
 
-#### 6.2 Host Frontend
-
-**Option A: Python HTTP Server (Quick Testing)**
+**Quick Testing:**
 ```bash
 cd WebFrontend
 python -m http.server 8080
-
 # Access at: http://localhost:8080
 ```
 
-**Option B: Node.js HTTP Server**
-```bash
-npx http-server WebFrontend -p 8080 --cors
-
-# Access at: http://localhost:8080
-```
-
-**Option C: IIS (Production)**
+**IIS Deployment:**
 1. Copy `WebFrontend` folder to `C:\inetpub\wwwroot\EmailManagement`
 2. Create IIS website pointing to that folder
-3. Configure URL rewrite rules if needed
-
-**Option D: Nginx**
-```nginx
-server {
-    listen 80;
-    server_name emailmanagement.yourdomain.com;
-    
-    root /var/www/EmailManagement;
-    index index.html;
-    
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-}
-```
 
 ---
 

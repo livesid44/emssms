@@ -78,11 +78,30 @@ The application will be available at:
 
 #### Option 1: IIS
 
+**IMPORTANT**: Before deploying to IIS, ensure you have:
+1. Installed the [ASP.NET Core 8.0 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/8.0)
+2. Restarted IIS after installation: `net stop was /y && net start w3svc`
+
+Publish the application:
 ```bash
-dotnet publish -c Release -o C:\inetpub\BlazorEmailUI
+cd BlazorEmailUI
+dotnet publish -c Release -o C:\Publish\BlazorEmailUI
 ```
 
-Create an IIS website pointing to the publish folder.
+**Complete IIS Deployment Guide**: See `IIS_DEPLOYMENT_GUIDE.md` in this folder for:
+- Detailed step-by-step instructions
+- Application Pool configuration
+- Troubleshooting HTTP 500.19 and other errors
+- SSL/HTTPS setup
+- Performance optimization
+- Production checklist
+
+**Quick IIS Setup:**
+1. Create Application Pool (No Managed Code)
+2. Create Website pointing to publish folder
+3. Set folder permissions for IIS_IUSRS
+4. Update appsettings.json with production API URL
+5. Browse to configured URL
 
 #### Option 2: Self-Hosted Service
 
