@@ -327,14 +327,23 @@ public class GraphHelper
     {
         try
         {
-            // IST is UTC+5:30
+            // Try Windows timezone ID first
             var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
             return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
         }
-        catch
+        catch (TimeZoneNotFoundException)
         {
-            // Fallback if timezone not found (e.g., on Linux)
-            return utcDateTime.AddHours(5).AddMinutes(30);
+            try
+            {
+                // Try IANA timezone ID for Linux/macOS
+                var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+                return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
+            }
+            catch
+            {
+                // Fallback to manual offset (UTC+5:30)
+                return utcDateTime.AddHours(5).AddMinutes(30);
+            }
         }
     }
 

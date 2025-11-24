@@ -14,6 +14,7 @@ namespace MailGraphSqlite.Services
         private readonly IConfiguration _configuration;
         private readonly ILoggerFactory _loggerFactory;
         private Timer? _timer;
+        private static readonly Random _random = new Random(); // Shared Random instance
 
         public InteractionCreationService(ILogger<InteractionCreationService> logger, IConfiguration configuration, ILoggerFactory loggerFactory)
         {
@@ -121,7 +122,7 @@ namespace MailGraphSqlite.Services
         {
             // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
             var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
-            var randomPart = new Random().Next(10000, 99999);
+            var randomPart = _random.Next(10000, 99999);
             return $"TKT-{datePart}-{randomPart}";
         }
 
@@ -133,8 +134,11 @@ namespace MailGraphSqlite.Services
             if (atIndex > 0)
             {
                 var localPart = email.Substring(0, atIndex);
-                // Capitalize first letter
-                return char.ToUpper(localPart[0]) + localPart.Substring(1);
+                // Capitalize first letter only if localPart is not empty
+                if (localPart.Length > 0)
+                {
+                    return char.ToUpper(localPart[0]) + (localPart.Length > 1 ? localPart.Substring(1) : "");
+                }
             }
 
             return email;

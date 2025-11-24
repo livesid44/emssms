@@ -49,22 +49,29 @@ namespace EmailManagementAPI.Services
 
         private bool VerifyPassword(string password, string storedHash)
         {
-            // For demo purposes - in production, use proper password hashing
-            // This is a placeholder that would work with BCrypt or similar
-            // For now, we'll just do a simple comparison for the default admin user
+            // SECURITY WARNING: This is a simplified demo implementation.
+            // In production, use proper password hashing libraries:
+            // - BCrypt.Net-Next
+            // - Microsoft.AspNetCore.Identity (PasswordHasher)
+            // - Konscious.Security.Cryptography (Argon2)
+            
+            // For demo purposes - simple comparison for default admin user
             if (password == "Admin@123" && storedHash.StartsWith("AQAAAAEAACcQAAAAE"))
             {
                 return true;
             }
 
-            // TODO: Implement proper password verification
+            // TODO: Implement proper password verification with timing-safe comparison
+            // Example with BCrypt: return BCrypt.Net.BCrypt.Verify(password, storedHash);
             return password == storedHash;
         }
 
         public string HashPassword(string password)
         {
-            // For demo purposes - in production, use proper password hashing like BCrypt
-            // This is a placeholder
+            // SECURITY WARNING: This is a simplified demo implementation.
+            // In production, use proper password hashing:
+            // Example with BCrypt: return BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
+            
             return Convert.ToBase64String(Encoding.UTF8.GetBytes(password));
         }
 
