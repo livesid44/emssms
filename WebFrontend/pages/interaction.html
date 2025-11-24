@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interaction Details - Email Management System</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>📧 Email System</h2>
+            </div>
+            
+            <div class="sidebar-user">
+                <div class="sidebar-user-avatar" id="userAvatar">A</div>
+                <div class="sidebar-user-info">
+                    <h4 id="userName">User Name</h4>
+                    <p id="userRole">Role</p>
+                </div>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li><a href="tickets.html"><span class="icon">📋</span> Tickets</a></li>
+                <li><a href="#" onclick="auth.logout(); return false;"><span class="icon">🚪</span> Logout</a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="topbar">
+                <h1 id="interactionTitle">Interaction Details</h1>
+                <div class="topbar-actions">
+                    <button class="btn btn-secondary" onclick="history.back()">← Back to Tickets</button>
+                </div>
+            </div>
+            
+            <div class="content">
+                <!-- Interaction Meta Information -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Interaction Information</h3>
+                    </div>
+                    <div class="card-body" id="interactionMeta">
+                        <div style="text-align: center; padding: 40px;">
+                            <div class="spinner" style="margin: 0 auto;"></div>
+                            <p style="margin-top: 10px; color: var(--gray-500);">Loading interaction...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Email Thread -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Email Thread</h3>
+                        <button class="btn btn-primary btn-sm" onclick="openReplyModal()">Reply</button>
+                    </div>
+                    <div class="card-body">
+                        <div id="emailThread" class="email-thread">
+                            <div style="text-align: center; padding: 40px;">
+                                <div class="spinner" style="margin: 0 auto;"></div>
+                                <p style="margin-top: 10px; color: var(--gray-500);">Loading emails...</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Record Action</h3>
+                    </div>
+                    <div class="card-body">
+                        <form id="actionForm">
+                            <div class="form-group">
+                                <label>Action Type</label>
+                                <select id="actionType" required>
+                                    <option value="">Select Action</option>
+                                    <option value="Forward">Forward</option>
+                                    <option value="Resolve">Resolve</option>
+                                </select>
+                            </div>
+                            
+                            <div id="dispositionSection" style="display: none;">
+                                <div class="form-group">
+                                    <label>Disposition</label>
+                                    <select id="dispositionId">
+                                        <option value="">Select Disposition</option>
+                                    </select>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label>Sub-Disposition</label>
+                                    <select id="subDispositionId">
+                                        <option value="">Select Sub-Disposition</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="form-group">
+                                <label>Remarks</label>
+                                <textarea id="remarks" placeholder="Enter remarks"></textarea>
+                            </div>
+                            
+                            <div id="action-error" class="error-message" style="display: none;"></div>
+                            <div id="action-success" class="success-message" style="display: none;"></div>
+                            
+                            <button type="submit" class="btn btn-primary">Record Action</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Reply Modal -->
+    <div id="replyModal" class="modal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>Reply to Email</h3>
+            </div>
+            <div class="modal-body">
+                <form id="replyForm">
+                    <div class="form-group">
+                        <label>To</label>
+                        <input type="email" id="replyTo" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Subject</label>
+                        <input type="text" id="replySubject" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Message (HTML)</label>
+                        <textarea id="replyBodyHtml" required rows="6"></textarea>
+                    </div>
+                    <div id="reply-error" class="error-message" style="display: none;"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeReplyModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="submitReply()">Send Reply</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/interaction.js"></script>
+</body>
+</html>
