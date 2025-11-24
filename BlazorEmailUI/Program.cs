@@ -12,7 +12,12 @@ builder.Services.AddRazorComponents()
 builder.Services.AddBlazoredLocalStorage();
 
 // Configure HttpClient for API calls
-var apiBaseUrl = builder.Configuration.GetValue<string>("ApiSettings:BaseUrl") ?? "http://localhost:5000/api";
+var apiBaseUrl = builder.Configuration.GetValue<string>("ApiSettings:BaseUrl") ?? "http://localhost:5000";
+// Ensure URL ends with /api
+if (!apiBaseUrl.EndsWith("/api"))
+{
+    apiBaseUrl += "/api";
+}
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 
 // Register custom services

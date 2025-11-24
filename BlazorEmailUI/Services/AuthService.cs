@@ -22,32 +22,25 @@ namespace BlazorEmailUI.Services
 
         public async Task<bool> LoginAsync(string username, string password)
         {
-            try
-            {
-                var request = new LoginRequest { Username = username, Password = password };
-                var response = await _apiService.PostAsync<LoginRequest, LoginResponse>("/Auth/login", request);
+            var request = new LoginRequest { Username = username, Password = password };
+            var response = await _apiService.PostAsync<LoginRequest, LoginResponse>("/Auth/login", request);
 
-                if (response != null && !string.IsNullOrEmpty(response.Token))
-                {
-                    await _localStorage.SetItemAsync("authToken", response.Token);
-                    CurrentUser = new UserInfo
-                    {
-                        Username = response.Username,
-                        FullName = response.FullName,
-                        Role = response.Role,
-                        Email = response.Email,
-                        Token = response.Token
-                    };
-                    await _localStorage.SetItemAsync("currentUser", CurrentUser);
-                    NotifyAuthStateChanged();
-                    return true;
-                }
-                return false;
-            }
-            catch
+            if (response != null && !string.IsNullOrEmpty(response.Token))
             {
-                return false;
+                await _localStorage.SetItemAsync("authToken", response.Token);
+                CurrentUser = new UserInfo
+                {
+                    Username = response.Username,
+                    FullName = response.FullName,
+                    Role = response.Role,
+                    Email = response.Email,
+                    Token = response.Token
+                };
+                await _localStorage.SetItemAsync("currentUser", CurrentUser);
+                NotifyAuthStateChanged();
+                return true;
             }
+            return false;
         }
 
         public async Task LogoutAsync()
