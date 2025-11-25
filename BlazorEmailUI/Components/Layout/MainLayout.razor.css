@@ -38,7 +38,8 @@ main {
     }
 
 .sidebar-toggle-btn {
-    display: none;
+    display: inline-block;
+    font-size: 1.5rem;
 }
 
 @media (max-width: 640.98px) {

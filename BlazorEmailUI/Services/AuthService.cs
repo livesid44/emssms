@@ -28,6 +28,8 @@ namespace BlazorEmailUI.Services
             if (response != null && !string.IsNullOrEmpty(response.Token))
             {
                 await _localStorage.SetItemAsync("authToken", response.Token);
+                await _localStorage.SetItemAsync("userName", response.FullName ?? response.Username ?? username);
+                await _localStorage.SetItemAsync("userRole", response.Role ?? "Agent");
                 CurrentUser = new UserInfo
                 {
                     Username = response.Username,
@@ -47,6 +49,8 @@ namespace BlazorEmailUI.Services
         {
             await _localStorage.RemoveItemAsync("authToken");
             await _localStorage.RemoveItemAsync("currentUser");
+            await _localStorage.RemoveItemAsync("userName");
+            await _localStorage.RemoveItemAsync("userRole");
             CurrentUser = null;
             NotifyAuthStateChanged();
             _navigationManager.NavigateTo("/login");
