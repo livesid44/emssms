@@ -531,14 +531,14 @@
     {
         try
         {
-            var queryParams = BuildQueryString();
-            var bytes = await ApiService.GetBytesAsync($"Interactions/export{queryParams}");
-            // Trigger download via JS interop (would need to add this functionality)
+            // Navigate to the Tickets page for export functionality
+            Navigation.NavigateTo("/tickets");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[Dashboard] Export error: {ex.Message}");
         }
+        await Task.CompletedTask;
     }
 
     private string GetPieSlicePath(double cx, double cy, double r, double startAngle, double endAngle)

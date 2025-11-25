@@ -598,7 +598,7 @@ namespace EmailManagementAPI.Services
                     SUM(CASE WHEN i.Status = 'Open' THEN 1 ELSE 0 END) as OpenCount,
                     SUM(CASE WHEN i.Status = 'Resolved' THEN 1 ELSE 0 END) as ResolvedCount,
                     SUM(CASE WHEN i.Status = 'Closed' THEN 1 ELSE 0 END) as ClosedCount,
-                    AVG(CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEDIFF(hour, i.CreatedAt, i.ResolvedAt) ELSE NULL END) as AvgResolutionHours
+                    CAST(AVG(CAST(CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEDIFF(hour, i.CreatedAt, i.ResolvedAt) ELSE NULL END AS FLOAT)) AS FLOAT) as AvgResolutionHours
                 FROM dbo.Interactions i
                 INNER JOIN dbo.Users u ON i.AssignedToUserId = u.Id
                 {whereClause}
@@ -616,7 +616,7 @@ namespace EmailManagementAPI.Services
                     Open = reader.GetInt32(3),
                     Resolved = reader.GetInt32(4),
                     Closed = reader.GetInt32(5),
-                    AvgResolutionTimeHours = reader.IsDBNull(6) ? 0 : reader.GetInt32(6)
+                    AvgResolutionTimeHours = reader.IsDBNull(6) ? 0 : reader.GetDouble(6)
                 });
             }
 
