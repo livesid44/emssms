@@ -33,7 +33,9 @@ namespace BlazorEmailUI.Services
         public async Task<T?> GetAsync<T>(string endpoint)
         {
             var client = await GetAuthenticatedClient();
-            var fullUrl = new Uri(client.BaseAddress, endpoint).ToString();
+            var fullUrl = client.BaseAddress != null 
+                ? new Uri(client.BaseAddress, endpoint).ToString() 
+                : endpoint;
             Console.WriteLine($"[ApiService] GET from: {fullUrl}");
             var response = await client.GetAsync(endpoint);
             Console.WriteLine($"[ApiService] Response status: {response.StatusCode}");
@@ -44,7 +46,9 @@ namespace BlazorEmailUI.Services
         public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest data)
         {
             var client = await GetAuthenticatedClient();
-            var fullUrl = new Uri(client.BaseAddress, endpoint).ToString();
+            var fullUrl = client.BaseAddress != null 
+                ? new Uri(client.BaseAddress, endpoint).ToString() 
+                : endpoint;
             Console.WriteLine($"[ApiService] POST to: {fullUrl}");
             var response = await client.PostAsJsonAsync(endpoint, data);
             Console.WriteLine($"[ApiService] Response status: {response.StatusCode}");

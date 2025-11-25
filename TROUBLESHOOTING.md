@@ -255,6 +255,70 @@ app.UseCors("AllowAll");
 
 ## Web API Issues
 
+### HTTP 500 Internal Server Error - "Connection string not found"
+
+**Symptom**: Login or any API request fails with HTTP 500 error. The API logs show:
+```
+System.InvalidOperationException: Connection string not found
+   at EmailManagementAPI.Services.DatabaseService..ctor(IConfiguration configuration, ILogger`1 logger)
+```
+
+**Root Cause**: The `appsettings.json` file is missing or doesn't contain the `ConnectionStrings` section.
+
+**Solution**:
+
+1. **Ensure `appsettings.json` exists** in the `EmailManagementAPI` folder:
+   ```bash
+   # If running from source
+   cd EmailManagementAPI
+   
+   # Check if file exists
+   dir appsettings.json
+   
+   # If not, copy from template
+   copy appsettings.template.json appsettings.json
+   ```
+
+2. **If running from Release/Publish folder**, make sure the `appsettings.json` is copied:
+   ```bash
+   # From your Release folder (e.g., bin\Release\net7.0)
+   copy ..\..\..\appsettings.json .
+   
+   # Or re-build/publish to copy automatically
+   cd EmailManagementAPI
+   dotnet build
+   dotnet run
+   ```
+
+3. **Verify the `appsettings.json` content**:
+   ```json
+   {
+     "Logging": {
+       "LogLevel": {
+         "Default": "Information",
+         "Microsoft.AspNetCore": "Warning"
+       }
+     },
+     "AllowedHosts": "*",
+     "ConnectionStrings": {
+       "DefaultConnection": "Data Source=LAPTOP-KCLULSF0\\SQLEXPRESS;Database=MailDb;Integrated Security=True;Persist Security Info=False;Pooling=False;MultipleActiveResultSets=False;Encrypt=False;TrustServerCertificate=False"
+     },
+     "Jwt": {
+       "Key": "YourSuperSecretKeyThatIsAtLeast32CharactersLong!",
+       "Issuer": "EmailManagementAPI",
+       "Audience": "EmailManagementClient"
+     }
+   }
+   ```
+
+4. **Run from the project directory** (recommended for development):
+   ```bash
+   cd EmailManagementAPI
+   dotnet run
+   ```
+   
+   This will automatically find the `appsettings.json` file in the project root.
+
 ### API Won't Start
 
 **Symptom**: Error when running `dotnet run` in EmailManagementAPI

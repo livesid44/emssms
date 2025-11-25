@@ -57,10 +57,6 @@
             <p>Default credentials: admin / Admin@123</p>
         </div>
     </div>
-    
-    <div class="mt-3 text-muted small">
-        <strong>Debug:</strong> API Base URL: @ApiService.GetDebugBaseUrl()
-    </div>
 </div>
 
 @code {
@@ -74,6 +70,7 @@
         {
             Navigation.NavigateTo("/tickets");
         }
+        await Task.CompletedTask;
     }
 
     private async Task HandleLogin()
@@ -83,14 +80,14 @@
 
         try
         {
-            var (success, debugUrl) = await AuthService.LoginAsync(loginModel.Username, loginModel.Password);
+            var success = await AuthService.LoginAsync(loginModel.Username, loginModel.Password);
             if (success)
             {
                 Navigation.NavigateTo("/tickets");
             }
             else
             {
-                errorMessage = $"Invalid username or password. URL called: {debugUrl}";
+                errorMessage = "Invalid username or password. Please try again.";
             }
         }
         catch (HttpRequestException ex)

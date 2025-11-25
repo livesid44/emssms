@@ -16,4 +16,14 @@
     <Content Update="web.config" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- Ensure appsettings files are always copied to output -->
+  <ItemGroup>
+    <Content Update="appsettings.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Update="appsettings.Development.json">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

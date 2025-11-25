@@ -8,5 +8,6 @@ publish/
 logs/
 *.db
 *.sqlite
-appsettings.json
 secrets.json
+# Ignore root appsettings.json but allow subproject ones
+/appsettings.json

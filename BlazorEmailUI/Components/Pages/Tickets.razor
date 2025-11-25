@@ -173,7 +173,7 @@ else if (tickets != null)
     {
         try
         {
-            var endpoint = $"/Interactions/export{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
+            var endpoint = $"Interactions/export{(string.IsNullOrEmpty(statusFilter) ? "" : $"?status={statusFilter}")}";
             var bytes = await ApiService.GetBytesAsync(endpoint);
             // Download file logic
         }
