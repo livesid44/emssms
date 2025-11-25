@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using BlazorEmailUI.Models;
 using Blazored.LocalStorage;
@@ -19,54 +20,110 @@ namespace BlazorEmailUI.Services
             _configuration = configuration;
         }
 
-        private async Task<HttpClient> GetAuthenticatedClient()
+        private async Task<string?> GetTokenAsync()
         {
-            var token = await _localStorage.GetItemAsync<string>("authToken");
-            if (!string.IsNullOrEmpty(token))
+            try
             {
-                _httpClient.DefaultRequestHeaders.Authorization =
-                    new AuthenticationHeaderValue("******", token);
+                var token = await _localStorage.GetItemAsync<string>("authToken");
+                Console.WriteLine($"[ApiService] Token retrieved: {(string.IsNullOrEmpty(token) ? "NO TOKEN" : "Token found (length: " + token.Length + ")")}");
+                return token;
             }
-            return _httpClient;
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ApiService] Error getting token: {ex.Message}");
+                return null;
+            }
         }
 
         public async Task<T?> GetAsync<T>(string endpoint)
         {
-            var client = await GetAuthenticatedClient();
-            var fullUrl = client.BaseAddress != null 
-                ? new Uri(client.BaseAddress, endpoint).ToString() 
+            var token = await GetTokenAsync();
+            var fullUrl = _httpClient.BaseAddress != null 
+                ? new Uri(_httpClient.BaseAddress, endpoint).ToString() 
                 : endpoint;
             Console.WriteLine($"[ApiService] GET from: {fullUrl}");
-            var response = await client.GetAsync(endpoint);
+            
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                Console.WriteLine($"[ApiService] Authorization header set");
+            }
+            else
+            {
+                Console.WriteLine($"[ApiService] WARNING: No authorization token available!");
+            }
+            
+            var response = await _httpClient.SendAsync(request);
             Console.WriteLine($"[ApiService] Response status: {response.StatusCode}");
+            
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"[ApiService] Error response: {errorContent}");
+            }
+            
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<T>();
         }
 
         public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest data)
         {
-            var client = await GetAuthenticatedClient();
-            var fullUrl = client.BaseAddress != null 
-                ? new Uri(client.BaseAddress, endpoint).ToString() 
+            var token = await GetTokenAsync();
+            var fullUrl = _httpClient.BaseAddress != null 
+                ? new Uri(_httpClient.BaseAddress, endpoint).ToString() 
                 : endpoint;
             Console.WriteLine($"[ApiService] POST to: {fullUrl}");
-            var response = await client.PostAsJsonAsync(endpoint, data);
+            
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
+            
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                Console.WriteLine($"[ApiService] Authorization header set");
+            }
+            
+            var response = await _httpClient.SendAsync(request);
             Console.WriteLine($"[ApiService] Response status: {response.StatusCode}");
+            
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                Console.WriteLine($"[ApiService] Error response: {errorContent}");
+            }
+            
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<TResponse>();
         }
 
         public async Task PostAsync<TRequest>(string endpoint, TRequest data)
         {
-            var client = await GetAuthenticatedClient();
-            var response = await client.PostAsJsonAsync(endpoint, data);
+            var token = await GetTokenAsync();
+            
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
+            
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            
+            var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
         }
 
         public async Task<byte[]> GetBytesAsync(string endpoint)
         {
-            var client = await GetAuthenticatedClient();
-            var response = await client.GetAsync(endpoint);
+            var token = await GetTokenAsync();
+            
+            using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            
+            var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsByteArrayAsync();
         }
