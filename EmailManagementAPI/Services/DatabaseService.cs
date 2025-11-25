@@ -371,5 +371,372 @@ namespace EmailManagementAPI.Services
 
             return subDispositions;
         }
+
+        // Dashboard Methods
+        public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(int? agentId = null, DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
+        {
+            var summary = new DashboardSummaryDto();
+            
+            // Get status counts
+            summary.StatusCounts = await GetStatusCountsAsync(agentId, startDate, endDate, emailConfigId);
+            
+            foreach (var sc in summary.StatusCounts)
+            {
+                summary.TotalTickets += sc.Count;
+                switch (sc.Status.ToLower())
+                {
+                    case "open": summary.OpenTickets = sc.Count; break;
+                    case "assigned": summary.AssignedTickets = sc.Count; break;
+                    case "resolved": summary.ResolvedTickets = sc.Count; break;
+                    case "closed": summary.ClosedTickets = sc.Count; break;
+                }
+            }
+
+            // Get trends
+            summary.DailyTrend = await GetTrendDataAsync("day", agentId, startDate, endDate, emailConfigId);
+            summary.WeeklyTrend = await GetTrendDataAsync("week", agentId, startDate, endDate, emailConfigId);
+            summary.MonthlyTrend = await GetTrendDataAsync("month", agentId, startDate, endDate, emailConfigId);
+
+            // Get agent performance (only for managers viewing all data)
+            if (!agentId.HasValue)
+            {
+                summary.AgentPerformance = await GetAgentPerformanceAsync(startDate, endDate, emailConfigId);
+            }
+
+            // Get disposition stats
+            summary.DispositionStats = await GetDispositionStatsAsync(agentId, startDate, endDate, emailConfigId);
+
+            // Get email configurations
+            summary.EmailConfigurations = await GetEmailConfigurationsAsync();
+
+            return summary;
+        }
+
+        public async Task<List<StatusCountDto>> GetStatusCountsAsync(int? agentId = null, DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
+        {
+            var counts = new List<StatusCountDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClauses = new List<string>();
+            if (agentId.HasValue)
+            {
+                whereClauses.Add("AssignedToUserId = @AgentId");
+                cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
+            }
+            if (startDate.HasValue)
+            {
+                whereClauses.Add("CreatedAt >= @StartDate");
+                cmd.Parameters.AddWithValue("@StartDate", startDate.Value);
+            }
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("CreatedAt <= @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value);
+            }
+            if (emailConfigId.HasValue)
+            {
+                whereClauses.Add("EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+
+            var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+
+            cmd.CommandText = $@"
+                SELECT Status, COUNT(*) as Count
+                FROM dbo.Interactions
+                {whereClause}
+                GROUP BY Status
+                ORDER BY Status";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var status = reader.GetString(0);
+                counts.Add(new StatusCountDto
+                {
+                    Status = status,
+                    Count = reader.GetInt32(1),
+                    Color = GetStatusColor(status)
+                });
+            }
+
+            // Ensure all statuses are present
+            var allStatuses = new[] { "Open", "Assigned", "Resolved", "Closed" };
+            foreach (var status in allStatuses)
+            {
+                if (!counts.Any(c => c.Status.Equals(status, StringComparison.OrdinalIgnoreCase)))
+                {
+                    counts.Add(new StatusCountDto { Status = status, Count = 0, Color = GetStatusColor(status) });
+                }
+            }
+
+            return counts.OrderBy(c => c.Status).ToList();
+        }
+
+        private string GetStatusColor(string status)
+        {
+            return status.ToLower() switch
+            {
+                "open" => "#dc3545",      // red
+                "assigned" => "#ffc107",   // yellow
+                "resolved" => "#28a745",   // green
+                "closed" => "#6c757d",     // gray
+                _ => "#17a2b8"             // teal
+            };
+        }
+
+        public async Task<List<TrendDataDto>> GetTrendDataAsync(string period, int? agentId = null, DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
+        {
+            var trends = new List<TrendDataDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            string dateFormat = period switch
+            {
+                "day" => "CONVERT(varchar(10), CreatedAt, 120)",
+                "week" => "CONVERT(varchar(7), CreatedAt, 120) + '-W' + CAST(DATEPART(week, CreatedAt) as varchar)",
+                "month" => "CONVERT(varchar(7), CreatedAt, 120)",
+                _ => "CONVERT(varchar(10), CreatedAt, 120)"
+            };
+
+            var whereClauses = new List<string>();
+            if (agentId.HasValue)
+            {
+                whereClauses.Add("AssignedToUserId = @AgentId");
+                cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
+            }
+            
+            // Default date range based on period
+            if (!startDate.HasValue)
+            {
+                startDate = period switch
+                {
+                    "day" => DateTime.UtcNow.AddDays(-30),
+                    "week" => DateTime.UtcNow.AddDays(-90),
+                    "month" => DateTime.UtcNow.AddYears(-1),
+                    _ => DateTime.UtcNow.AddDays(-30)
+                };
+            }
+
+            whereClauses.Add("CreatedAt >= @StartDate");
+            cmd.Parameters.AddWithValue("@StartDate", startDate.Value);
+
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("CreatedAt <= @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value);
+            }
+            if (emailConfigId.HasValue)
+            {
+                whereClauses.Add("EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+
+            var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+
+            cmd.CommandText = $@"
+                SELECT 
+                    {dateFormat} as Period,
+                    SUM(CASE WHEN Status = 'Open' THEN 1 ELSE 0 END) as OpenCount,
+                    SUM(CASE WHEN Status = 'Assigned' THEN 1 ELSE 0 END) as AssignedCount,
+                    SUM(CASE WHEN Status = 'Resolved' THEN 1 ELSE 0 END) as ResolvedCount,
+                    SUM(CASE WHEN Status = 'Closed' THEN 1 ELSE 0 END) as ClosedCount,
+                    COUNT(*) as Total
+                FROM dbo.Interactions
+                {whereClause}
+                GROUP BY {dateFormat}
+                ORDER BY {dateFormat}";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                trends.Add(new TrendDataDto
+                {
+                    Period = reader.GetString(0),
+                    Open = reader.GetInt32(1),
+                    Assigned = reader.GetInt32(2),
+                    Resolved = reader.GetInt32(3),
+                    Closed = reader.GetInt32(4),
+                    Total = reader.GetInt32(5)
+                });
+            }
+
+            return trends;
+        }
+
+        public async Task<List<AgentPerformanceDto>> GetAgentPerformanceAsync(DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
+        {
+            var performance = new List<AgentPerformanceDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClauses = new List<string> { "i.AssignedToUserId IS NOT NULL" };
+            if (startDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt >= @StartDate");
+                cmd.Parameters.AddWithValue("@StartDate", startDate.Value);
+            }
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt <= @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value);
+            }
+            if (emailConfigId.HasValue)
+            {
+                whereClauses.Add("i.EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+
+            var whereClause = "WHERE " + string.Join(" AND ", whereClauses);
+
+            cmd.CommandText = $@"
+                SELECT 
+                    u.Id as AgentId,
+                    u.FullName as AgentName,
+                    COUNT(*) as TotalAssigned,
+                    SUM(CASE WHEN i.Status = 'Open' THEN 1 ELSE 0 END) as OpenCount,
+                    SUM(CASE WHEN i.Status = 'Resolved' THEN 1 ELSE 0 END) as ResolvedCount,
+                    SUM(CASE WHEN i.Status = 'Closed' THEN 1 ELSE 0 END) as ClosedCount,
+                    AVG(CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEDIFF(hour, i.CreatedAt, i.ResolvedAt) ELSE NULL END) as AvgResolutionHours
+                FROM dbo.Interactions i
+                INNER JOIN dbo.Users u ON i.AssignedToUserId = u.Id
+                {whereClause}
+                GROUP BY u.Id, u.FullName
+                ORDER BY TotalAssigned DESC";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                performance.Add(new AgentPerformanceDto
+                {
+                    AgentId = reader.GetInt32(0),
+                    AgentName = reader.GetString(1),
+                    TotalAssigned = reader.GetInt32(2),
+                    Open = reader.GetInt32(3),
+                    Resolved = reader.GetInt32(4),
+                    Closed = reader.GetInt32(5),
+                    AvgResolutionTimeHours = reader.IsDBNull(6) ? 0 : reader.GetInt32(6)
+                });
+            }
+
+            return performance;
+        }
+
+        public async Task<List<DispositionStatusDto>> GetDispositionStatsAsync(int? agentId = null, DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
+        {
+            var stats = new List<DispositionStatusDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClauses = new List<string> { "a.DispositionId IS NOT NULL" };
+            if (agentId.HasValue)
+            {
+                whereClauses.Add("i.AssignedToUserId = @AgentId");
+                cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
+            }
+            if (startDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt >= @StartDate");
+                cmd.Parameters.AddWithValue("@StartDate", startDate.Value);
+            }
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt <= @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value);
+            }
+            if (emailConfigId.HasValue)
+            {
+                whereClauses.Add("i.EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+
+            var whereClause = "WHERE " + string.Join(" AND ", whereClauses);
+
+            cmd.CommandText = $@"
+                SELECT 
+                    d.Name as DispositionName,
+                    SUM(CASE WHEN i.Status = 'Open' THEN 1 ELSE 0 END) as OpenCount,
+                    SUM(CASE WHEN i.Status = 'Assigned' THEN 1 ELSE 0 END) as AssignedCount,
+                    SUM(CASE WHEN i.Status = 'Resolved' THEN 1 ELSE 0 END) as ResolvedCount,
+                    SUM(CASE WHEN i.Status = 'Closed' THEN 1 ELSE 0 END) as ClosedCount,
+                    COUNT(*) as Total
+                FROM dbo.Actions a
+                INNER JOIN dbo.Interactions i ON a.InteractionId = i.Id
+                INNER JOIN dbo.Dispositions d ON a.DispositionId = d.Id
+                {whereClause}
+                GROUP BY d.Name
+                ORDER BY Total DESC";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                stats.Add(new DispositionStatusDto
+                {
+                    DispositionName = reader.GetString(0),
+                    Open = reader.GetInt32(1),
+                    Assigned = reader.GetInt32(2),
+                    Resolved = reader.GetInt32(3),
+                    Closed = reader.GetInt32(4),
+                    Total = reader.GetInt32(5)
+                });
+            }
+
+            return stats;
+        }
+
+        public async Task<List<EmailConfigDto>> GetEmailConfigurationsAsync()
+        {
+            var configs = new List<EmailConfigDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, EmailAddress, DisplayName FROM dbo.EmailConfiguration WHERE IsActive = 1 ORDER BY DisplayName";
+
+            try
+            {
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    configs.Add(new EmailConfigDto
+                    {
+                        Id = reader.GetInt32(0),
+                        EmailAddress = reader.GetString(1),
+                        DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2)
+                    });
+                }
+            }
+            catch
+            {
+                // Table may not exist, return empty list
+            }
+
+            return configs;
+        }
+
+        public async Task<List<User>> GetAgentsAsync()
+        {
+            var agents = new List<User>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Username, Email, FullName, Role, IsActive, CreatedAt, LastLoginAt FROM dbo.Users WHERE Role = 'Agent' AND IsActive = 1 ORDER BY FullName";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                agents.Add(new User
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    Email = reader.GetString(2),
+                    FullName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetBoolean(5),
+                    CreatedAt = reader.GetDateTime(6),
+                    LastLoginAt = reader.IsDBNull(7) ? null : reader.GetDateTime(7)
+                });
+            }
+
+            return agents;
+        }
     }
 }

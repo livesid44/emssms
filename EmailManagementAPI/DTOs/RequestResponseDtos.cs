@@ -90,4 +90,74 @@ namespace EmailManagementAPI.DTOs
         public string Name { get; set; } = "";
         public string Description { get; set; } = "";
     }
+
+    // Dashboard DTOs
+    public class DashboardSummaryDto
+    {
+        public int TotalTickets { get; set; }
+        public int OpenTickets { get; set; }
+        public int AssignedTickets { get; set; }
+        public int ResolvedTickets { get; set; }
+        public int ClosedTickets { get; set; }
+        public List<StatusCountDto> StatusCounts { get; set; } = new();
+        public List<TrendDataDto> DailyTrend { get; set; } = new();
+        public List<TrendDataDto> WeeklyTrend { get; set; } = new();
+        public List<TrendDataDto> MonthlyTrend { get; set; } = new();
+        public List<AgentPerformanceDto> AgentPerformance { get; set; } = new();
+        public List<DispositionStatusDto> DispositionStats { get; set; } = new();
+        public List<EmailConfigDto> EmailConfigurations { get; set; } = new();
+    }
+
+    public class StatusCountDto
+    {
+        public string Status { get; set; } = "";
+        public int Count { get; set; }
+        public string Color { get; set; } = "";
+    }
+
+    public class TrendDataDto
+    {
+        public string Period { get; set; } = "";
+        public int Open { get; set; }
+        public int Assigned { get; set; }
+        public int Resolved { get; set; }
+        public int Closed { get; set; }
+        public int Total { get; set; }
+    }
+
+    public class AgentPerformanceDto
+    {
+        public int AgentId { get; set; }
+        public string AgentName { get; set; } = "";
+        public int TotalAssigned { get; set; }
+        public int Open { get; set; }
+        public int Resolved { get; set; }
+        public int Closed { get; set; }
+        public double AvgResolutionTimeHours { get; set; }
+    }
+
+    public class DispositionStatusDto
+    {
+        public string DispositionName { get; set; } = "";
+        public int Open { get; set; }
+        public int Assigned { get; set; }
+        public int Resolved { get; set; }
+        public int Closed { get; set; }
+        public int Total { get; set; }
+    }
+
+    public class EmailConfigDto
+    {
+        public int Id { get; set; }
+        public string EmailAddress { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+    }
+
+    public class DashboardFilterDto
+    {
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+        public int? EmailConfigId { get; set; }
+        public int? AgentId { get; set; }
+    }
 }
