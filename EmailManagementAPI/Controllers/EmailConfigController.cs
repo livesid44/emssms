@@ -20,12 +20,28 @@ namespace EmailManagementAPI.Controllers
         }
 
         [HttpGet]
-        public async Task<ActionResult<List<EmailConfigDto>>> GetEmailConfigs()
+        public async Task<ActionResult<List<EmailConfigFullDto>>> GetEmailConfigs()
+        {
+            try
+            {
+                var configs = await _databaseService.GetAllEmailConfigurationsAsync();
+                return Ok(configs);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting email configurations");
+                return StatusCode(500, "Error retrieving email configurations");
+            }
+        }
+
+        // Separate endpoint for simple list (used by dropdowns in Manage Users, etc.)
+        [HttpGet("simple")]
+        public async Task<ActionResult<List<EmailConfigDto>>> GetEmailConfigsSimple()
         {
             try
             {
                 var fullConfigs = await _databaseService.GetAllEmailConfigurationsAsync();
-                // Map to simpler DTO for the list view
+                // Map to simpler DTO for dropdowns
                 var configs = fullConfigs.Select(c => new EmailConfigDto
                 {
                     Id = c.Id,
