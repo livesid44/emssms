@@ -569,12 +569,80 @@ namespace EmailManagementAPI.Services
                 {
                     await StoreAttachments(connectionString, email.MessageId, emailId, config);
                 }
+
+                // Create interaction from the email
+                await CreateInteractionFromEmail(connection, emailId, email);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
                 throw; // Re-throw to count as error
             }
+        }
+
+        private async Task CreateInteractionFromEmail(SqlConnection connection, string emailDumpId, EmailData email)
+        {
+            try
+            {
+                // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
+                var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
+                var randomPart = new Random().Next(10000, 99999);
+                var ticketId = $"TKT-{datePart}-{randomPart}";
+
+                // Extract name from email address
+                var name = ExtractNameFromEmail(email.FromEmail ?? "");
+                var interactionId = Guid.NewGuid().ToString();
+
+                var cmd = new SqlCommand(@"
+                    INSERT INTO Interactions (
+                        Id, TicketId, Name, EmailId, Status, Subject, 
+                        AssignedToUserId, CreatedAt, CreatedBy
+                    ) VALUES (
+                        @Id, @TicketId, @Name, @EmailId, 'Open', @Subject,
+                        NULL, @CreatedAt, 'Scheduler'
+                    )
+                ", connection);
+
+                cmd.Parameters.AddWithValue("@Id", interactionId);
+                cmd.Parameters.AddWithValue("@TicketId", ticketId);
+                cmd.Parameters.AddWithValue("@Name", name);
+                cmd.Parameters.AddWithValue("@EmailId", email.FromEmail ?? "");
+                cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
+                cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+
+                await cmd.ExecuteNonQueryAsync();
+
+                // Update EmailDump with InteractionId
+                var updateCmd = new SqlCommand(@"
+                    UPDATE EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId
+                ", connection);
+                updateCmd.Parameters.AddWithValue("@InteractionId", interactionId);
+                updateCmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+                await updateCmd.ExecuteNonQueryAsync();
+
+                _logger.LogInformation("Created interaction {TicketId} for email from {FromEmail}", ticketId, email.FromEmail);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error creating interaction for email");
+            }
+        }
+
+        private string ExtractNameFromEmail(string email)
+        {
+            if (string.IsNullOrEmpty(email)) return "Unknown";
+
+            var atIndex = email.IndexOf('@');
+            if (atIndex > 0)
+            {
+                var localPart = email.Substring(0, atIndex);
+                if (localPart.Length > 0)
+                {
+                    return char.ToUpper(localPart[0]) + (localPart.Length > 1 ? localPart.Substring(1) : "");
+                }
+            }
+
+            return email;
         }
 
         private async Task StoreAttachments(string connectionString, string graphMessageId, string emailDumpId, EmailConfigData config)
@@ -643,14 +711,14 @@ namespace EmailManagementAPI.Services
                             // Save file
                             await File.WriteAllBytesAsync(filePath, fileContent);
 
-                            // Insert into Attachment table
+                            // Insert into Attachments table (matches Database.cs schema)
                             var cmd = new SqlCommand(@"
-                                INSERT INTO Attachment (
-                                    Id, EmailDumpId, FileName, FilePath, ContentType, FileSize, 
-                                    CreatedAt, CreatedBy, IsActive
+                                INSERT INTO Attachments (
+                                    Id, EmailDumpId, FileName, FilePath, FileSize, ContentType, 
+                                    CreatedAt, CreatedBy
                                 ) VALUES (
-                                    @Id, @EmailDumpId, @FileName, @FilePath, @ContentType, @FileSize,
-                                    @CreatedAt, 'Scheduler', 1
+                                    @Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType,
+                                    @CreatedAt, 'Scheduler'
                                 )
                             ", connection);
 
