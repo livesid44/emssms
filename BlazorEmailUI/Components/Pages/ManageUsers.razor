@@ -214,7 +214,7 @@ else
                                                        checked="@selectedEmailConfigIds.Contains(config.Id)"
                                                        @onchange="@(e => OnEmailConfigChanged(config.Id, (bool)(e.Value ?? false)))" />
                                                 <label class="form-check-label" for="config_@config.Id">
-                                                    @config.EmailId
+                                                    @config.EmailAddress
                                                 </label>
                                             </div>
                                         }
@@ -315,6 +315,10 @@ else
     private string newPassword = "";
     private string confirmPassword = "";
 
+    // Email Config Access
+    private List<EmailConfigDto> emailConfigs = new List<EmailConfigDto>();
+    private HashSet<int> selectedEmailConfigIds = new HashSet<int>();
+
     // Toast
     private bool showSuccessToast = false;
     private string successMessage = "";
@@ -325,6 +329,31 @@ else
         if (isManager)
         {
             await LoadUsers();
+            await LoadEmailConfigs();
+        }
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        try
+        {
+            emailConfigs = await ApiService.GetAsync<List<EmailConfigDto>>("EmailConfig") ?? new List<EmailConfigDto>();
+        }
+        catch
+        {
+            emailConfigs = new List<EmailConfigDto>();
+        }
+    }
+
+    private void OnEmailConfigChanged(int configId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            selectedEmailConfigIds.Add(configId);
+        }
+        else
+        {
+            selectedEmailConfigIds.Remove(configId);
         }
     }
 
@@ -378,6 +407,7 @@ else
         editUser = new UserDto { Role = "Agent" };
         newPassword = "";
         modalError = null;
+        selectedEmailConfigIds = new HashSet<int>();
         showUserModal = true;
     }
 
@@ -394,6 +424,7 @@ else
             Role = user.Role
         };
         modalError = null;
+        selectedEmailConfigIds = new HashSet<int>();
         showUserModal = true;
     }
 
