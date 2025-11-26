@@ -198,4 +198,15 @@ namespace BlazorEmailUI.Models
     {
         public string NewPassword { get; set; } = "";
     }
+
+    public class EmailConfigFullDto
+    {
+        public int Id { get; set; }
+        public string EmailAddress { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Description { get; set; } = "";
+        public bool IsActive { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
 }

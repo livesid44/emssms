@@ -127,5 +127,38 @@ namespace BlazorEmailUI.Services
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadAsByteArrayAsync();
         }
+
+        public async Task PutAsync<TRequest>(string endpoint, TRequest data)
+        {
+            var token = await GetTokenAsync();
+            
+            using var request = new HttpRequestMessage(HttpMethod.Put, endpoint);
+            request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
+            
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            
+            var response = await _httpClient.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+        }
+
+        public async Task<TResponse?> PostAsync<TResponse>(string endpoint, object data)
+        {
+            var token = await GetTokenAsync();
+            
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
+            
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            
+            var response = await _httpClient.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<TResponse>();
+        }
     }
 }

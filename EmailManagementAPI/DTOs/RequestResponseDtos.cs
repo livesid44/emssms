@@ -197,4 +197,31 @@ namespace EmailManagementAPI.DTOs
     {
         public string NewPassword { get; set; } = "";
     }
+
+    // Email Configuration DTOs
+    public class CreateEmailConfigRequest
+    {
+        public string EmailAddress { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Description { get; set; } = "";
+    }
+
+    public class UpdateEmailConfigRequest
+    {
+        public string? EmailAddress { get; set; }
+        public string? DisplayName { get; set; }
+        public string? Description { get; set; }
+        public bool? IsActive { get; set; }
+    }
+
+    public class EmailConfigFullDto
+    {
+        public int Id { get; set; }
+        public string EmailAddress { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string Description { get; set; } = "";
+        public bool IsActive { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
 }

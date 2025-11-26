@@ -916,5 +916,257 @@ namespace EmailManagementAPI.Services
             var bytes = sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
             return Convert.ToBase64String(bytes);
         }
+
+        // Email Configuration Management Methods
+        public async Task<List<EmailConfigFullDto>> GetAllEmailConfigurationsAsync()
+        {
+            var configs = new List<EmailConfigFullDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, EmailAddress, DisplayName, Description, IsActive, CreatedAt, UpdatedAt
+                FROM dbo.EmailConfiguration
+                ORDER BY DisplayName";
+
+            try
+            {
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    configs.Add(new EmailConfigFullDto
+                    {
+                        Id = reader.GetInt32(0),
+                        EmailAddress = reader.GetString(1),
+                        DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2),
+                        Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                        IsActive = reader.GetBoolean(4),
+                        CreatedAt = reader.GetDateTime(5),
+                        UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6)
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "EmailConfiguration table may not exist");
+            }
+
+            return configs;
+        }
+
+        public async Task<EmailConfigFullDto?> GetEmailConfigurationByIdAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, EmailAddress, DisplayName, Description, IsActive, CreatedAt, UpdatedAt
+                FROM dbo.EmailConfiguration
+                WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new EmailConfigFullDto
+                {
+                    Id = reader.GetInt32(0),
+                    EmailAddress = reader.GetString(1),
+                    DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2),
+                    Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    IsActive = reader.GetBoolean(4),
+                    CreatedAt = reader.GetDateTime(5),
+                    UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6)
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<int> CreateEmailConfigurationAsync(CreateEmailConfigRequest request, string createdBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.EmailConfiguration (EmailAddress, DisplayName, Description, IsActive, CreatedAt, CreatedBy)
+                OUTPUT INSERTED.Id
+                VALUES (@EmailAddress, @DisplayName, @Description, 1, @CreatedAt, @CreatedBy)";
+
+            cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
+            cmd.Parameters.AddWithValue("@DisplayName", request.DisplayName);
+            cmd.Parameters.AddWithValue("@Description", request.Description ?? "");
+            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+            cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
+
+            var result = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(result);
+        }
+
+        public async Task UpdateEmailConfigurationAsync(int id, UpdateEmailConfigRequest request, string updatedBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var setClauses = new List<string> { "UpdatedAt = @UpdatedAt", "UpdatedBy = @UpdatedBy" };
+            cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
+            cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
+
+            if (!string.IsNullOrEmpty(request.EmailAddress))
+            {
+                setClauses.Add("EmailAddress = @EmailAddress");
+                cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
+            }
+            if (!string.IsNullOrEmpty(request.DisplayName))
+            {
+                setClauses.Add("DisplayName = @DisplayName");
+                cmd.Parameters.AddWithValue("@DisplayName", request.DisplayName);
+            }
+            if (!string.IsNullOrEmpty(request.Description))
+            {
+                setClauses.Add("Description = @Description");
+                cmd.Parameters.AddWithValue("@Description", request.Description);
+            }
+            if (request.IsActive.HasValue)
+            {
+                setClauses.Add("IsActive = @IsActive");
+                cmd.Parameters.AddWithValue("@IsActive", request.IsActive.Value);
+            }
+
+            cmd.CommandText = $"UPDATE dbo.EmailConfiguration SET {string.Join(", ", setClauses)} WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteEmailConfigurationAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE dbo.EmailConfiguration SET IsActive = 0 WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task<List<int>> GetUserEmailAccessAsync(int userId)
+        {
+            var emailConfigIds = new List<int>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT EmailConfigId FROM dbo.UserEmailAccess WHERE UserId = @UserId";
+            cmd.Parameters.AddWithValue("@UserId", userId);
+
+            try
+            {
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    emailConfigIds.Add(reader.GetInt32(0));
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "UserEmailAccess table may not exist");
+            }
+
+            return emailConfigIds;
+        }
+
+        public async Task UpdateUserEmailAccessAsync(int userId, List<int> emailConfigIds, string updatedBy)
+        {
+            using var conn = GetConnection();
+
+            // Delete existing access
+            using (var deleteCmd = conn.CreateCommand())
+            {
+                deleteCmd.CommandText = "DELETE FROM dbo.UserEmailAccess WHERE UserId = @UserId";
+                deleteCmd.Parameters.AddWithValue("@UserId", userId);
+                await deleteCmd.ExecuteNonQueryAsync();
+            }
+
+            // Insert new access
+            foreach (var emailConfigId in emailConfigIds)
+            {
+                using var insertCmd = conn.CreateCommand();
+                insertCmd.CommandText = @"
+                    INSERT INTO dbo.UserEmailAccess (UserId, EmailConfigId, CreatedAt, CreatedBy)
+                    VALUES (@UserId, @EmailConfigId, @CreatedAt, @CreatedBy)";
+                insertCmd.Parameters.AddWithValue("@UserId", userId);
+                insertCmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId);
+                insertCmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+                insertCmd.Parameters.AddWithValue("@CreatedBy", updatedBy);
+                await insertCmd.ExecuteNonQueryAsync();
+            }
+        }
+
+        // Get interactions filtered by email config for agents
+        public async Task<List<InteractionDto>> GetInteractionsWithEmailFilterAsync(
+            string? status = null, 
+            int? assignedToUserId = null, 
+            int? emailConfigId = null,
+            List<int>? allowedEmailConfigIds = null,
+            int page = 1, 
+            int pageSize = 50)
+        {
+            var interactions = new List<InteractionDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClauses = new List<string>();
+            if (!string.IsNullOrEmpty(status))
+            {
+                whereClauses.Add("i.Status = @Status");
+                cmd.Parameters.AddWithValue("@Status", status);
+            }
+            if (assignedToUserId.HasValue)
+            {
+                whereClauses.Add("i.AssignedToUserId = @AssignedToUserId");
+                cmd.Parameters.AddWithValue("@AssignedToUserId", assignedToUserId.Value);
+            }
+            if (emailConfigId.HasValue)
+            {
+                whereClauses.Add("i.EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+            if (allowedEmailConfigIds != null && allowedEmailConfigIds.Count > 0)
+            {
+                whereClauses.Add($"i.EmailConfigId IN ({string.Join(",", allowedEmailConfigIds)})");
+            }
+
+            var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+
+            cmd.CommandText = $@"
+                SELECT i.Id, i.TicketId, i.Name, i.EmailId, i.Status, i.Subject, 
+                       i.AssignedToUserId, u.FullName as AssignedToUserName,
+                       i.CreatedAt, i.UpdatedAt, i.ResolvedAt,
+                       (SELECT COUNT(*) FROM dbo.EmailDump WHERE InteractionId = i.Id) as EmailCount
+                FROM dbo.Interactions i
+                LEFT JOIN dbo.Users u ON i.AssignedToUserId = u.Id
+                {whereClause}
+                ORDER BY i.CreatedAt DESC
+                OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
+
+            cmd.Parameters.AddWithValue("@Offset", (page - 1) * pageSize);
+            cmd.Parameters.AddWithValue("@PageSize", pageSize);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                interactions.Add(new InteractionDto
+                {
+                    Id = reader.GetString(0),
+                    TicketId = reader.GetString(1),
+                    Name = reader.GetString(2),
+                    EmailId = reader.GetString(3),
+                    Status = reader.GetString(4),
+                    Subject = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    AssignedToUserId = reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                    AssignedToUserName = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    CreatedAt = reader.GetDateTime(8),
+                    UpdatedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                    ResolvedAt = reader.IsDBNull(10) ? null : reader.GetDateTime(10),
+                    EmailCount = reader.GetInt32(11)
+                });
+            }
+
+            return interactions;
+        }
     }
 }
