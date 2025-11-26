@@ -218,7 +218,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var role = await AuthService.GetUserRoleAsync();
+        var role = AuthService.GetUserRole();
         if (role != "Manager")
         {
             Navigation.NavigateTo("/dashboard");
