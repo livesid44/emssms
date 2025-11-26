@@ -157,7 +157,7 @@ else
 @if (showUserModal)
 {
     <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title">
@@ -167,31 +167,61 @@ else
                     <button type="button" class="btn-close btn-close-white" @onclick="CloseModals"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Username <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" @bind="editUser.Username" disabled="@isEditMode" />
-                    </div>
-                    @if (!isEditMode)
-                    {
-                        <div class="mb-3">
-                            <label class="form-label">Password <span class="text-danger">*</span></label>
-                            <input type="password" class="form-control" @bind="newPassword" />
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Username <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" @bind="editUser.Username" disabled="@isEditMode" />
+                            </div>
+                            @if (!isEditMode)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label">Password <span class="text-danger">*</span></label>
+                                    <input type="password" class="form-control" @bind="newPassword" />
+                                </div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" @bind="editUser.FullName" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" @bind="editUser.Email" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Role <span class="text-danger">*</span></label>
+                                <select class="form-select" @bind="editUser.Role">
+                                    <option value="Agent">Agent</option>
+                                    <option value="Manager">Manager</option>
+                                </select>
+                            </div>
                         </div>
-                    }
-                    <div class="mb-3">
-                        <label class="form-label">Full Name <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" @bind="editUser.FullName" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Email <span class="text-danger">*</span></label>
-                        <input type="email" class="form-control" @bind="editUser.Email" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Role <span class="text-danger">*</span></label>
-                        <select class="form-select" @bind="editUser.Role">
-                            <option value="Agent">Agent</option>
-                            <option value="Manager">Manager</option>
-                        </select>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Config Access</label>
+                                <p class="text-muted small">Select which email configurations this user can access (Agents only)</p>
+                                <div class="border rounded p-2" style="max-height: 250px; overflow-y: auto;">
+                                    @if (emailConfigs.Count == 0)
+                                    {
+                                        <p class="text-muted mb-0">No email configurations available</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var config in emailConfigs)
+                                        {
+                                            <div class="form-check">
+                                                <input type="checkbox" class="form-check-input" id="config_@config.Id"
+                                                       checked="@selectedEmailConfigIds.Contains(config.Id)"
+                                                       @onchange="@(e => OnEmailConfigChanged(config.Id, (bool)(e.Value ?? false)))" />
+                                                <label class="form-check-label" for="config_@config.Id">
+                                                    @config.EmailId
+                                                </label>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     @if (modalError != null)
                     {
