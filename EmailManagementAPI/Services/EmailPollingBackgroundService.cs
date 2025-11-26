@@ -285,7 +285,7 @@ namespace EmailManagementAPI.Services
             // Store emails in database
             foreach (var email in emails)
             {
-                await StoreEmail(connectionString, email, config.Id);
+                await StoreEmail(connectionString, email, config.Id, config);
             }
 
             // Update last run time
@@ -515,20 +515,20 @@ namespace EmailManagementAPI.Services
             }
         }
 
-        private async Task StoreEmail(string connectionString, EmailData email, int configId)
+        private async Task StoreEmail(string connectionString, EmailData email, int configId, EmailConfigData config)
         {
             try
             {
                 using var connection = new SqlConnection(connectionString);
                 await connection.OpenAsync();
 
-                // Check if email already exists
+                // Check if email already exists using MessageId (which has the unique constraint)
                 var checkCmd = new SqlCommand(@"
-                    SELECT COUNT(*) FROM EmailDump WHERE InternetMessageId = @InternetMessageId
+                    SELECT COUNT(*) FROM EmailDump WHERE MessageId = @MessageId
                 ", connection);
-                checkCmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
+                checkCmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
 
-                var count = (int)await checkCmd.ExecuteScalarAsync();
+                var count = (int)(await checkCmd.ExecuteScalarAsync() ?? 0);
                 if (count > 0)
                 {
                     _logger.LogDebug("Email already exists: {MessageId}", email.MessageId);
@@ -563,11 +563,118 @@ namespace EmailManagementAPI.Services
 
                 await cmd.ExecuteNonQueryAsync();
                 _logger.LogInformation("Stored email: {Subject}", email.Subject);
+
+                // Store attachments if any
+                if (email.HasAttachments && !string.IsNullOrEmpty(email.MessageId))
+                {
+                    await StoreAttachments(connectionString, email.MessageId, emailId, config);
+                }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
                 throw; // Re-throw to count as error
+            }
+        }
+
+        private async Task StoreAttachments(string connectionString, string graphMessageId, string emailDumpId, EmailConfigData config)
+        {
+            try
+            {
+                // Get attachment storage path from config
+                var attachmentPath = _configuration.GetValue<string>("AttachmentStorage:Path") 
+                    ?? Path.Combine(Directory.GetCurrentDirectory(), "Attachments");
+                
+                // Ensure directory exists
+                if (!Directory.Exists(attachmentPath))
+                {
+                    Directory.CreateDirectory(attachmentPath);
+                }
+
+                // Get token
+                var token = await GetGraphToken(config);
+                if (string.IsNullOrEmpty(token)) return;
+
+                using var httpClient = new HttpClient();
+                httpClient.DefaultRequestHeaders.Authorization = 
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+                // Fetch attachments list
+                var url = $"https://graph.microsoft.com/v1.0/users/{config.MailboxUserPrincipalName}/messages/{graphMessageId}/attachments";
+                var response = await httpClient.GetAsync(url);
+                
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("Failed to fetch attachments for message {MessageId}", graphMessageId);
+                    return;
+                }
+
+                var json = await response.Content.ReadAsStringAsync();
+                var doc = System.Text.Json.JsonDocument.Parse(json);
+
+                if (!doc.RootElement.TryGetProperty("value", out var attachmentsArray))
+                {
+                    return;
+                }
+
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                foreach (var att in attachmentsArray.EnumerateArray())
+                {
+                    try
+                    {
+                        var attachmentId = att.TryGetProperty("id", out var id) ? id.GetString() : Guid.NewGuid().ToString();
+                        var name = att.TryGetProperty("name", out var n) ? n.GetString() : "unknown";
+                        var contentType = att.TryGetProperty("contentType", out var ct) ? ct.GetString() : "application/octet-stream";
+                        var size = att.TryGetProperty("size", out var s) ? s.GetInt32() : 0;
+
+                        // Check if it's a file attachment with content
+                        if (att.TryGetProperty("contentBytes", out var contentBytes))
+                        {
+                            var fileContent = Convert.FromBase64String(contentBytes.GetString() ?? "");
+                            
+                            // Create unique filename
+                            var safeFileName = Path.GetFileNameWithoutExtension(name ?? "file");
+                            var extension = Path.GetExtension(name ?? ".bin");
+                            var uniqueFileName = $"{emailDumpId}_{safeFileName}_{Guid.NewGuid():N}{extension}";
+                            var filePath = Path.Combine(attachmentPath, uniqueFileName);
+
+                            // Save file
+                            await File.WriteAllBytesAsync(filePath, fileContent);
+
+                            // Insert into Attachment table
+                            var cmd = new SqlCommand(@"
+                                INSERT INTO Attachment (
+                                    Id, EmailDumpId, FileName, FilePath, ContentType, FileSize, 
+                                    CreatedAt, CreatedBy, IsActive
+                                ) VALUES (
+                                    @Id, @EmailDumpId, @FileName, @FilePath, @ContentType, @FileSize,
+                                    @CreatedAt, 'Scheduler', 1
+                                )
+                            ", connection);
+
+                            cmd.Parameters.AddWithValue("@Id", Guid.NewGuid().ToString());
+                            cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+                            cmd.Parameters.AddWithValue("@FileName", name ?? "unknown");
+                            cmd.Parameters.AddWithValue("@FilePath", filePath);
+                            cmd.Parameters.AddWithValue("@ContentType", contentType ?? "application/octet-stream");
+                            cmd.Parameters.AddWithValue("@FileSize", size);
+                            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+
+                            await cmd.ExecuteNonQueryAsync();
+                            _logger.LogInformation("Stored attachment: {FileName}", name);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Error storing attachment");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error fetching attachments for email {EmailDumpId}", emailDumpId);
             }
         }
 
