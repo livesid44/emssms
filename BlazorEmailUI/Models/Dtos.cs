@@ -161,4 +161,41 @@ namespace BlazorEmailUI.Models
         public string EmailAddress { get; set; } = "";
         public string DisplayName { get; set; } = "";
     }
+
+    // User Management DTOs
+    public class UserDto
+    {
+        public int Id { get; set; }
+        public string Username { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string Role { get; set; } = "";
+        public bool IsActive { get; set; }
+        public bool IsLocked { get; set; }
+        public int FailedLoginAttempts { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? LastLoginAt { get; set; }
+    }
+
+    public class CreateUserRequest
+    {
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string Email { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string Role { get; set; } = "Agent";
+    }
+
+    public class UpdateUserRequest
+    {
+        public string? Email { get; set; }
+        public string? FullName { get; set; }
+        public string? Role { get; set; }
+        public bool? IsActive { get; set; }
+    }
+
+    public class ResetPasswordRequest
+    {
+        public string NewPassword { get; set; } = "";
+    }
 }

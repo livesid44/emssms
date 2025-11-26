@@ -21,6 +21,15 @@
                 <span class="bi bi-ticket-detailed me-2" aria-hidden="true"></span> Tickets
             </NavLink>
         </div>
+
+        @if (isManager)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="users">
+                    <span class="bi bi-people me-2" aria-hidden="true"></span> Manage Users
+                </NavLink>
+            </div>
+        }
     </nav>
 </div>
 
@@ -30,4 +39,26 @@
 
     [Parameter]
     public bool IsCollapsed { get; set; }
+
+    [Inject]
+    private ILocalStorageService LocalStorage { get; set; } = default!;
+
+    private bool isManager = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var role = await LocalStorage.GetItemAsync<string>("userRole");
+                isManager = role?.Equals("Manager", StringComparison.OrdinalIgnoreCase) == true;
+                StateHasChanged();
+            }
+            catch
+            {
+                isManager = false;
+            }
+        }
+    }
 }

@@ -738,5 +738,184 @@ namespace EmailManagementAPI.Services
 
             return agents;
         }
+
+        // User Management Methods
+        public async Task<List<UserDto>> GetAllUsersAsync(string? search = null)
+        {
+            var users = new List<UserDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            var whereClause = "";
+            if (!string.IsNullOrEmpty(search))
+            {
+                whereClause = "WHERE Username LIKE @Search OR FullName LIKE @Search OR Email LIKE @Search";
+                cmd.Parameters.AddWithValue("@Search", $"%{search}%");
+            }
+
+            cmd.CommandText = $@"
+                SELECT Id, Username, Email, FullName, Role, IsActive, 
+                       ISNULL(FailedLoginAttempts, 0) as FailedLoginAttempts,
+                       CASE WHEN ISNULL(FailedLoginAttempts, 0) >= 5 THEN 1 ELSE 0 END as IsLocked,
+                       CreatedAt, LastLoginAt
+                FROM dbo.Users
+                {whereClause}
+                ORDER BY FullName";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                users.Add(new UserDto
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    Email = reader.GetString(2),
+                    FullName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetBoolean(5),
+                    FailedLoginAttempts = reader.GetInt32(6),
+                    IsLocked = reader.GetInt32(7) == 1,
+                    CreatedAt = reader.GetDateTime(8),
+                    LastLoginAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9)
+                });
+            }
+
+            return users;
+        }
+
+        public async Task<UserDto?> GetUserByIdAsync(int userId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, Username, Email, FullName, Role, IsActive, 
+                       ISNULL(FailedLoginAttempts, 0) as FailedLoginAttempts,
+                       CASE WHEN ISNULL(FailedLoginAttempts, 0) >= 5 THEN 1 ELSE 0 END as IsLocked,
+                       CreatedAt, LastLoginAt
+                FROM dbo.Users WHERE Id = @UserId";
+            cmd.Parameters.AddWithValue("@UserId", userId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new UserDto
+                {
+                    Id = reader.GetInt32(0),
+                    Username = reader.GetString(1),
+                    Email = reader.GetString(2),
+                    FullName = reader.GetString(3),
+                    Role = reader.GetString(4),
+                    IsActive = reader.GetBoolean(5),
+                    FailedLoginAttempts = reader.GetInt32(6),
+                    IsLocked = reader.GetInt32(7) == 1,
+                    CreatedAt = reader.GetDateTime(8),
+                    LastLoginAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9)
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<int> CreateUserAsync(CreateUserRequest request)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            // Hash the password using simple SHA256 (in production, use BCrypt or similar)
+            var passwordHash = HashPassword(request.Password);
+            
+            cmd.CommandText = @"
+                INSERT INTO dbo.Users (Username, PasswordHash, Email, FullName, Role, IsActive, CreatedAt)
+                OUTPUT INSERTED.Id
+                VALUES (@Username, @PasswordHash, @Email, @FullName, @Role, 1, @CreatedAt)";
+
+            cmd.Parameters.AddWithValue("@Username", request.Username);
+            cmd.Parameters.AddWithValue("@PasswordHash", passwordHash);
+            cmd.Parameters.AddWithValue("@Email", request.Email);
+            cmd.Parameters.AddWithValue("@FullName", request.FullName);
+            cmd.Parameters.AddWithValue("@Role", request.Role);
+            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+
+            var result = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(result);
+        }
+
+        public async Task UpdateUserAsync(int userId, UpdateUserRequest request)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var setClauses = new List<string>();
+            if (!string.IsNullOrEmpty(request.Email))
+            {
+                setClauses.Add("Email = @Email");
+                cmd.Parameters.AddWithValue("@Email", request.Email);
+            }
+            if (!string.IsNullOrEmpty(request.FullName))
+            {
+                setClauses.Add("FullName = @FullName");
+                cmd.Parameters.AddWithValue("@FullName", request.FullName);
+            }
+            if (!string.IsNullOrEmpty(request.Role))
+            {
+                setClauses.Add("Role = @Role");
+                cmd.Parameters.AddWithValue("@Role", request.Role);
+            }
+            if (request.IsActive.HasValue)
+            {
+                setClauses.Add("IsActive = @IsActive");
+                cmd.Parameters.AddWithValue("@IsActive", request.IsActive.Value);
+            }
+
+            if (setClauses.Count == 0) return;
+
+            cmd.CommandText = $"UPDATE dbo.Users SET {string.Join(", ", setClauses)} WHERE Id = @UserId";
+            cmd.Parameters.AddWithValue("@UserId", userId);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task ResetUserPasswordAsync(int userId, string newPassword)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            var passwordHash = HashPassword(newPassword);
+            
+            cmd.CommandText = @"
+                UPDATE dbo.Users 
+                SET PasswordHash = @PasswordHash, FailedLoginAttempts = 0
+                WHERE Id = @UserId";
+
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            cmd.Parameters.AddWithValue("@PasswordHash", passwordHash);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task UnlockUserAsync(int userId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE dbo.Users SET FailedLoginAttempts = 0 WHERE Id = @UserId";
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task ToggleUserActiveAsync(int userId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE dbo.Users SET IsActive = CASE WHEN IsActive = 1 THEN 0 ELSE 1 END WHERE Id = @UserId";
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        private string HashPassword(string password)
+        {
+            using var sha256 = System.Security.Cryptography.SHA256.Create();
+            var bytes = sha256.ComputeHash(System.Text.Encoding.UTF8.GetBytes(password));
+            return Convert.ToBase64String(bytes);
+        }
     }
 }
