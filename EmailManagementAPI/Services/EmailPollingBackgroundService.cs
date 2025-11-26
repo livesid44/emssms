@@ -1,0 +1,609 @@
+using System.Collections.Concurrent;
+using Microsoft.Data.SqlClient;
+
+namespace EmailManagementAPI.Services
+{
+    public class EmailPollingBackgroundService : BackgroundService
+    {
+        private readonly ILogger<EmailPollingBackgroundService> _logger;
+        private readonly IConfiguration _configuration;
+        private readonly IServiceProvider _serviceProvider;
+        private Timer? _timer;
+        private int _pollingIntervalSeconds = 300; // Default 5 minutes
+        private bool _isEnabled = false;
+        private DateTime? _lastRunTime;
+        private string _lastRunStatus = "Not started";
+
+        // Static instance for accessing from controller
+        private static EmailPollingBackgroundService? _instance;
+        public static EmailPollingBackgroundService? Instance => _instance;
+
+        public EmailPollingBackgroundService(
+            ILogger<EmailPollingBackgroundService> logger,
+            IConfiguration configuration,
+            IServiceProvider serviceProvider)
+        {
+            _logger = logger;
+            _configuration = configuration;
+            _serviceProvider = serviceProvider;
+            _instance = this;
+            
+            // Load initial settings
+            _pollingIntervalSeconds = configuration.GetValue<int>("EmailPolling:IntervalSeconds", 300);
+            _isEnabled = configuration.GetValue<bool>("EmailPolling:Enabled", false);
+        }
+
+        public bool IsEnabled => _isEnabled;
+        public int PollingIntervalSeconds => _pollingIntervalSeconds;
+        public DateTime? LastRunTime => _lastRunTime;
+        public string LastRunStatus => _lastRunStatus;
+
+        public void SetEnabled(bool enabled)
+        {
+            _isEnabled = enabled;
+            if (enabled)
+            {
+                StartTimer();
+                _logger.LogInformation("Email polling enabled");
+            }
+            else
+            {
+                StopTimer();
+                _logger.LogInformation("Email polling disabled");
+            }
+        }
+
+        public void SetInterval(int seconds)
+        {
+            if (seconds < 60) seconds = 60; // Minimum 1 minute
+            if (seconds > 3600) seconds = 3600; // Maximum 1 hour
+            
+            _pollingIntervalSeconds = seconds;
+            if (_isEnabled)
+            {
+                // Restart timer with new interval
+                StartTimer();
+            }
+            _logger.LogInformation("Email polling interval set to {Seconds} seconds", seconds);
+        }
+
+        public async Task TriggerManualPoll()
+        {
+            _logger.LogInformation("Manual email poll triggered");
+            await DoPollingWork();
+        }
+
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            _logger.LogInformation("Email Polling Background Service starting");
+
+            // Wait a bit before first execution
+            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+
+            // Load settings from database if available
+            await LoadSettingsFromDatabase();
+
+            if (_isEnabled)
+            {
+                StartTimer();
+            }
+
+            // Keep the service running
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
+        }
+
+        private async Task LoadSettingsFromDatabase()
+        {
+            try
+            {
+                var connectionString = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrEmpty(connectionString)) return;
+
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                // Check if Metadata table exists and has scheduler settings
+                var checkCmd = new SqlCommand(@"
+                    SELECT Value FROM Metadata WHERE [Key] = 'scheduler_enabled'
+                    UNION ALL
+                    SELECT Value FROM Metadata WHERE [Key] = 'scheduler_interval'
+                ", connection);
+
+                using var reader = await checkCmd.ExecuteReaderAsync();
+                if (await reader.ReadAsync())
+                {
+                    if (bool.TryParse(reader.GetString(0), out var enabled))
+                    {
+                        _isEnabled = enabled;
+                    }
+                }
+                if (await reader.ReadAsync())
+                {
+                    if (int.TryParse(reader.GetString(0), out var interval))
+                    {
+                        _pollingIntervalSeconds = interval;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not load scheduler settings from database, using defaults");
+            }
+        }
+
+        public async Task SaveSettingsToDatabase()
+        {
+            try
+            {
+                var connectionString = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrEmpty(connectionString)) return;
+
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                // Upsert scheduler_enabled
+                var cmd1 = new SqlCommand(@"
+                    IF EXISTS (SELECT 1 FROM Metadata WHERE [Key] = 'scheduler_enabled')
+                        UPDATE Metadata SET Value = @Value WHERE [Key] = 'scheduler_enabled'
+                    ELSE
+                        INSERT INTO Metadata ([Key], Value) VALUES ('scheduler_enabled', @Value)
+                ", connection);
+                cmd1.Parameters.AddWithValue("@Value", _isEnabled.ToString());
+                await cmd1.ExecuteNonQueryAsync();
+
+                // Upsert scheduler_interval
+                var cmd2 = new SqlCommand(@"
+                    IF EXISTS (SELECT 1 FROM Metadata WHERE [Key] = 'scheduler_interval')
+                        UPDATE Metadata SET Value = @Value WHERE [Key] = 'scheduler_interval'
+                    ELSE
+                        INSERT INTO Metadata ([Key], Value) VALUES ('scheduler_interval', @Value)
+                ", connection);
+                cmd2.Parameters.AddWithValue("@Value", _pollingIntervalSeconds.ToString());
+                await cmd2.ExecuteNonQueryAsync();
+
+                _logger.LogInformation("Scheduler settings saved to database");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error saving scheduler settings to database");
+            }
+        }
+
+        private void StartTimer()
+        {
+            _timer?.Dispose();
+            _timer = new Timer(
+                async _ => await DoPollingWork(),
+                null,
+                TimeSpan.FromSeconds(5), // Start shortly after enabling
+                TimeSpan.FromSeconds(_pollingIntervalSeconds)
+            );
+        }
+
+        private void StopTimer()
+        {
+            _timer?.Change(Timeout.Infinite, 0);
+        }
+
+        private async Task DoPollingWork()
+        {
+            if (!_isEnabled)
+            {
+                return;
+            }
+
+            try
+            {
+                _logger.LogInformation("Email polling cycle started at {Time}", DateTime.UtcNow);
+                _lastRunStatus = "Running...";
+
+                var connectionString = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrEmpty(connectionString))
+                {
+                    _lastRunStatus = "Error: Missing connection string";
+                    _logger.LogError("Missing ConnectionStrings:DefaultConnection in configuration");
+                    return;
+                }
+
+                // Get active email configurations
+                var emailConfigs = await GetActiveEmailConfigurations(connectionString);
+                _logger.LogInformation("Found {Count} active email configurations", emailConfigs.Count);
+
+                int successCount = 0;
+                int errorCount = 0;
+
+                foreach (var config in emailConfigs)
+                {
+                    try
+                    {
+                        await ProcessEmailConfiguration(config, connectionString);
+                        successCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        errorCount++;
+                        _logger.LogError(ex, "Error processing email configuration {EmailId}", config.EmailId);
+                    }
+                }
+
+                _lastRunTime = DateTime.UtcNow;
+                _lastRunStatus = $"Completed: {successCount} succeeded, {errorCount} failed";
+                _logger.LogInformation("Email polling cycle completed at {Time}", DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                _lastRunStatus = $"Error: {ex.Message}";
+                _logger.LogError(ex, "Error in email polling service");
+            }
+        }
+
+        private async Task<List<EmailConfigData>> GetActiveEmailConfigurations(string connectionString)
+        {
+            var configs = new List<EmailConfigData>();
+
+            using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync();
+
+            var cmd = new SqlCommand(@"
+                SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName
+                FROM EmailConfiguration
+                WHERE IsActive = 1
+            ", connection);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                configs.Add(new EmailConfigData
+                {
+                    Id = reader.GetInt32(0),
+                    EmailId = reader.IsDBNull(1) ? null : reader.GetString(1),
+                    TenantId = reader.GetString(2),
+                    ClientId = reader.GetString(3),
+                    ClientSecret = reader.GetString(4),
+                    MailboxUserPrincipalName = reader.GetString(5)
+                });
+            }
+
+            return configs;
+        }
+
+        private async Task ProcessEmailConfiguration(EmailConfigData config, string connectionString)
+        {
+            _logger.LogInformation("Processing emails for {Mailbox}", config.MailboxUserPrincipalName);
+
+            // Get last run time for this config
+            DateTime lastRunUtc = await GetLastRunTime(connectionString, config.Id);
+
+            var nowUtc = DateTime.UtcNow;
+
+            // Fetch emails from Graph API
+            var emails = await FetchEmailsFromGraph(config, lastRunUtc, nowUtc);
+
+            // Store emails in database
+            foreach (var email in emails)
+            {
+                await StoreEmail(connectionString, email, config.Id);
+            }
+
+            // Update last run time
+            await UpdateLastRunTime(connectionString, config.Id, nowUtc);
+
+            _logger.LogInformation("Processed {Count} emails for {Mailbox}", emails.Count, config.MailboxUserPrincipalName);
+        }
+
+        private async Task<DateTime> GetLastRunTime(string connectionString, int configId)
+        {
+            try
+            {
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                var cmd = new SqlCommand(@"
+                    SELECT Value FROM Metadata WHERE [Key] = @Key
+                ", connection);
+                cmd.Parameters.AddWithValue("@Key", $"last_run_config_{configId}");
+
+                var result = await cmd.ExecuteScalarAsync();
+                if (result != null && DateTime.TryParse(result.ToString(), out var lastRun))
+                {
+                    return DateTime.SpecifyKind(lastRun, DateTimeKind.Utc);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not get last run time for config {ConfigId}", configId);
+            }
+
+            // Default to 7 days ago
+            return DateTime.UtcNow.AddDays(-7);
+        }
+
+        private async Task UpdateLastRunTime(string connectionString, int configId, DateTime runTime)
+        {
+            try
+            {
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                var cmd = new SqlCommand(@"
+                    IF EXISTS (SELECT 1 FROM Metadata WHERE [Key] = @Key)
+                        UPDATE Metadata SET Value = @Value WHERE [Key] = @Key
+                    ELSE
+                        INSERT INTO Metadata ([Key], Value) VALUES (@Key, @Value)
+                ", connection);
+                cmd.Parameters.AddWithValue("@Key", $"last_run_config_{configId}");
+                cmd.Parameters.AddWithValue("@Value", runTime.ToString("o"));
+                await cmd.ExecuteNonQueryAsync();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Could not update last run time for config {ConfigId}", configId);
+            }
+        }
+
+        private async Task<List<EmailData>> FetchEmailsFromGraph(EmailConfigData config, DateTime fromUtc, DateTime toUtc)
+        {
+            var emails = new List<EmailData>();
+
+            try
+            {
+                // Create Graph client
+                using var httpClient = new HttpClient();
+                
+                // Get access token
+                var tokenResponse = await GetGraphToken(config);
+                if (string.IsNullOrEmpty(tokenResponse))
+                {
+                    _logger.LogError("Failed to get Graph API token for {Mailbox}", config.MailboxUserPrincipalName);
+                    return emails;
+                }
+
+                httpClient.DefaultRequestHeaders.Authorization = 
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenResponse);
+
+                // Fetch messages from inbox only
+                var filterValue = Uri.EscapeDataString($"receivedDateTime ge {fromUtc:yyyy-MM-ddTHH:mm:ssZ}");
+                var url = $"https://graph.microsoft.com/v1.0/users/{config.MailboxUserPrincipalName}/mailFolders/inbox/messages" +
+                          $"?$filter={filterValue}" +
+                          $"&$select=id,internetMessageId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
+                          $"&$orderby=receivedDateTime asc" +
+                          $"&$top=50";
+
+                string? nextLink = url;
+
+                while (!string.IsNullOrEmpty(nextLink))
+                {
+                    var response = await httpClient.GetAsync(nextLink);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        var error = await response.Content.ReadAsStringAsync();
+                        _logger.LogError("Graph API error: {StatusCode} - {Error}", response.StatusCode, error);
+                        break;
+                    }
+
+                    var json = await response.Content.ReadAsStringAsync();
+                    var doc = System.Text.Json.JsonDocument.Parse(json);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("value", out var messagesArray))
+                    {
+                        foreach (var msg in messagesArray.EnumerateArray())
+                        {
+                            var email = ParseEmailFromJson(msg);
+                            if (email != null && email.ReceivedDateTime >= fromUtc && email.ReceivedDateTime < toUtc)
+                            {
+                                emails.Add(email);
+                            }
+                        }
+                    }
+
+                    // Get next page link
+                    nextLink = root.TryGetProperty("@odata.nextLink", out var nextLinkElement) 
+                        ? nextLinkElement.GetString() 
+                        : null;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error fetching emails from Graph API for {Mailbox}", config.MailboxUserPrincipalName);
+            }
+
+            return emails;
+        }
+
+        private async Task<string?> GetGraphToken(EmailConfigData config)
+        {
+            try
+            {
+                using var httpClient = new HttpClient();
+                var content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = config.ClientId,
+                    ["client_secret"] = config.ClientSecret,
+                    ["scope"] = "https://graph.microsoft.com/.default",
+                    ["grant_type"] = "client_credentials"
+                });
+
+                var response = await httpClient.PostAsync(
+                    $"https://login.microsoftonline.com/{config.TenantId}/oauth2/v2.0/token",
+                    content);
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                var json = await response.Content.ReadAsStringAsync();
+                var doc = System.Text.Json.JsonDocument.Parse(json);
+                return doc.RootElement.GetProperty("access_token").GetString();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting Graph token for {TenantId}", config.TenantId);
+                return null;
+            }
+        }
+
+        private EmailData? ParseEmailFromJson(System.Text.Json.JsonElement msg)
+        {
+            try
+            {
+                var email = new EmailData
+                {
+                    MessageId = msg.TryGetProperty("id", out var id) ? id.GetString() : null,
+                    InternetMessageId = msg.TryGetProperty("internetMessageId", out var inetId) ? inetId.GetString() : null,
+                    Subject = msg.TryGetProperty("subject", out var subject) ? subject.GetString() : null,
+                    BodyPreview = msg.TryGetProperty("bodyPreview", out var preview) ? preview.GetString() : null,
+                    HasAttachments = msg.TryGetProperty("hasAttachments", out var hasAtt) && hasAtt.GetBoolean()
+                };
+
+                // Parse body
+                if (msg.TryGetProperty("body", out var body))
+                {
+                    email.BodyContent = body.TryGetProperty("content", out var content) ? content.GetString() : null;
+                }
+
+                // Parse dates
+                if (msg.TryGetProperty("receivedDateTime", out var received) && 
+                    DateTime.TryParse(received.GetString(), out var receivedDt))
+                {
+                    email.ReceivedDateTime = receivedDt.ToUniversalTime();
+                }
+
+                if (msg.TryGetProperty("sentDateTime", out var sent) && 
+                    DateTime.TryParse(sent.GetString(), out var sentDt))
+                {
+                    email.SentDateTime = sentDt.ToUniversalTime();
+                }
+
+                // Parse from address
+                if (msg.TryGetProperty("from", out var from) && 
+                    from.TryGetProperty("emailAddress", out var fromEmail))
+                {
+                    email.FromEmail = fromEmail.TryGetProperty("address", out var addr) ? addr.GetString() : null;
+                    email.FromName = fromEmail.TryGetProperty("name", out var name) ? name.GetString() : null;
+                }
+
+                // Parse to recipients
+                if (msg.TryGetProperty("toRecipients", out var toRecipients))
+                {
+                    var toEmails = new List<string>();
+                    foreach (var recipient in toRecipients.EnumerateArray())
+                    {
+                        if (recipient.TryGetProperty("emailAddress", out var emailAddr) &&
+                            emailAddr.TryGetProperty("address", out var address))
+                        {
+                            var emailStr = address.GetString();
+                            if (!string.IsNullOrEmpty(emailStr))
+                            {
+                                toEmails.Add(emailStr);
+                            }
+                        }
+                    }
+                    email.ToEmails = string.Join(";", toEmails);
+                }
+
+                return email;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Error parsing email from JSON");
+                return null;
+            }
+        }
+
+        private async Task StoreEmail(string connectionString, EmailData email, int configId)
+        {
+            try
+            {
+                using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync();
+
+                // Check if email already exists
+                var checkCmd = new SqlCommand(@"
+                    SELECT COUNT(*) FROM EmailDump WHERE InternetMessageId = @InternetMessageId
+                ", connection);
+                checkCmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
+
+                var count = (int)await checkCmd.ExecuteScalarAsync();
+                if (count > 0)
+                {
+                    _logger.LogDebug("Email already exists: {MessageId}", email.MessageId);
+                    return;
+                }
+
+                // Insert email
+                var cmd = new SqlCommand(@"
+                    INSERT INTO EmailDump (
+                        Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
+                        BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
+                        SentDateTimeUtc, ReceivedDateTimeUtc, EmailConfigId
+                    ) VALUES (
+                        @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
+                        @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
+                        @SentDateTimeUtc, @ReceivedDateTimeUtc, @EmailConfigId
+                    )
+                ", connection);
+
+                var emailId = Guid.NewGuid().ToString();
+                cmd.Parameters.AddWithValue("@Id", emailId);
+                cmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
+                cmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
+                cmd.Parameters.AddWithValue("@FromEmailId", email.FromEmail ?? "");
+                cmd.Parameters.AddWithValue("@ToEmailId", email.ToEmails ?? "");
+                cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
+                cmd.Parameters.AddWithValue("@BodyPlainText", email.BodyPreview ?? "");
+                cmd.Parameters.AddWithValue("@BodyHtml", email.BodyContent ?? "");
+                cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+                cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@EmailConfigId", configId);
+
+                await cmd.ExecuteNonQueryAsync();
+                _logger.LogInformation("Stored email: {Subject}", email.Subject);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
+                throw; // Re-throw to count as error
+            }
+        }
+
+        public override async Task StopAsync(CancellationToken stoppingToken)
+        {
+            _logger.LogInformation("Email Polling Background Service is stopping");
+            StopTimer();
+            _timer?.Dispose();
+            await base.StopAsync(stoppingToken);
+        }
+
+        // Helper classes
+        private class EmailConfigData
+        {
+            public int Id { get; set; }
+            public string? EmailId { get; set; }
+            public string TenantId { get; set; } = "";
+            public string ClientId { get; set; } = "";
+            public string ClientSecret { get; set; } = "";
+            public string MailboxUserPrincipalName { get; set; } = "";
+        }
+
+        private class EmailData
+        {
+            public string? MessageId { get; set; }
+            public string? InternetMessageId { get; set; }
+            public string? Subject { get; set; }
+            public string? BodyPreview { get; set; }
+            public string? BodyContent { get; set; }
+            public string? FromEmail { get; set; }
+            public string? FromName { get; set; }
+            public string? ToEmails { get; set; }
+            public DateTime? SentDateTime { get; set; }
+            public DateTime? ReceivedDateTime { get; set; }
+            public bool HasAttachments { get; set; }
+        }
+    }
+}

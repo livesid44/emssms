@@ -80,6 +80,9 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<DatabaseService>();
 builder.Services.AddScoped<AuthService>();
 
+// Register background email polling service
+builder.Services.AddHostedService<EmailPollingBackgroundService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
