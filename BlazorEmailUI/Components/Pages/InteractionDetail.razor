@@ -4,6 +4,7 @@
 @inject AuthService AuthService
 @inject ApiService ApiService
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Interaction Details - Email Management System</PageTitle>
 
@@ -13,97 +14,384 @@
     return;
 }
 
-<div class="mb-3">
-    <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/tickets")'>← Back to Tickets</button>
+<div class="mb-3 d-flex justify-content-between align-items-center">
+    <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/tickets")'>
+        <i class="bi bi-arrow-left me-1"></i> Back to Tickets
+    </button>
+    @if (interaction != null && isManager)
+    {
+        <button class="btn btn-warning" @onclick="ShowTransferModal">
+            <i class="bi bi-arrow-left-right me-1"></i> Transfer Ticket
+        </button>
+    }
 </div>
 
-@if (interaction != null)
+@if (isLoading)
 {
-    <div class="card mb-3">
-        <div class="card-header">
-            <h4>Ticket: @interaction.TicketId</h4>
+    <div class="text-center my-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (interaction != null)
+{
+    <!-- Section 1: Meta Information -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>Ticket Information</h5>
+            <span class="badge bg-light text-dark">@interaction.TicketId</span>
         </div>
         <div class="card-body">
             <div class="row">
-                <div class="col-md-3">
-                    <strong>Name:</strong> @interaction.Name
+                <div class="col-md-3 mb-2">
+                    <label class="text-muted small">Customer Name</label>
+                    <div class="fw-bold">@interaction.Name</div>
                 </div>
-                <div class="col-md-3">
-                    <strong>Email:</strong> @interaction.EmailId
+                <div class="col-md-3 mb-2">
+                    <label class="text-muted small">Email Address</label>
+                    <div class="fw-bold"><i class="bi bi-envelope me-1"></i>@interaction.EmailId</div>
                 </div>
-                <div class="col-md-3">
-                    <strong>Status:</strong> <span class="badge bg-primary">@interaction.Status</span>
+                <div class="col-md-2 mb-2">
+                    <label class="text-muted small">Status</label>
+                    <div>
+                        <span class="badge @GetStatusBadgeClass(interaction.Status) fs-6">@interaction.Status</span>
+                    </div>
                 </div>
-                <div class="col-md-3">
-                    <strong>Created:</strong> @interaction.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+                <div class="col-md-2 mb-2">
+                    <label class="text-muted small">Assigned To</label>
+                    <div class="fw-bold">@(interaction.AssignedToUserName ?? "Unassigned")</div>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="text-muted small">Created</label>
+                    <div>@interaction.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</div>
+                </div>
+            </div>
+            <div class="row mt-2">
+                <div class="col-12">
+                    <label class="text-muted small">Subject</label>
+                    <div class="fw-bold">@interaction.Subject</div>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between">
-            <h5>Email Thread</h5>
-            <button class="btn btn-sm btn-primary" @onclick="ShowReplyModal">Reply</button>
+    <!-- Section 2: Email Conversation Thread -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="bi bi-envelope-paper me-2"></i>Email Conversation (@(emails?.Count ?? 0))</h5>
+            <button class="btn btn-sm btn-light" @onclick="ShowReplyModal">
+                <i class="bi bi-reply me-1"></i> Reply
+            </button>
         </div>
-        <div class="card-body">
-            @if (emails != null)
+        <div class="card-body p-0">
+            @if (emails != null && emails.Any())
             {
-                @foreach (var email in emails)
-                {
-                    <div class="email-item mb-3 p-3 border rounded">
-                        <div class="d-flex justify-content-between mb-2">
-                            <div>
-                                <strong>@email.FromEmailId</strong>
-                                <div class="text-muted small">To: @email.ToEmailId</div>
-                            </div>
-                            <div>
-                                <span class="badge bg-@(email.Direction == "Incoming" ? "info" : "warning")">@email.Direction</span>
-                                <span class="text-muted small">@email.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</span>
-                            </div>
-                        </div>
-                        <div><strong>@email.Subject</strong></div>
-                        <div class="mt-2">@((MarkupString)(email.BodyPlainText ?? email.BodyHtml))</div>
-                        @if (email.Attachments.Any())
-                        {
-                            <div class="mt-2 pt-2 border-top">
-                                <strong>Attachments (@email.Attachments.Count):</strong>
-                                @foreach (var att in email.Attachments)
-                                {
-                                    <span class="badge bg-light text-dark ms-2">📎 @att.FileName (@(att.FileSize / 1024) KB)</span>
-                                }
-                            </div>
-                        }
-                    </div>
-                }
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 80px;">Direction</th>
+                                <th>From</th>
+                                <th>Subject</th>
+                                <th style="width: 150px;">Date/Time</th>
+                                <th style="width: 150px;" class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var email in emails)
+                            {
+                                <tr>
+                                    <td>
+                                        @if (email.Direction == "Incoming")
+                                        {
+                                            <span class="badge bg-info"><i class="bi bi-inbox"></i> In</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning"><i class="bi bi-send"></i> Out</span>
+                                        }
+                                    </td>
+                                    <td>@email.FromEmailId</td>
+                                    <td>@email.Subject</td>
+                                    <td>@email.CreatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</td>
+                                    <td class="text-center">
+                                        <button class="btn btn-sm btn-outline-primary me-1" title="View Email" 
+                                                @onclick="() => ViewEmail(email)">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @if (email.Attachments.Any())
+                                        {
+                                            <button class="btn btn-sm btn-outline-secondary" title="@email.Attachments.Count Attachment(s)"
+                                                    @onclick="() => ShowAttachments(email)">
+                                                <i class="bi bi-paperclip"></i> @email.Attachments.Count
+                                            </button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="text-center text-muted py-4">No emails found for this interaction</div>
             }
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-header">
-            <h5>Record Action</h5>
+    <!-- Section 3: Action Section -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-header bg-success text-white">
+            <h5 class="mb-0"><i class="bi bi-check2-square me-2"></i>Record Action</h5>
         </div>
         <div class="card-body">
-            <EditForm Model="@actionModel" OnValidSubmit="@HandleRecordAction">
-                <div class="row">
-                    <div class="col-md-4">
-                        <label>Action Type</label>
-                        <InputSelect @bind-Value="actionModel.ActionType" class="form-select">
-                            <option value="">Select Action</option>
-                            <option value="Forward">Forward</option>
-                            <option value="Resolve">Resolve</option>
-                        </InputSelect>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">Disposition</label>
+                    <select class="form-select" @bind="selectedDispositionId" @bind:after="OnDispositionChanged">
+                        <option value="0">-- Select Disposition --</option>
+                        @if (dispositions != null)
+                        {
+                            @foreach (var d in dispositions)
+                            {
+                                <option value="@d.Id">@d.Name</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Sub-Disposition</label>
+                    <select class="form-select" @bind="selectedSubDispositionId" disabled="@(filteredSubDispositions?.Count == 0)">
+                        <option value="0">-- Select Sub-Disposition --</option>
+                        @if (filteredSubDispositions != null)
+                        {
+                            @foreach (var sd in filteredSubDispositions)
+                            {
+                                <option value="@sd.Id">@sd.Name</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Action Type</label>
+                    <select class="form-select" @bind="actionType">
+                        <option value="">-- Select Action --</option>
+                        <option value="Note">Add Note</option>
+                        <option value="Forward">Forward</option>
+                        <option value="Resolve">Resolve</option>
+                        <option value="Close">Close</option>
+                        <option value="Escalate">Escalate</option>
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button class="btn btn-success w-100" @onclick="RecordAction" disabled="@isRecordingAction">
+                        @if (isRecordingAction)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        <i class="bi bi-save me-1"></i> Save Action
+                    </button>
+                </div>
+            </div>
+            <div class="row mt-3">
+                <div class="col-12">
+                    <label class="form-label">Comments / Remarks</label>
+                    <textarea class="form-control" rows="3" @bind="actionRemarks" placeholder="Enter your comments or remarks..."></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 4: Action History -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-secondary text-white">
+            <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>Action History</h5>
+        </div>
+        <div class="card-body p-0">
+            @if (actionHistory != null && actionHistory.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table table-striped mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date/Time</th>
+                                <th>Action Type</th>
+                                <th>Disposition</th>
+                                <th>Sub-Disposition</th>
+                                <th>Performed By</th>
+                                <th>Remarks</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var action in actionHistory)
+                            {
+                                <tr>
+                                    <td>@action.ActionDateTime.ToLocalTime().ToString("MMM dd, HH:mm")</td>
+                                    <td><span class="badge bg-info">@action.ActionType</span></td>
+                                    <td>@(action.DispositionName ?? "-")</td>
+                                    <td>@(action.SubDispositionName ?? "-")</td>
+                                    <td>@action.PerformedByName</td>
+                                    <td>@action.Remarks</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="text-center text-muted py-4">No actions recorded yet</div>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-warning">Interaction not found or you don't have access.</div>
+}
+
+<!-- View Email Modal -->
+@if (showEmailModal && selectedEmail != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseEmailModal">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-envelope-open me-2"></i>Email Details</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseEmailModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <strong>From:</strong> @selectedEmail.FromEmailId<br/>
+                        <strong>To:</strong> @selectedEmail.ToEmailId<br/>
+                        <strong>Date:</strong> @selectedEmail.CreatedAt.ToLocalTime().ToString("MMMM dd, yyyy HH:mm:ss")<br/>
+                        <strong>Subject:</strong> @selectedEmail.Subject
                     </div>
-                    <div class="col-md-8">
-                        <label>Remarks</label>
-                        <InputTextArea @bind-Value="actionModel.Remarks" class="form-control" rows="2" />
+                    <hr/>
+                    <div class="email-body">
+                        @if (!string.IsNullOrEmpty(selectedEmail.BodyHtml))
+                        {
+                            @((MarkupString)selectedEmail.BodyHtml)
+                        }
+                        else
+                        {
+                            <pre style="white-space: pre-wrap;">@selectedEmail.BodyPlainText</pre>
+                        }
                     </div>
                 </div>
-                <div class="mt-3">
-                    <button type="submit" class="btn btn-primary">Record Action</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseEmailModal">Close</button>
                 </div>
-            </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Reply Modal -->
+@if (showReplyModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseReplyModal">
+        <div class="modal-dialog modal-lg modal-dialog-centered" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title"><i class="bi bi-reply me-2"></i>Reply to Email</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseReplyModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">To:</label>
+                        <input type="email" class="form-control" @bind="replyTo" readonly />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Subject:</label>
+                        <input type="text" class="form-control" @bind="replySubject" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Message:</label>
+                        <textarea class="form-control" rows="10" @bind="replyBody" style="font-family: monospace;"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseReplyModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SendReply" disabled="@isSendingReply">
+                        @if (isSendingReply)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        <i class="bi bi-send me-1"></i> Send Reply
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Attachments Modal -->
+@if (showAttachmentsModal && selectedEmailForAttachments != null)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseAttachmentsModal">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header bg-secondary text-white">
+                    <h5 class="modal-title"><i class="bi bi-paperclip me-2"></i>Attachments</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseAttachmentsModal"></button>
+                </div>
+                <div class="modal-body">
+                    <ul class="list-group">
+                        @foreach (var att in selectedEmailForAttachments.Attachments)
+                        {
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <i class="bi bi-file-earmark me-2"></i>@att.FileName
+                                    <span class="text-muted small ms-2">(@(att.FileSize / 1024) KB)</span>
+                                </div>
+                                <button class="btn btn-sm btn-primary" @onclick="() => DownloadAttachment(att)">
+                                    <i class="bi bi-download"></i>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseAttachmentsModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Transfer Modal -->
+@if (showTransferModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseTransferModal">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title"><i class="bi bi-arrow-left-right me-2"></i>Transfer Ticket</h5>
+                    <button type="button" class="btn-close" @onclick="CloseTransferModal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">Select Agent to Transfer:</label>
+                    <select class="form-select" @bind="transferToUserId">
+                        <option value="0">-- Select Agent --</option>
+                        @if (availableAgents != null)
+                        {
+                            @foreach (var agent in availableAgents)
+                            {
+                                <option value="@agent.Id">@agent.FullName (@agent.Username)</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseTransferModal">Cancel</button>
+                    <button type="button" class="btn btn-warning" @onclick="TransferTicket" disabled="@(transferToUserId == 0)">
+                        <i class="bi bi-arrow-left-right me-1"></i> Transfer
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 }
@@ -114,12 +402,56 @@
 
     private InteractionDto? interaction;
     private List<EmailDto>? emails;
-    private RecordActionRequest actionModel = new();
+    private List<ActionHistoryDto>? actionHistory;
+    private List<DispositionDto>? dispositions;
+    private List<SubDispositionDto>? filteredSubDispositions;
+    private List<UserDto>? availableAgents;
+
+    private bool isLoading = true;
+    private bool isManager = false;
+    private bool isRecordingAction = false;
+    private bool isSendingReply = false;
+
+    // Action form
+    private int selectedDispositionId = 0;
+    private int selectedSubDispositionId = 0;
+    private string actionType = "";
+    private string actionRemarks = "";
+
+    // Email modal
+    private bool showEmailModal = false;
+    private EmailDto? selectedEmail;
+
+    // Reply modal
+    private bool showReplyModal = false;
+    private string replyTo = "";
+    private string replySubject = "";
+    private string replyBody = "";
+
+    // Attachments modal
+    private bool showAttachmentsModal = false;
+    private EmailDto? selectedEmailForAttachments;
+
+    // Transfer modal
+    private bool showTransferModal = false;
+    private int transferToUserId = 0;
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadInteraction();
-        await LoadEmails();
+        isManager = AuthService.GetUserRole() == "Manager";
+        await LoadAll();
+    }
+
+    private async Task LoadAll()
+    {
+        isLoading = true;
+        await Task.WhenAll(
+            LoadInteraction(),
+            LoadEmails(),
+            LoadActionHistory(),
+            LoadDispositions()
+        );
+        isLoading = false;
     }
 
     private async Task LoadInteraction()
@@ -128,7 +460,10 @@
         {
             interaction = await ApiService.GetAsync<InteractionDto>($"Interactions/{Id}");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading interaction: {ex.Message}");
+        }
     }
 
     private async Task LoadEmails()
@@ -137,23 +472,238 @@
         {
             emails = await ApiService.GetAsync<List<EmailDto>>($"Interactions/{Id}/emails");
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading emails: {ex.Message}");
+        }
+    }
+
+    private async Task LoadActionHistory()
+    {
+        try
+        {
+            actionHistory = await ApiService.GetAsync<List<ActionHistoryDto>>($"Actions/interaction/{Id}");
+        }
+        catch
+        {
+            actionHistory = new List<ActionHistoryDto>();
+        }
+    }
+
+    private async Task LoadDispositions()
+    {
+        try
+        {
+            dispositions = await ApiService.GetAsync<List<DispositionDto>>("Actions/dispositions");
+        }
+        catch
+        {
+            dispositions = new List<DispositionDto>();
+        }
+    }
+
+    private void OnDispositionChanged()
+    {
+        if (selectedDispositionId > 0 && dispositions != null)
+        {
+            var selected = dispositions.FirstOrDefault(d => d.Id == selectedDispositionId);
+            filteredSubDispositions = selected?.SubDispositions ?? new List<SubDispositionDto>();
+        }
+        else
+        {
+            filteredSubDispositions = new List<SubDispositionDto>();
+        }
+        selectedSubDispositionId = 0;
+    }
+
+    private async Task RecordAction()
+    {
+        if (string.IsNullOrEmpty(actionType))
+        {
+            return;
+        }
+
+        isRecordingAction = true;
+        try
+        {
+            var request = new RecordActionRequest
+            {
+                InteractionId = Id,
+                ActionType = actionType,
+                DispositionId = selectedDispositionId > 0 ? selectedDispositionId : null,
+                SubDispositionId = selectedSubDispositionId > 0 ? selectedSubDispositionId : null,
+                Remarks = actionRemarks
+            };
+
+            await ApiService.PostAsync("Actions", request);
+
+            // Reset form
+            selectedDispositionId = 0;
+            selectedSubDispositionId = 0;
+            actionType = "";
+            actionRemarks = "";
+            filteredSubDispositions = new List<SubDispositionDto>();
+
+            // Reload data
+            await LoadInteraction();
+            await LoadActionHistory();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error recording action: {ex.Message}");
+        }
+        finally
+        {
+            isRecordingAction = false;
+        }
+    }
+
+    private void ViewEmail(EmailDto email)
+    {
+        selectedEmail = email;
+        showEmailModal = true;
+    }
+
+    private void CloseEmailModal()
+    {
+        showEmailModal = false;
+        selectedEmail = null;
     }
 
     private void ShowReplyModal()
     {
-        // Implement reply modal
+        if (emails != null && emails.Any())
+        {
+            var lastEmail = emails.LastOrDefault(e => e.Direction == "Incoming") ?? emails.Last();
+            replyTo = lastEmail.FromEmailId;
+            replySubject = lastEmail.Subject.StartsWith("Re:") ? lastEmail.Subject : $"Re: {lastEmail.Subject}";
+            
+            // Include previous email content
+            replyBody = $"\n\n--- Original Message ---\nFrom: {lastEmail.FromEmailId}\nDate: {lastEmail.CreatedAt.ToLocalTime():MMMM dd, yyyy HH:mm}\n\n{lastEmail.BodyPlainText ?? StripHtml(lastEmail.BodyHtml)}";
+        }
+        showReplyModal = true;
     }
 
-    private async Task HandleRecordAction()
+    private void CloseReplyModal()
+    {
+        showReplyModal = false;
+        replyTo = "";
+        replySubject = "";
+        replyBody = "";
+    }
+
+    private async Task SendReply()
+    {
+        isSendingReply = true;
+        try
+        {
+            var request = new ReplyEmailRequest
+            {
+                InteractionId = Id,
+                ToEmailId = replyTo,
+                Subject = replySubject,
+                BodyHtml = $"<pre>{System.Web.HttpUtility.HtmlEncode(replyBody)}</pre>",
+                BodyPlainText = replyBody
+            };
+
+            await ApiService.PostAsync("Actions/reply", request);
+            CloseReplyModal();
+            await LoadEmails();
+            await LoadActionHistory();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error sending reply: {ex.Message}");
+        }
+        finally
+        {
+            isSendingReply = false;
+        }
+    }
+
+    private void ShowAttachments(EmailDto email)
+    {
+        selectedEmailForAttachments = email;
+        showAttachmentsModal = true;
+    }
+
+    private void CloseAttachmentsModal()
+    {
+        showAttachmentsModal = false;
+        selectedEmailForAttachments = null;
+    }
+
+    private async Task DownloadAttachment(AttachmentDto attachment)
     {
         try
         {
-            actionModel.InteractionId = Id;
-            await ApiService.PostAsync("Actions", actionModel);
-            actionModel = new RecordActionRequest();
-            await LoadInteraction();
+            var bytes = await ApiService.GetAsync<byte[]>($"Attachments/{attachment.Id}/download");
+            if (bytes != null)
+            {
+                var base64 = Convert.ToBase64String(bytes);
+                await JS.InvokeVoidAsync("downloadFile", attachment.FileName, attachment.ContentType, base64);
+            }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error downloading attachment: {ex.Message}");
+        }
+    }
+
+    private async Task ShowTransferModal()
+    {
+        try
+        {
+            availableAgents = await ApiService.GetAsync<List<UserDto>>("Users/agents");
+        }
+        catch
+        {
+            availableAgents = new List<UserDto>();
+        }
+        showTransferModal = true;
+    }
+
+    private void CloseTransferModal()
+    {
+        showTransferModal = false;
+        transferToUserId = 0;
+    }
+
+    private async Task TransferTicket()
+    {
+        if (transferToUserId == 0) return;
+
+        try
+        {
+            var request = new AssignTicketRequest
+            {
+                InteractionId = Id,
+                AssignedToUserId = transferToUserId
+            };
+
+            await ApiService.PostAsync($"Interactions/{Id}/assign", request);
+            CloseTransferModal();
+            await LoadInteraction();
+            await LoadActionHistory();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error transferring ticket: {ex.Message}");
+        }
+    }
+
+    private string GetStatusBadgeClass(string status) => status switch
+    {
+        "Open" => "bg-warning text-dark",
+        "Assigned" => "bg-primary",
+        "Resolved" => "bg-success",
+        "Closed" => "bg-secondary",
+        _ => "bg-info"
+    };
+
+    private string StripHtml(string html)
+    {
+        if (string.IsNullOrEmpty(html)) return "";
+        return System.Text.RegularExpressions.Regex.Replace(html, "<.*?>", "");
     }
 }

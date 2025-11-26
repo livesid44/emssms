@@ -91,6 +91,22 @@ namespace EmailManagementAPI.DTOs
         public string Description { get; set; } = "";
     }
 
+    // Action History DTO
+    public class ActionHistoryDto
+    {
+        public string Id { get; set; } = "";
+        public string InteractionId { get; set; } = "";
+        public string ActionType { get; set; } = "";
+        public int? DispositionId { get; set; }
+        public string? DispositionName { get; set; }
+        public int? SubDispositionId { get; set; }
+        public string? SubDispositionName { get; set; }
+        public string Remarks { get; set; } = "";
+        public DateTime ActionDateTime { get; set; }
+        public int PerformedByUserId { get; set; }
+        public string PerformedByName { get; set; } = "";
+    }
+
     // Dashboard DTOs
     public class DashboardSummaryDto
     {

@@ -387,6 +387,46 @@ namespace EmailManagementAPI.Services
             return subDispositions;
         }
 
+        // Action History Methods
+        public async Task<List<ActionHistoryDto>> GetActionHistoryAsync(string interactionId)
+        {
+            var actions = new List<ActionHistoryDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT a.Id, a.InteractionId, a.ActionType, a.DispositionId, d.Name as DispositionName,
+                       a.SubDispositionId, sd.Name as SubDispositionName, a.Remarks, a.ActionDateTime,
+                       a.PerformedByUserId, a.PerformedByName
+                FROM dbo.Actions a
+                LEFT JOIN dbo.Dispositions d ON a.DispositionId = d.Id
+                LEFT JOIN dbo.SubDispositions sd ON a.SubDispositionId = sd.Id
+                WHERE a.InteractionId = @InteractionId
+                ORDER BY a.ActionDateTime DESC";
+
+            cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                actions.Add(new ActionHistoryDto
+                {
+                    Id = reader.GetString(0),
+                    InteractionId = reader.GetString(1),
+                    ActionType = reader.GetString(2),
+                    DispositionId = reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    DispositionName = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    SubDispositionId = reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                    SubDispositionName = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    Remarks = reader.IsDBNull(7) ? "" : reader.GetString(7),
+                    ActionDateTime = reader.GetDateTime(8),
+                    PerformedByUserId = reader.GetInt32(9),
+                    PerformedByName = reader.GetString(10)
+                });
+            }
+
+            return actions;
+        }
+
         // Dashboard Methods
         public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(int? agentId = null, DateTime? startDate = null, DateTime? endDate = null, int? emailConfigId = null)
         {

@@ -70,6 +70,8 @@ namespace BlazorEmailUI.Services
 
         public bool IsManager() => CurrentUser?.Role == "Manager";
 
+        public string GetUserRole() => CurrentUser?.Role ?? "Agent";
+
         private void NotifyAuthStateChanged() => OnAuthStateChanged?.Invoke();
     }
 }

@@ -124,5 +124,20 @@ namespace EmailManagementAPI.Controllers
                 return StatusCode(500, new { message = "An error occurred while retrieving dispositions" });
             }
         }
+
+        [HttpGet("interaction/{interactionId}")]
+        public async Task<IActionResult> GetActionHistory(string interactionId)
+        {
+            try
+            {
+                var actions = await _databaseService.GetActionHistoryAsync(interactionId);
+                return Ok(actions);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error retrieving action history for {InteractionId}", interactionId);
+                return StatusCode(500, new { message = "An error occurred while retrieving action history" });
+            }
+        }
     }
 }
