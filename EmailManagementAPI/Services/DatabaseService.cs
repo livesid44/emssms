@@ -755,8 +755,6 @@ namespace EmailManagementAPI.Services
 
             cmd.CommandText = $@"
                 SELECT Id, Username, Email, FullName, Role, IsActive, 
-                       ISNULL(FailedLoginAttempts, 0) as FailedLoginAttempts,
-                       CASE WHEN ISNULL(FailedLoginAttempts, 0) >= 5 THEN 1 ELSE 0 END as IsLocked,
                        CreatedAt, LastLoginAt
                 FROM dbo.Users
                 {whereClause}
@@ -773,10 +771,10 @@ namespace EmailManagementAPI.Services
                     FullName = reader.GetString(3),
                     Role = reader.GetString(4),
                     IsActive = reader.GetBoolean(5),
-                    FailedLoginAttempts = reader.GetInt32(6),
-                    IsLocked = reader.GetInt32(7) == 1,
-                    CreatedAt = reader.GetDateTime(8),
-                    LastLoginAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9)
+                    FailedLoginAttempts = 0, // Column not in database
+                    IsLocked = false, // Column not in database
+                    CreatedAt = reader.GetDateTime(6),
+                    LastLoginAt = reader.IsDBNull(7) ? null : reader.GetDateTime(7)
                 });
             }
 
@@ -789,8 +787,6 @@ namespace EmailManagementAPI.Services
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 SELECT Id, Username, Email, FullName, Role, IsActive, 
-                       ISNULL(FailedLoginAttempts, 0) as FailedLoginAttempts,
-                       CASE WHEN ISNULL(FailedLoginAttempts, 0) >= 5 THEN 1 ELSE 0 END as IsLocked,
                        CreatedAt, LastLoginAt
                 FROM dbo.Users WHERE Id = @UserId";
             cmd.Parameters.AddWithValue("@UserId", userId);
@@ -806,10 +802,10 @@ namespace EmailManagementAPI.Services
                     FullName = reader.GetString(3),
                     Role = reader.GetString(4),
                     IsActive = reader.GetBoolean(5),
-                    FailedLoginAttempts = reader.GetInt32(6),
-                    IsLocked = reader.GetInt32(7) == 1,
-                    CreatedAt = reader.GetDateTime(8),
-                    LastLoginAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9)
+                    FailedLoginAttempts = 0, // Column not in database
+                    IsLocked = false, // Column not in database
+                    CreatedAt = reader.GetDateTime(6),
+                    LastLoginAt = reader.IsDBNull(7) ? null : reader.GetDateTime(7)
                 };
             }
 
@@ -884,7 +880,7 @@ namespace EmailManagementAPI.Services
             
             cmd.CommandText = @"
                 UPDATE dbo.Users 
-                SET PasswordHash = @PasswordHash, FailedLoginAttempts = 0
+                SET PasswordHash = @PasswordHash
                 WHERE Id = @UserId";
 
             cmd.Parameters.AddWithValue("@UserId", userId);
@@ -895,11 +891,14 @@ namespace EmailManagementAPI.Services
 
         public async Task UnlockUserAsync(int userId)
         {
-            using var conn = GetConnection();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "UPDATE dbo.Users SET FailedLoginAttempts = 0 WHERE Id = @UserId";
-            cmd.Parameters.AddWithValue("@UserId", userId);
-            await cmd.ExecuteNonQueryAsync();
+            // FailedLoginAttempts column not in database - this is a no-op
+            // If you add the column later, uncomment the code below:
+            // using var conn = GetConnection();
+            // using var cmd = conn.CreateCommand();
+            // cmd.CommandText = "UPDATE dbo.Users SET FailedLoginAttempts = 0 WHERE Id = @UserId";
+            // cmd.Parameters.AddWithValue("@UserId", userId);
+            // await cmd.ExecuteNonQueryAsync();
+            await Task.CompletedTask;
         }
 
         public async Task ToggleUserActiveAsync(int userId)
