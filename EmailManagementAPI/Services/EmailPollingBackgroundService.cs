@@ -519,6 +519,13 @@ namespace EmailManagementAPI.Services
         {
             try
             {
+                // Skip if no MessageId
+                if (string.IsNullOrEmpty(email.MessageId))
+                {
+                    _logger.LogWarning("Email has no MessageId, skipping");
+                    return;
+                }
+
                 using var connection = new SqlConnection(connectionString);
                 await connection.OpenAsync();
 
@@ -526,12 +533,12 @@ namespace EmailManagementAPI.Services
                 var checkCmd = new SqlCommand(@"
                     SELECT COUNT(*) FROM EmailDump WHERE MessageId = @MessageId
                 ", connection);
-                checkCmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
+                checkCmd.Parameters.AddWithValue("@MessageId", email.MessageId);
 
                 var count = (int)(await checkCmd.ExecuteScalarAsync() ?? 0);
                 if (count > 0)
                 {
-                    _logger.LogDebug("Email already exists: {MessageId}", email.MessageId);
+                    _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
                     return;
                 }
 
