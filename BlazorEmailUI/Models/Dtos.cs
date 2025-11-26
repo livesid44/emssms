@@ -199,14 +199,19 @@ namespace BlazorEmailUI.Models
         public string NewPassword { get; set; } = "";
     }
 
+    // Email Configuration DTOs (matches existing EmailConfiguration table used by Graph API)
     public class EmailConfigFullDto
     {
         public int Id { get; set; }
-        public string EmailAddress { get; set; } = "";
-        public string DisplayName { get; set; } = "";
-        public string Description { get; set; } = "";
+        public string EmailId { get; set; } = "";
+        public string TenantId { get; set; } = "";
+        public string ClientId { get; set; } = "";
+        public string ClientSecret { get; set; } = "";
+        public string MailboxUserPrincipalName { get; set; } = "";
         public bool IsActive { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+        public string? UpdatedBy { get; set; }
     }
 }

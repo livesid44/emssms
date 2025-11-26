@@ -17,9 +17,14 @@
         @if (isManager)
         {
             <button class="btn btn-primary" @onclick="ShowAddModal">
-                <i class="bi bi-plus-circle me-1"></i>Add Email
+                <i class="bi bi-plus-circle me-1"></i>Add Email Config
             </button>
         }
+    </div>
+
+    <div class="alert alert-info mb-4">
+        <i class="bi bi-info-circle me-2"></i>
+        These configurations are used by the email polling service to fetch emails from Microsoft Graph API.
     </div>
 
     @if (!string.IsNullOrEmpty(errorMessage))
@@ -54,9 +59,10 @@
                     <table class="table table-hover mb-0">
                         <thead class="table-light">
                             <tr>
-                                <th>Email Address</th>
-                                <th>Display Name</th>
-                                <th>Description</th>
+                                <th>Email ID</th>
+                                <th>Mailbox UPN</th>
+                                <th>Tenant ID</th>
+                                <th>Client ID</th>
                                 <th>Status</th>
                                 <th>Created</th>
                                 @if (isManager)
@@ -69,7 +75,7 @@
                             @if (emailConfigs == null || !emailConfigs.Any())
                             {
                                 <tr>
-                                    <td colspan="@(isManager ? 6 : 5)" class="text-center py-4 text-muted">
+                                    <td colspan="@(isManager ? 7 : 6)" class="text-center py-4 text-muted">
                                         No email configurations found
                                     </td>
                                 </tr>
@@ -81,10 +87,11 @@
                                     <tr>
                                         <td>
                                             <i class="bi bi-envelope me-1 text-primary"></i>
-                                            @config.EmailAddress
+                                            @config.EmailId
                                         </td>
-                                        <td>@config.DisplayName</td>
-                                        <td>@config.Description</td>
+                                        <td>@config.MailboxUserPrincipalName</td>
+                                        <td><code class="small">@TruncateId(config.TenantId)</code></td>
+                                        <td><code class="small">@TruncateId(config.ClientId)</code></td>
                                         <td>
                                             @if (config.IsActive)
                                             {
@@ -125,7 +132,7 @@
 @if (showModal)
 {
     <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title">
@@ -135,20 +142,43 @@
                     <button type="button" class="btn-close btn-close-white" @onclick="CloseModal"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label">Email Address <span class="text-danger">*</span></label>
-                        <input type="email" class="form-control" @bind="editModel.EmailAddress" 
-                               placeholder="support@company.com" />
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Email ID <span class="text-danger">*</span></label>
+                            <input type="email" class="form-control" @bind="editModel.EmailId" 
+                                   placeholder="support@company.com" />
+                            <small class="text-muted">The email address identifier</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Mailbox User Principal Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" @bind="editModel.MailboxUserPrincipalName" 
+                                   placeholder="user@tenant.onmicrosoft.com" />
+                            <small class="text-muted">The UPN of the mailbox to poll</small>
+                        </div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Display Name</label>
-                        <input type="text" class="form-control" @bind="editModel.DisplayName" 
-                               placeholder="Support Team" />
+                        <label class="form-label">Tenant ID <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="editModel.TenantId" 
+                               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                        <small class="text-muted">Azure AD Tenant ID (GUID)</small>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Description</label>
-                        <textarea class="form-control" rows="3" @bind="editModel.Description" 
-                                  placeholder="Description of this email configuration"></textarea>
+                        <label class="form-label">Client ID <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="editModel.ClientId" 
+                               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                        <small class="text-muted">Azure AD App Registration Client ID (GUID)</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Client Secret @(isEditing ? "" : "*")</label>
+                        <div class="input-group">
+                            <input type="@(showSecret ? "text" : "password")" class="form-control" 
+                                   @bind="editModel.ClientSecret" 
+                                   placeholder="@(isEditing ? "Leave blank to keep existing" : "Enter client secret")" />
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => showSecret = !showSecret">
+                                <i class="bi @(showSecret ? "bi-eye-slash" : "bi-eye")"></i>
+                            </button>
+                        </div>
+                        <small class="text-muted">Azure AD App Registration Client Secret</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -175,6 +205,7 @@
     private bool showModal = false;
     private bool isEditing = false;
     private bool isSaving = false;
+    private bool showSecret = false;
     private EmailConfigEditModel editModel = new();
     private int? editingId;
 
@@ -221,6 +252,7 @@
         editModel = new EmailConfigEditModel();
         editingId = null;
         isEditing = false;
+        showSecret = false;
         showModal = true;
     }
 
@@ -228,12 +260,15 @@
     {
         editModel = new EmailConfigEditModel
         {
-            EmailAddress = config.EmailAddress,
-            DisplayName = config.DisplayName,
-            Description = config.Description
+            EmailId = config.EmailId,
+            TenantId = config.TenantId,
+            ClientId = config.ClientId,
+            ClientSecret = "", // Don't pre-fill secret
+            MailboxUserPrincipalName = config.MailboxUserPrincipalName
         };
         editingId = config.Id;
         isEditing = true;
+        showSecret = false;
         showModal = true;
     }
 
@@ -245,9 +280,29 @@
 
     private async Task SaveConfig()
     {
-        if (string.IsNullOrWhiteSpace(editModel.EmailAddress))
+        if (string.IsNullOrWhiteSpace(editModel.EmailId))
         {
-            errorMessage = "Email address is required";
+            errorMessage = "Email ID is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.TenantId))
+        {
+            errorMessage = "Tenant ID is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.ClientId))
+        {
+            errorMessage = "Client ID is required";
+            return;
+        }
+        if (!isEditing && string.IsNullOrWhiteSpace(editModel.ClientSecret))
+        {
+            errorMessage = "Client Secret is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.MailboxUserPrincipalName))
+        {
+            errorMessage = "Mailbox User Principal Name is required";
             return;
         }
 
@@ -258,21 +313,32 @@
         {
             if (isEditing && editingId.HasValue)
             {
-                await ApiService.PutAsync($"EmailConfig/{editingId}", new
+                var updateData = new Dictionary<string, object?>
                 {
-                    EmailAddress = editModel.EmailAddress,
-                    DisplayName = editModel.DisplayName,
-                    Description = editModel.Description
-                });
+                    ["EmailId"] = editModel.EmailId,
+                    ["TenantId"] = editModel.TenantId,
+                    ["ClientId"] = editModel.ClientId,
+                    ["MailboxUserPrincipalName"] = editModel.MailboxUserPrincipalName
+                };
+                
+                // Only update secret if provided
+                if (!string.IsNullOrWhiteSpace(editModel.ClientSecret))
+                {
+                    updateData["ClientSecret"] = editModel.ClientSecret;
+                }
+                
+                await ApiService.PutAsync($"EmailConfig/{editingId}", updateData);
                 successMessage = "Email configuration updated successfully";
             }
             else
             {
                 await ApiService.PostAsync<int>("EmailConfig", new
                 {
-                    EmailAddress = editModel.EmailAddress,
-                    DisplayName = editModel.DisplayName,
-                    Description = editModel.Description
+                    EmailId = editModel.EmailId,
+                    TenantId = editModel.TenantId,
+                    ClientId = editModel.ClientId,
+                    ClientSecret = editModel.ClientSecret,
+                    MailboxUserPrincipalName = editModel.MailboxUserPrincipalName
                 });
                 successMessage = "Email configuration added successfully";
             }
@@ -295,7 +361,7 @@
         try
         {
             await ApiService.PutAsync($"EmailConfig/{config.Id}", new { IsActive = !config.IsActive });
-            successMessage = config.IsActive ? "Email deactivated" : "Email activated";
+            successMessage = config.IsActive ? "Email configuration deactivated" : "Email configuration activated";
             await LoadEmailConfigs();
         }
         catch (Exception ex)
@@ -304,10 +370,19 @@
         }
     }
 
+    private string TruncateId(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return "";
+        if (id.Length <= 12) return id;
+        return id.Substring(0, 8) + "...";
+    }
+
     private class EmailConfigEditModel
     {
-        public string EmailAddress { get; set; } = "";
-        public string DisplayName { get; set; } = "";
-        public string Description { get; set; } = "";
+        public string EmailId { get; set; } = "";
+        public string TenantId { get; set; } = "";
+        public string ClientId { get; set; } = "";
+        public string ClientSecret { get; set; } = "";
+        public string MailboxUserPrincipalName { get; set; } = "";
     }
 }

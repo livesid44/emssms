@@ -917,16 +917,17 @@ namespace EmailManagementAPI.Services
             return Convert.ToBase64String(bytes);
         }
 
-        // Email Configuration Management Methods
+        // Email Configuration Management Methods (uses existing EmailConfiguration table for Graph API)
         public async Task<List<EmailConfigFullDto>> GetAllEmailConfigurationsAsync()
         {
             var configs = new List<EmailConfigFullDto>();
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-                SELECT Id, EmailAddress, DisplayName, Description, IsActive, CreatedAt, UpdatedAt
+                SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, 
+                       IsActive, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy
                 FROM dbo.EmailConfiguration
-                ORDER BY DisplayName";
+                ORDER BY EmailId";
 
             try
             {
@@ -936,18 +937,22 @@ namespace EmailManagementAPI.Services
                     configs.Add(new EmailConfigFullDto
                     {
                         Id = reader.GetInt32(0),
-                        EmailAddress = reader.GetString(1),
-                        DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2),
-                        Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
-                        IsActive = reader.GetBoolean(4),
-                        CreatedAt = reader.GetDateTime(5),
-                        UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6)
+                        EmailId = reader.IsDBNull(1) ? "" : reader.GetString(1),
+                        TenantId = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                        ClientId = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                        ClientSecret = reader.IsDBNull(4) ? "" : "********", // Mask secret
+                        MailboxUserPrincipalName = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                        IsActive = reader.GetBoolean(6),
+                        CreatedAt = reader.GetDateTime(7),
+                        CreatedBy = reader.IsDBNull(8) ? null : reader.GetString(8),
+                        UpdatedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                        UpdatedBy = reader.IsDBNull(10) ? null : reader.GetString(10)
                     });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "EmailConfiguration table may not exist");
+                _logger.LogWarning(ex, "Error reading EmailConfiguration table");
             }
 
             return configs;
@@ -958,7 +963,8 @@ namespace EmailManagementAPI.Services
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-                SELECT Id, EmailAddress, DisplayName, Description, IsActive, CreatedAt, UpdatedAt
+                SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, 
+                       IsActive, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy
                 FROM dbo.EmailConfiguration
                 WHERE Id = @Id";
             cmd.Parameters.AddWithValue("@Id", id);
@@ -969,12 +975,16 @@ namespace EmailManagementAPI.Services
                 return new EmailConfigFullDto
                 {
                     Id = reader.GetInt32(0),
-                    EmailAddress = reader.GetString(1),
-                    DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2),
-                    Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
-                    IsActive = reader.GetBoolean(4),
-                    CreatedAt = reader.GetDateTime(5),
-                    UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6)
+                    EmailId = reader.IsDBNull(1) ? "" : reader.GetString(1),
+                    TenantId = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    ClientId = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    ClientSecret = reader.IsDBNull(4) ? "" : reader.GetString(4), // Full secret for editing
+                    MailboxUserPrincipalName = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    IsActive = reader.GetBoolean(6),
+                    CreatedAt = reader.GetDateTime(7),
+                    CreatedBy = reader.IsDBNull(8) ? null : reader.GetString(8),
+                    UpdatedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9),
+                    UpdatedBy = reader.IsDBNull(10) ? null : reader.GetString(10)
                 };
             }
 
@@ -986,13 +996,15 @@ namespace EmailManagementAPI.Services
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-                INSERT INTO dbo.EmailConfiguration (EmailAddress, DisplayName, Description, IsActive, CreatedAt, CreatedBy)
+                INSERT INTO dbo.EmailConfiguration (EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, IsActive, CreatedAt, CreatedBy)
                 OUTPUT INSERTED.Id
-                VALUES (@EmailAddress, @DisplayName, @Description, 1, @CreatedAt, @CreatedBy)";
+                VALUES (@EmailId, @TenantId, @ClientId, @ClientSecret, @MailboxUserPrincipalName, 1, @CreatedAt, @CreatedBy)";
 
-            cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
-            cmd.Parameters.AddWithValue("@DisplayName", request.DisplayName);
-            cmd.Parameters.AddWithValue("@Description", request.Description ?? "");
+            cmd.Parameters.AddWithValue("@EmailId", request.EmailId);
+            cmd.Parameters.AddWithValue("@TenantId", request.TenantId);
+            cmd.Parameters.AddWithValue("@ClientId", request.ClientId);
+            cmd.Parameters.AddWithValue("@ClientSecret", request.ClientSecret);
+            cmd.Parameters.AddWithValue("@MailboxUserPrincipalName", request.MailboxUserPrincipalName);
             cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
             cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
 
@@ -1009,20 +1021,30 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
             cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
 
-            if (!string.IsNullOrEmpty(request.EmailAddress))
+            if (!string.IsNullOrEmpty(request.EmailId))
             {
-                setClauses.Add("EmailAddress = @EmailAddress");
-                cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
+                setClauses.Add("EmailId = @EmailId");
+                cmd.Parameters.AddWithValue("@EmailId", request.EmailId);
             }
-            if (!string.IsNullOrEmpty(request.DisplayName))
+            if (!string.IsNullOrEmpty(request.TenantId))
             {
-                setClauses.Add("DisplayName = @DisplayName");
-                cmd.Parameters.AddWithValue("@DisplayName", request.DisplayName);
+                setClauses.Add("TenantId = @TenantId");
+                cmd.Parameters.AddWithValue("@TenantId", request.TenantId);
             }
-            if (!string.IsNullOrEmpty(request.Description))
+            if (!string.IsNullOrEmpty(request.ClientId))
             {
-                setClauses.Add("Description = @Description");
-                cmd.Parameters.AddWithValue("@Description", request.Description);
+                setClauses.Add("ClientId = @ClientId");
+                cmd.Parameters.AddWithValue("@ClientId", request.ClientId);
+            }
+            if (!string.IsNullOrEmpty(request.ClientSecret))
+            {
+                setClauses.Add("ClientSecret = @ClientSecret");
+                cmd.Parameters.AddWithValue("@ClientSecret", request.ClientSecret);
+            }
+            if (!string.IsNullOrEmpty(request.MailboxUserPrincipalName))
+            {
+                setClauses.Add("MailboxUserPrincipalName = @MailboxUserPrincipalName");
+                cmd.Parameters.AddWithValue("@MailboxUserPrincipalName", request.MailboxUserPrincipalName);
             }
             if (request.IsActive.HasValue)
             {
