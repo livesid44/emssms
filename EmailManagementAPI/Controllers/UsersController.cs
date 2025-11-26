@@ -148,5 +148,34 @@ namespace EmailManagementAPI.Controllers
                 return StatusCode(500, new { message = "Error updating user status" });
             }
         }
+
+        /// <summary>
+        /// Get all active agents for ticket transfer - available to all authenticated users
+        /// </summary>
+        [HttpGet("agents")]
+        [Authorize] // Override class-level Manager restriction - any authenticated user can access
+        public async Task<IActionResult> GetAgents()
+        {
+            try
+            {
+                var users = await _databaseService.GetAllUsersAsync(null);
+                // Filter to only active users
+                var agents = users.Where(u => u.IsActive).Select(u => new UserDto
+                {
+                    Id = u.Id,
+                    Username = u.Username,
+                    FullName = u.FullName,
+                    Email = u.Email,
+                    Role = u.Role,
+                    IsActive = u.IsActive
+                }).ToList();
+                return Ok(agents);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting agents");
+                return StatusCode(500, new { message = "Error retrieving agents" });
+            }
+        }
     }
 }

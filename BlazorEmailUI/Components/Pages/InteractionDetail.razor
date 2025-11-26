@@ -18,7 +18,7 @@
     <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/tickets")'>
         <i class="bi bi-arrow-left me-1"></i> Back to Tickets
     </button>
-    @if (interaction != null && isManager)
+    @if (interaction != null)
     {
         <button class="btn btn-warning" @onclick="ShowTransferModal">
             <i class="bi bi-arrow-left-right me-1"></i> Transfer Ticket
