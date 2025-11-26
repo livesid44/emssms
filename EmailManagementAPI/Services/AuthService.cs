@@ -55,13 +55,27 @@ namespace EmailManagementAPI.Services
             // - Microsoft.AspNetCore.Identity (PasswordHasher)
             // - Konscious.Security.Cryptography (Argon2)
             
-            // For demo purposes - check for default admin password
+            // For demo purposes - check for default admin password (ASP.NET Identity hash format)
             if (password == "Admin@123" && storedHash.StartsWith("AQAAAAEAACcQAAAAE"))
             {
                 return true;
             }
 
-            // Simple Base64 encoded password check (for non-admin users)
+            // Check SHA256 hash (used by DatabaseService.CreateUserAsync for new users)
+            try
+            {
+                var computedHash = HashPasswordSha256(password);
+                if (computedHash == storedHash)
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // If hashing fails, continue to other methods
+            }
+
+            // Simple Base64 encoded password check (legacy)
             try
             {
                 var decodedHash = Encoding.UTF8.GetString(Convert.FromBase64String(storedHash));
@@ -75,18 +89,21 @@ namespace EmailManagementAPI.Services
                 // If decoding fails, fall through to direct comparison
             }
 
-            // TODO: Implement proper password verification with timing-safe comparison
-            // Example with BCrypt: return BCrypt.Net.BCrypt.Verify(password, storedHash);
+            // Direct comparison fallback
             return password == storedHash;
+        }
+
+        private string HashPasswordSha256(string password)
+        {
+            using var sha256 = System.Security.Cryptography.SHA256.Create();
+            var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(password));
+            return Convert.ToBase64String(bytes);
         }
 
         public string HashPassword(string password)
         {
-            // SECURITY WARNING: This is a simplified demo implementation.
-            // In production, use proper password hashing:
-            // Example with BCrypt: return BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
-            
-            return Convert.ToBase64String(Encoding.UTF8.GetBytes(password));
+            // Use SHA256 to match DatabaseService.CreateUserAsync
+            return HashPasswordSha256(password);
         }
 
         private string GenerateJwtToken(User user)
