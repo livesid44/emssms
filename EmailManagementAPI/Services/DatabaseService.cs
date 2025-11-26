@@ -63,7 +63,7 @@ namespace EmailManagementAPI.Services
         }
 
         // Interaction Methods
-        public async Task<List<InteractionDto>> GetInteractionsAsync(string? status = null, int? assignedToUserId = null, int page = 1, int pageSize = 50)
+        public async Task<List<InteractionDto>> GetInteractionsAsync(string? status = null, int? assignedToUserId = null, int? emailConfigId = null, DateTime? fromDate = null, DateTime? toDate = null, int page = 1, int pageSize = 50)
         {
             var interactions = new List<InteractionDto>();
             using var conn = GetConnection();
@@ -79,6 +79,21 @@ namespace EmailManagementAPI.Services
             {
                 whereClauses.Add("i.AssignedToUserId = @AssignedToUserId");
                 cmd.Parameters.AddWithValue("@AssignedToUserId", assignedToUserId.Value);
+            }
+            if (emailConfigId.HasValue && emailConfigId.Value > 0)
+            {
+                whereClauses.Add("i.EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+            if (fromDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt >= @FromDate");
+                cmd.Parameters.AddWithValue("@FromDate", fromDate.Value.Date);
+            }
+            if (toDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt < @ToDate");
+                cmd.Parameters.AddWithValue("@ToDate", toDate.Value.Date.AddDays(1));
             }
 
             var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";

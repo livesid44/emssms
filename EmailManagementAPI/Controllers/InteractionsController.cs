@@ -23,6 +23,9 @@ namespace EmailManagementAPI.Controllers
         [HttpGet]
         public async Task<IActionResult> GetInteractions(
             [FromQuery] string? status = null,
+            [FromQuery] int? emailConfigId = null,
+            [FromQuery] DateTime? fromDate = null,
+            [FromQuery] DateTime? toDate = null,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 50)
         {
@@ -38,7 +41,7 @@ namespace EmailManagementAPI.Controllers
                     assignedToFilter = userId;
                 }
 
-                var interactions = await _databaseService.GetInteractionsAsync(status, assignedToFilter, page, pageSize);
+                var interactions = await _databaseService.GetInteractionsAsync(status, assignedToFilter, emailConfigId, fromDate, toDate, page, pageSize);
                 return Ok(interactions);
             }
             catch (Exception ex)
@@ -126,13 +129,13 @@ namespace EmailManagementAPI.Controllers
             }
         }
 
-        [HttpPost("export")]
+        [HttpGet("export")]
         [Authorize(Roles = "Manager")]
         public async Task<IActionResult> ExportInteractions([FromQuery] string? status = null)
         {
             try
             {
-                var interactions = await _databaseService.GetInteractionsAsync(status, null, 1, 10000);
+                var interactions = await _databaseService.GetInteractionsAsync(status, null, null, null, null, 1, 10000);
                 
                 // Generate CSV
                 var csv = new System.Text.StringBuilder();
