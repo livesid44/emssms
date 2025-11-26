@@ -535,16 +535,16 @@ namespace EmailManagementAPI.Services
                     return;
                 }
 
-                // Insert email
+                // Insert email (without EmailConfigId - use existing schema)
                 var cmd = new SqlCommand(@"
                     INSERT INTO EmailDump (
                         Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
                         BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
-                        SentDateTimeUtc, ReceivedDateTimeUtc, EmailConfigId
+                        SentDateTimeUtc, ReceivedDateTimeUtc
                     ) VALUES (
                         @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
                         @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
-                        @SentDateTimeUtc, @ReceivedDateTimeUtc, @EmailConfigId
+                        @SentDateTimeUtc, @ReceivedDateTimeUtc
                     )
                 ", connection);
 
@@ -560,7 +560,6 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
                 cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@EmailConfigId", configId);
 
                 await cmd.ExecuteNonQueryAsync();
                 _logger.LogInformation("Stored email: {Subject}", email.Subject);
