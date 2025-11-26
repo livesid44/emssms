@@ -1290,5 +1290,185 @@ namespace EmailManagementAPI.Services
 
             return interactions;
         }
+
+        // ============================================================================
+        // DISPOSITION METHODS
+        // ============================================================================
+
+        public async Task<List<DispositionDto>> GetDispositionsAsync(bool activeOnly = false)
+        {
+            var dispositions = new List<DispositionDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClause = activeOnly ? "WHERE IsActive = 1" : "";
+            cmd.CommandText = $@"
+                SELECT Id, Name, Description, IsActive, DisplayOrder 
+                FROM dbo.Dispositions 
+                {whereClause}
+                ORDER BY DisplayOrder, Name";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                dispositions.Add(new DispositionDto
+                {
+                    Id = reader.GetInt32(0),
+                    Name = reader.GetString(1),
+                    Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    IsActive = reader.GetBoolean(3),
+                    DisplayOrder = reader.GetInt32(4)
+                });
+            }
+
+            return dispositions;
+        }
+
+        public async Task<DispositionDto?> GetDispositionByIdAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, Name, Description, IsActive, DisplayOrder FROM dbo.Dispositions WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new DispositionDto
+                {
+                    Id = reader.GetInt32(0),
+                    Name = reader.GetString(1),
+                    Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    IsActive = reader.GetBoolean(3),
+                    DisplayOrder = reader.GetInt32(4)
+                };
+            }
+            return null;
+        }
+
+        public async Task<int> CreateDispositionAsync(DispositionDto dto)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.Dispositions (Name, Description, IsActive, DisplayOrder, CreatedAt)
+                OUTPUT INSERTED.Id
+                VALUES (@Name, @Description, @IsActive, @DisplayOrder, @CreatedAt)";
+            cmd.Parameters.AddWithValue("@Name", dto.Name);
+            cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
+            cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
+            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
+            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+
+            var id = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(id);
+        }
+
+        public async Task UpdateDispositionAsync(DispositionDto dto)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                UPDATE dbo.Dispositions 
+                SET Name = @Name, Description = @Description, IsActive = @IsActive, 
+                    DisplayOrder = @DisplayOrder, UpdatedAt = @UpdatedAt
+                WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", dto.Id);
+            cmd.Parameters.AddWithValue("@Name", dto.Name);
+            cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
+            cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
+            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
+            cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteDispositionAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM dbo.Dispositions WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // Sub-Dispositions
+        public async Task<List<SubDispositionDto>> GetSubDispositionsAsync(int dispositionId, bool activeOnly = false)
+        {
+            var subDispositions = new List<SubDispositionDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClause = activeOnly ? "AND IsActive = 1" : "";
+            cmd.CommandText = $@"
+                SELECT Id, DispositionId, Name, Description, IsActive, DisplayOrder 
+                FROM dbo.SubDispositions 
+                WHERE DispositionId = @DispositionId {whereClause}
+                ORDER BY DisplayOrder, Name";
+            cmd.Parameters.AddWithValue("@DispositionId", dispositionId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                subDispositions.Add(new SubDispositionDto
+                {
+                    Id = reader.GetInt32(0),
+                    DispositionId = reader.GetInt32(1),
+                    Name = reader.GetString(2),
+                    Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    IsActive = reader.GetBoolean(4),
+                    DisplayOrder = reader.GetInt32(5)
+                });
+            }
+
+            return subDispositions;
+        }
+
+        public async Task<int> CreateSubDispositionAsync(SubDispositionDto dto)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.SubDispositions (DispositionId, Name, Description, IsActive, DisplayOrder, CreatedAt)
+                OUTPUT INSERTED.Id
+                VALUES (@DispositionId, @Name, @Description, @IsActive, @DisplayOrder, @CreatedAt)";
+            cmd.Parameters.AddWithValue("@DispositionId", dto.DispositionId);
+            cmd.Parameters.AddWithValue("@Name", dto.Name);
+            cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
+            cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
+            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
+            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+
+            var id = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(id);
+        }
+
+        public async Task UpdateSubDispositionAsync(SubDispositionDto dto)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                UPDATE dbo.SubDispositions 
+                SET Name = @Name, Description = @Description, IsActive = @IsActive, 
+                    DisplayOrder = @DisplayOrder, UpdatedAt = @UpdatedAt
+                WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", dto.Id);
+            cmd.Parameters.AddWithValue("@Name", dto.Name);
+            cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
+            cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
+            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
+            cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteSubDispositionAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM dbo.SubDispositions WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 }

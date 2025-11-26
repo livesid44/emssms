@@ -81,14 +81,19 @@ namespace EmailManagementAPI.DTOs
         public int Id { get; set; }
         public string Name { get; set; } = "";
         public string Description { get; set; } = "";
+        public bool IsActive { get; set; } = true;
+        public int DisplayOrder { get; set; }
         public List<SubDispositionDto> SubDispositions { get; set; } = new();
     }
 
     public class SubDispositionDto
     {
         public int Id { get; set; }
+        public int DispositionId { get; set; }
         public string Name { get; set; } = "";
         public string Description { get; set; } = "";
+        public bool IsActive { get; set; } = true;
+        public int DisplayOrder { get; set; }
     }
 
     // Action History DTO

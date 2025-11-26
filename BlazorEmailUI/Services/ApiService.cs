@@ -160,5 +160,60 @@ namespace BlazorEmailUI.Services
             response.EnsureSuccessStatusCode();
             return await response.Content.ReadFromJsonAsync<TResponse>();
         }
+
+        public async Task DeleteAsync(string endpoint)
+        {
+            var token = await GetTokenAsync();
+            
+            using var request = new HttpRequestMessage(HttpMethod.Delete, endpoint);
+            if (!string.IsNullOrEmpty(token))
+            {
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            }
+            
+            var response = await _httpClient.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+        }
+
+        // Disposition Methods
+        public async Task<List<DispositionDto>?> GetDispositionsAsync()
+        {
+            return await GetAsync<List<DispositionDto>>("Dispositions");
+        }
+
+        public async Task<List<SubDispositionDto>?> GetSubDispositionsAsync(int dispositionId)
+        {
+            return await GetAsync<List<SubDispositionDto>>($"Dispositions/{dispositionId}/subdispositions");
+        }
+
+        public async Task CreateDispositionAsync(DispositionDto dto)
+        {
+            await PostAsync("Dispositions", dto);
+        }
+
+        public async Task UpdateDispositionAsync(DispositionDto dto)
+        {
+            await PutAsync($"Dispositions/{dto.Id}", dto);
+        }
+
+        public async Task DeleteDispositionAsync(int id)
+        {
+            await DeleteAsync($"Dispositions/{id}");
+        }
+
+        public async Task CreateSubDispositionAsync(SubDispositionDto dto)
+        {
+            await PostAsync("Dispositions/subdispositions", dto);
+        }
+
+        public async Task UpdateSubDispositionAsync(SubDispositionDto dto)
+        {
+            await PutAsync($"Dispositions/subdispositions/{dto.Id}", dto);
+        }
+
+        public async Task DeleteSubDispositionAsync(int id)
+        {
+            await DeleteAsync($"Dispositions/subdispositions/{id}");
+        }
     }
 }
