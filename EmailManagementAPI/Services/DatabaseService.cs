@@ -257,15 +257,15 @@ namespace EmailManagementAPI.Services
             return attachments;
         }
 
-        public async Task SaveOutgoingEmailAsync(EmailDump email)
+        public async Task SaveOutgoingEmailAsync(EmailDump email, bool isPendingSend = true)
         {
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 INSERT INTO dbo.EmailDump (Id, MessageId, FromEmailId, ToEmailId, Subject, BodyHtml, BodyPlainText, 
-                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive)
+                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend)
                 VALUES (@Id, @MessageId, @FromEmailId, @ToEmailId, @Subject, @BodyHtml, @BodyPlainText, 
-                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive)";
+                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend)";
 
             cmd.Parameters.AddWithValue("@Id", email.Id);
             cmd.Parameters.AddWithValue("@MessageId", Guid.NewGuid().ToString());
@@ -279,8 +279,53 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@CreatedBy", email.CreatedBy);
             cmd.Parameters.AddWithValue("@InteractionId", email.InteractionId ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@IsActive", true);
+            cmd.Parameters.AddWithValue("@IsPendingSend", isPendingSend ? 1 : 0);
 
             await cmd.ExecuteNonQueryAsync();
+        }
+
+        // Get the "From" email address for an interaction (the mailbox that received the original email)
+        public async Task<string?> GetInteractionFromEmailAsync(string interactionId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            // First, try to get the ToEmailId from the first incoming email of this interaction
+            // This is the mailbox that received the customer's email
+            cmd.CommandText = @"
+                SELECT TOP 1 ToEmailId 
+                FROM dbo.EmailDump 
+                WHERE InteractionId = @InteractionId AND Direction = 'Incoming'
+                ORDER BY CreatedAt ASC";
+            cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+            
+            var result = await cmd.ExecuteScalarAsync();
+            if (result != null && result != DBNull.Value)
+            {
+                var toEmail = result.ToString();
+                if (!string.IsNullOrEmpty(toEmail))
+                {
+                    // Extract first email if multiple
+                    return toEmail.Split(';', ',')[0].Trim();
+                }
+            }
+            
+            return null;
+        }
+
+        // Get the first active email configuration's mailbox address
+        public async Task<string?> GetFirstActiveEmailConfigAddressAsync()
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT TOP 1 MailboxUserPrincipalName 
+                FROM dbo.EmailConfiguration 
+                WHERE IsActive = 1
+                ORDER BY Id";
+            
+            var result = await cmd.ExecuteScalarAsync();
+            return result?.ToString();
         }
 
         // Action Methods

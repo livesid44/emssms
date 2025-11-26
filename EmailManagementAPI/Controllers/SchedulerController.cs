@@ -16,6 +16,8 @@ namespace EmailManagementAPI.Controllers
             _logger = logger;
         }
 
+        // ============== EMAIL POLLING (INCOMING) ==============
+        
         [HttpGet("status")]
         public ActionResult<SchedulerStatusDto> GetStatus()
         {
@@ -106,6 +108,103 @@ namespace EmailManagementAPI.Controllers
             
             return Ok(new { message = "Email polling started" });
         }
+
+        // ============== EMAIL SENDING (OUTGOING) ==============
+
+        [HttpGet("sending/status")]
+        public ActionResult<SendingSchedulerStatusDto> GetSendingStatus()
+        {
+            var service = EmailSendingBackgroundService.Instance;
+            if (service == null)
+            {
+                return Ok(new SendingSchedulerStatusDto
+                {
+                    IsEnabled = false,
+                    IntervalSeconds = 60,
+                    LastRunTime = null,
+                    LastRunStatus = "Service not initialized",
+                    LastSentCount = 0,
+                    LastFailedCount = 0
+                });
+            }
+
+            return Ok(new SendingSchedulerStatusDto
+            {
+                IsEnabled = service.IsEnabled,
+                IntervalSeconds = service.SendingIntervalSeconds,
+                LastRunTime = service.LastRunTime,
+                LastRunStatus = service.LastRunStatus,
+                LastSentCount = service.LastSentCount,
+                LastFailedCount = service.LastFailedCount
+            });
+        }
+
+        [HttpPost("sending/enable")]
+        public async Task<IActionResult> EnableSending()
+        {
+            var service = EmailSendingBackgroundService.Instance;
+            if (service == null)
+            {
+                return StatusCode(500, "Sending service not initialized");
+            }
+
+            service.SetEnabled(true);
+            await service.SaveSettingsToDatabase();
+            _logger.LogInformation("Email sending scheduler enabled by {User}", User.Identity?.Name);
+            return Ok(new { message = "Sending scheduler enabled" });
+        }
+
+        [HttpPost("sending/disable")]
+        public async Task<IActionResult> DisableSending()
+        {
+            var service = EmailSendingBackgroundService.Instance;
+            if (service == null)
+            {
+                return StatusCode(500, "Sending service not initialized");
+            }
+
+            service.SetEnabled(false);
+            await service.SaveSettingsToDatabase();
+            _logger.LogInformation("Email sending scheduler disabled by {User}", User.Identity?.Name);
+            return Ok(new { message = "Sending scheduler disabled" });
+        }
+
+        [HttpPost("sending/interval")]
+        public async Task<IActionResult> SetSendingInterval([FromBody] SetIntervalRequest request)
+        {
+            var service = EmailSendingBackgroundService.Instance;
+            if (service == null)
+            {
+                return StatusCode(500, "Sending service not initialized");
+            }
+
+            if (request.IntervalSeconds < 30 || request.IntervalSeconds > 3600)
+            {
+                return BadRequest("Interval must be between 30 and 3600 seconds");
+            }
+
+            service.SetInterval(request.IntervalSeconds);
+            await service.SaveSettingsToDatabase();
+            _logger.LogInformation("Sending scheduler interval set to {Seconds} by {User}", request.IntervalSeconds, User.Identity?.Name);
+            return Ok(new { message = $"Sending interval set to {request.IntervalSeconds} seconds" });
+        }
+
+        [HttpPost("sending/run-now")]
+        public async Task<IActionResult> RunSendingNow()
+        {
+            var service = EmailSendingBackgroundService.Instance;
+            if (service == null)
+            {
+                return StatusCode(500, "Sending service not initialized");
+            }
+
+            _logger.LogInformation("Manual email send triggered by {User}", User.Identity?.Name);
+            
+            // Run in background
+            _ = Task.Run(() => service.TriggerManualSend());
+            
+            return Ok(new { message = "Email sending started" });
+        }
     }
 
     public class SchedulerStatusDto
@@ -114,6 +213,16 @@ namespace EmailManagementAPI.Controllers
         public int IntervalSeconds { get; set; }
         public DateTime? LastRunTime { get; set; }
         public string LastRunStatus { get; set; } = "";
+    }
+
+    public class SendingSchedulerStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; }
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+        public int LastSentCount { get; set; }
+        public int LastFailedCount { get; set; }
     }
 
     public class SetIntervalRequest

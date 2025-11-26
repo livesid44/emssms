@@ -83,6 +83,9 @@ builder.Services.AddScoped<AuthService>();
 // Register background email polling service
 builder.Services.AddHostedService<EmailPollingBackgroundService>();
 
+// Register background email sending service
+builder.Services.AddHostedService<EmailSendingBackgroundService>();
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

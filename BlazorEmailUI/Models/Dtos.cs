@@ -230,4 +230,23 @@ namespace BlazorEmailUI.Models
         public string? CreatedBy { get; set; }
         public string? UpdatedBy { get; set; }
     }
+
+    // Scheduler DTOs
+    public class SchedulerStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; }
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+    }
+
+    public class SendingSchedulerStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; }
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+        public int LastSentCount { get; set; }
+        public int LastFailedCount { get; set; }
+    }
 }

@@ -63,12 +63,21 @@ namespace EmailManagementAPI.Controllers
             {
                 var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Unknown";
                 
-                // Create outgoing email record
+                // Get the "From" email address from the interaction's original email
+                // This should be the email config mailbox, not the user's email
+                var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
+                if (string.IsNullOrEmpty(fromEmailId))
+                {
+                    // Fallback: try to get from the first active email config
+                    fromEmailId = await _databaseService.GetFirstActiveEmailConfigAddressAsync();
+                }
+                
+                // Create outgoing email record with IsPendingSend = true
                 var emailDump = new EmailDump
                 {
                     Id = Guid.NewGuid().ToString(),
                     MessageId = Guid.NewGuid().ToString(),
-                    FromEmailId = User.FindFirst(ClaimTypes.Email)?.Value ?? "",
+                    FromEmailId = fromEmailId ?? "",
                     ToEmailId = request.ToEmailId,
                     Subject = request.Subject,
                     BodyHtml = request.BodyHtml,
@@ -80,7 +89,8 @@ namespace EmailManagementAPI.Controllers
                     IsActive = true
                 };
 
-                await _databaseService.SaveOutgoingEmailAsync(emailDump);
+                // Save with IsPendingSend = true so the sending service will pick it up
+                await _databaseService.SaveOutgoingEmailAsync(emailDump, isPendingSend: true);
 
                 // Record action
                 var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -91,7 +101,7 @@ namespace EmailManagementAPI.Controllers
                     Id = Guid.NewGuid().ToString(),
                     InteractionId = request.InteractionId,
                     ActionType = "Reply",
-                    Remarks = $"Replied to {request.ToEmailId}",
+                    Remarks = $"Reply queued to {request.ToEmailId} from {fromEmailId}",
                     ActionDateTime = DateTime.UtcNow,
                     PerformedByUserId = userId,
                     PerformedByName = fullName,
@@ -101,7 +111,7 @@ namespace EmailManagementAPI.Controllers
 
                 await _databaseService.RecordActionAsync(action);
 
-                return Ok(new { message = "Reply saved successfully" });
+                return Ok(new { message = "Reply queued for sending", fromEmail = fromEmailId });
             }
             catch (Exception ex)
             {
