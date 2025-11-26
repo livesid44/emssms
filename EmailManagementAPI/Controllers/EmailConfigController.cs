@@ -24,7 +24,14 @@ namespace EmailManagementAPI.Controllers
         {
             try
             {
-                var configs = await _databaseService.GetAllEmailConfigurationsAsync();
+                var fullConfigs = await _databaseService.GetAllEmailConfigurationsAsync();
+                // Map to simpler DTO for the list view
+                var configs = fullConfigs.Select(c => new EmailConfigDto
+                {
+                    Id = c.Id,
+                    EmailAddress = c.EmailId ?? c.MailboxUserPrincipalName ?? "",
+                    DisplayName = c.MailboxUserPrincipalName ?? c.EmailId ?? ""
+                }).ToList();
                 return Ok(configs);
             }
             catch (Exception ex)
