@@ -1303,10 +1303,10 @@ namespace EmailManagementAPI.Services
 
             var whereClause = activeOnly ? "WHERE IsActive = 1" : "";
             cmd.CommandText = $@"
-                SELECT Id, Name, Description, IsActive, DisplayOrder 
+                SELECT Id, Name, Description, IsActive 
                 FROM dbo.Dispositions 
                 {whereClause}
-                ORDER BY DisplayOrder, Name";
+                ORDER BY Name";
 
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
@@ -1317,7 +1317,7 @@ namespace EmailManagementAPI.Services
                     Name = reader.GetString(1),
                     Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
                     IsActive = reader.GetBoolean(3),
-                    DisplayOrder = reader.GetInt32(4)
+                    DisplayOrder = 0
                 });
             }
 
@@ -1328,7 +1328,7 @@ namespace EmailManagementAPI.Services
         {
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, Name, Description, IsActive, DisplayOrder FROM dbo.Dispositions WHERE Id = @Id";
+            cmd.CommandText = "SELECT Id, Name, Description, IsActive FROM dbo.Dispositions WHERE Id = @Id";
             cmd.Parameters.AddWithValue("@Id", id);
 
             using var reader = await cmd.ExecuteReaderAsync();
@@ -1340,7 +1340,7 @@ namespace EmailManagementAPI.Services
                     Name = reader.GetString(1),
                     Description = reader.IsDBNull(2) ? "" : reader.GetString(2),
                     IsActive = reader.GetBoolean(3),
-                    DisplayOrder = reader.GetInt32(4)
+                    DisplayOrder = 0
                 };
             }
             return null;
@@ -1351,13 +1351,12 @@ namespace EmailManagementAPI.Services
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-                INSERT INTO dbo.Dispositions (Name, Description, IsActive, DisplayOrder, CreatedAt)
+                INSERT INTO dbo.Dispositions (Name, Description, IsActive, CreatedAt)
                 OUTPUT INSERTED.Id
-                VALUES (@Name, @Description, @IsActive, @DisplayOrder, @CreatedAt)";
+                VALUES (@Name, @Description, @IsActive, @CreatedAt)";
             cmd.Parameters.AddWithValue("@Name", dto.Name);
             cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
             cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
-            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
             cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
 
             var id = await cmd.ExecuteScalarAsync();
@@ -1371,13 +1370,12 @@ namespace EmailManagementAPI.Services
             cmd.CommandText = @"
                 UPDATE dbo.Dispositions 
                 SET Name = @Name, Description = @Description, IsActive = @IsActive, 
-                    DisplayOrder = @DisplayOrder, UpdatedAt = @UpdatedAt
+                    UpdatedAt = @UpdatedAt
                 WHERE Id = @Id";
             cmd.Parameters.AddWithValue("@Id", dto.Id);
             cmd.Parameters.AddWithValue("@Name", dto.Name);
             cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
             cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
-            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
             cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
 
             await cmd.ExecuteNonQueryAsync();
@@ -1401,10 +1399,10 @@ namespace EmailManagementAPI.Services
 
             var whereClause = activeOnly ? "AND IsActive = 1" : "";
             cmd.CommandText = $@"
-                SELECT Id, DispositionId, Name, Description, IsActive, DisplayOrder 
+                SELECT Id, DispositionId, Name, Description, IsActive 
                 FROM dbo.SubDispositions 
                 WHERE DispositionId = @DispositionId {whereClause}
-                ORDER BY DisplayOrder, Name";
+                ORDER BY Name";
             cmd.Parameters.AddWithValue("@DispositionId", dispositionId);
 
             using var reader = await cmd.ExecuteReaderAsync();
@@ -1417,7 +1415,7 @@ namespace EmailManagementAPI.Services
                     Name = reader.GetString(2),
                     Description = reader.IsDBNull(3) ? "" : reader.GetString(3),
                     IsActive = reader.GetBoolean(4),
-                    DisplayOrder = reader.GetInt32(5)
+                    DisplayOrder = 0
                 });
             }
 
@@ -1429,14 +1427,13 @@ namespace EmailManagementAPI.Services
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
-                INSERT INTO dbo.SubDispositions (DispositionId, Name, Description, IsActive, DisplayOrder, CreatedAt)
+                INSERT INTO dbo.SubDispositions (DispositionId, Name, Description, IsActive, CreatedAt)
                 OUTPUT INSERTED.Id
-                VALUES (@DispositionId, @Name, @Description, @IsActive, @DisplayOrder, @CreatedAt)";
+                VALUES (@DispositionId, @Name, @Description, @IsActive, @CreatedAt)";
             cmd.Parameters.AddWithValue("@DispositionId", dto.DispositionId);
             cmd.Parameters.AddWithValue("@Name", dto.Name);
             cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
             cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
-            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
             cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
 
             var id = await cmd.ExecuteScalarAsync();
@@ -1450,13 +1447,12 @@ namespace EmailManagementAPI.Services
             cmd.CommandText = @"
                 UPDATE dbo.SubDispositions 
                 SET Name = @Name, Description = @Description, IsActive = @IsActive, 
-                    DisplayOrder = @DisplayOrder, UpdatedAt = @UpdatedAt
+                    UpdatedAt = @UpdatedAt
                 WHERE Id = @Id";
             cmd.Parameters.AddWithValue("@Id", dto.Id);
             cmd.Parameters.AddWithValue("@Name", dto.Name);
             cmd.Parameters.AddWithValue("@Description", dto.Description ?? "");
             cmd.Parameters.AddWithValue("@IsActive", dto.IsActive);
-            cmd.Parameters.AddWithValue("@DisplayOrder", dto.DisplayOrder);
             cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
 
             await cmd.ExecuteNonQueryAsync();

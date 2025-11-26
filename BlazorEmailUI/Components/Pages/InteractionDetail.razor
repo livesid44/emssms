@@ -38,7 +38,7 @@ else if (interaction != null)
 {
     <!-- Section 1: Meta Information -->
     <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--primary-dark) 100%); color: white;">
             <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>Ticket Information</h5>
             <span class="badge bg-light text-dark">@interaction.TicketId</span>
         </div>
@@ -78,9 +78,9 @@ else if (interaction != null)
 
     <!-- Section 2: Email Conversation Thread -->
     <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
-            <h5 class="mb-0"><i class="bi bi-envelope-paper me-2"></i>Email Conversation (@(emails?.Count ?? 0))</h5>
-            <button class="btn btn-sm btn-light" @onclick="ShowReplyModal">
+        <div class="card-header d-flex justify-content-between align-items-center" style="background-color: var(--card-header-bg); border-bottom: 2px solid var(--primary-color);">
+            <h5 class="mb-0"><i class="bi bi-envelope-paper me-2" style="color: var(--primary-color);"></i>Email Conversation (@(emails?.Count ?? 0))</h5>
+            <button class="btn btn-sm btn-primary" @onclick="ShowReplyModal">
                 <i class="bi bi-reply me-1"></i> Reply
             </button>
         </div>
@@ -143,8 +143,8 @@ else if (interaction != null)
 
     <!-- Section 3: Action Section -->
     <div class="card mb-4 shadow-sm">
-        <div class="card-header bg-success text-white">
-            <h5 class="mb-0"><i class="bi bi-check2-square me-2"></i>Record Action</h5>
+        <div class="card-header" style="background-color: var(--card-header-bg); border-bottom: 2px solid #28a745;">
+            <h5 class="mb-0"><i class="bi bi-check2-square me-2" style="color: #28a745;"></i>Record Action</h5>
         </div>
         <div class="card-body">
             <div class="row g-3">
