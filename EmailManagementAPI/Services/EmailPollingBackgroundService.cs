@@ -317,8 +317,8 @@ namespace EmailManagementAPI.Services
                 _logger.LogWarning(ex, "Could not get last run time for config {ConfigId}", configId);
             }
 
-            // Default to 7 days ago
-            return DateTime.UtcNow.AddDays(-7);
+            // Default to 30 days ago to capture all recent emails on first run
+            return DateTime.UtcNow.AddDays(-30);
         }
 
         private async Task UpdateLastRunTime(string connectionString, int configId, DateTime runTime)
@@ -364,18 +364,25 @@ namespace EmailManagementAPI.Services
                 httpClient.DefaultRequestHeaders.Authorization = 
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenResponse);
 
-                // Fetch messages from inbox only
-                var filterValue = Uri.EscapeDataString($"receivedDateTime ge {fromUtc:yyyy-MM-ddTHH:mm:ssZ}");
+                // Fetch ALL messages from inbox - get all unprocessed emails
+                // Use larger page size and fetch all emails, then filter in code
                 var url = $"https://graph.microsoft.com/v1.0/users/{config.MailboxUserPrincipalName}/mailFolders/inbox/messages" +
-                          $"?$filter={filterValue}" +
-                          $"&$select=id,internetMessageId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
-                          $"&$orderby=receivedDateTime asc" +
-                          $"&$top=50";
+                          $"?$select=id,internetMessageId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
+                          $"&$orderby=receivedDateTime desc" +
+                          $"&$top=100";  // Increased to 100 per page
 
                 string? nextLink = url;
+                int pageCount = 0;
+                int maxPages = 50;  // Safety limit: 50 pages x 100 = 5000 emails max
 
-                while (!string.IsNullOrEmpty(nextLink))
+                _logger.LogInformation("Fetching emails from inbox for {Mailbox} since {FromDate}", 
+                    config.MailboxUserPrincipalName, fromUtc);
+
+                while (!string.IsNullOrEmpty(nextLink) && pageCount < maxPages)
                 {
+                    pageCount++;
+                    _logger.LogDebug("Fetching page {PageNum} for {Mailbox}", pageCount, config.MailboxUserPrincipalName);
+                    
                     var response = await httpClient.GetAsync(nextLink);
                     if (!response.IsSuccessStatusCode)
                     {
@@ -388,16 +395,34 @@ namespace EmailManagementAPI.Services
                     var doc = System.Text.Json.JsonDocument.Parse(json);
                     var root = doc.RootElement;
 
+                    bool foundOldEmails = false;
+
                     if (root.TryGetProperty("value", out var messagesArray))
                     {
                         foreach (var msg in messagesArray.EnumerateArray())
                         {
                             var email = ParseEmailFromJson(msg);
-                            if (email != null && email.ReceivedDateTime >= fromUtc && email.ReceivedDateTime < toUtc)
+                            if (email != null)
                             {
-                                emails.Add(email);
+                                // Only add emails received after fromUtc
+                                if (email.ReceivedDateTime >= fromUtc)
+                                {
+                                    emails.Add(email);
+                                }
+                                else
+                                {
+                                    // Once we hit old emails (ordered desc), stop fetching more pages
+                                    foundOldEmails = true;
+                                }
                             }
                         }
+                    }
+
+                    // If we found old emails, no need to continue pagination
+                    if (foundOldEmails)
+                    {
+                        _logger.LogDebug("Found emails older than cutoff date, stopping pagination");
+                        break;
                     }
 
                     // Get next page link
@@ -405,6 +430,9 @@ namespace EmailManagementAPI.Services
                         ? nextLinkElement.GetString() 
                         : null;
                 }
+                
+                _logger.LogInformation("Fetched {Count} new emails from {PageCount} pages for {Mailbox}", 
+                    emails.Count, pageCount, config.MailboxUserPrincipalName);
             }
             catch (Exception ex)
             {
