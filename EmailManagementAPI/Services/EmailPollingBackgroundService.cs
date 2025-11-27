@@ -425,138 +425,209 @@ namespace EmailManagementAPI.Services
         {
             var result = new StoreEmailResult();
             
-            try
+            // Skip if no MessageId
+            if (string.IsNullOrEmpty(email.MessageId))
             {
-                // Skip if no MessageId
-                if (string.IsNullOrEmpty(email.MessageId))
-                {
-                    _logger.LogWarning("Email has no MessageId, skipping");
-                    return result;
-                }
-
-                using var connection = new SqlConnection(connectionString);
-                await connection.OpenAsync();
-
-                // Use IST time for storage
-                var istTime = GetIstTime();
-                var emailId = Guid.NewGuid().ToString();
-
-                // Use INSERT with WHERE NOT EXISTS to prevent race conditions
-                // This is atomic and avoids duplicate key errors
-                var cmd = new SqlCommand(@"
-                    IF NOT EXISTS (SELECT 1 FROM EmailDump WHERE MessageId = @MessageId)
-                    BEGIN
-                        INSERT INTO EmailDump (
-                            Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
-                            BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
-                            SentDateTimeUtc, ReceivedDateTimeUtc
-                        ) VALUES (
-                            @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
-                            @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
-                            @SentDateTimeUtc, @ReceivedDateTimeUtc
-                        )
-                        SELECT 1
-                    END
-                    ELSE
-                        SELECT 0
-                ", connection);
-
-                cmd.Parameters.AddWithValue("@Id", emailId);
-                cmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
-                cmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
-                cmd.Parameters.AddWithValue("@FromEmailId", email.FromEmail ?? "");
-                cmd.Parameters.AddWithValue("@ToEmailId", email.ToEmails ?? "");
-                cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
-                cmd.Parameters.AddWithValue("@BodyPlainText", email.BodyPreview ?? "");
-                cmd.Parameters.AddWithValue("@BodyHtml", email.BodyContent ?? "");
-                cmd.Parameters.AddWithValue("@CreatedAt", istTime);
-                cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
-
-                var inserted = (int)(await cmd.ExecuteScalarAsync() ?? 0);
-                
-                if (inserted == 0)
-                {
-                    _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
-                    return result;
-                }
-                
-                result.EmailStored = true;
-                _logger.LogInformation("Stored email: {Subject}", email.Subject);
-                LogToFile($"    Stored email: {email.Subject} from {email.FromEmail}");
-
-                // Store attachments if any
-                if (email.HasAttachments && !string.IsNullOrEmpty(email.MessageId))
-                {
-                    await StoreAttachments(connectionString, email.MessageId, emailId, config);
-                }
-
-                // Create interaction from the email
-                var interactionCreated = await CreateInteractionFromEmailWithTracking(connection, emailId, email);
-                result.InteractionCreated = interactionCreated;
-                
+                _logger.LogWarning("Email has no MessageId, skipping");
                 return result;
             }
-            catch (Exception ex)
+
+            // Retry logic for transient SQL Server failures
+            int maxRetries = 3;
+            int retryDelayMs = 2000;
+            
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
             {
-                _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
-                LogToFile($"    ERROR storing email: {email.Subject} - {ex.Message}");
-                return result;
+                try
+                {
+                    // Use connection string with increased timeout
+                    var connBuilder = new SqlConnectionStringBuilder(connectionString)
+                    {
+                        ConnectTimeout = 60, // 60 second connection timeout
+                        CommandTimeout = 30  // 30 second command timeout
+                    };
+                    
+                    using var connection = new SqlConnection(connBuilder.ConnectionString);
+                    await connection.OpenAsync();
+
+                    // Use IST time for storage
+                    var istTime = GetIstTime();
+                    var emailId = Guid.NewGuid().ToString();
+
+                    // Use INSERT with WHERE NOT EXISTS to prevent race conditions
+                    var cmd = new SqlCommand(@"
+                        IF NOT EXISTS (SELECT 1 FROM EmailDump WHERE MessageId = @MessageId)
+                        BEGIN
+                            INSERT INTO EmailDump (
+                                Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
+                                BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
+                                SentDateTimeUtc, ReceivedDateTimeUtc
+                            ) VALUES (
+                                @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
+                                @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
+                                @SentDateTimeUtc, @ReceivedDateTimeUtc
+                            )
+                            SELECT 1
+                        END
+                        ELSE
+                            SELECT 0
+                    ", connection);
+                    cmd.CommandTimeout = 30;
+
+                    cmd.Parameters.AddWithValue("@Id", emailId);
+                    cmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
+                    cmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
+                    cmd.Parameters.AddWithValue("@FromEmailId", email.FromEmail ?? "");
+                    cmd.Parameters.AddWithValue("@ToEmailId", email.ToEmails ?? "");
+                    cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
+                    cmd.Parameters.AddWithValue("@BodyPlainText", email.BodyPreview ?? "");
+                    cmd.Parameters.AddWithValue("@BodyHtml", email.BodyContent ?? "");
+                    cmd.Parameters.AddWithValue("@CreatedAt", istTime);
+                    cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
+
+                    var inserted = (int)(await cmd.ExecuteScalarAsync() ?? 0);
+                    
+                    if (inserted == 0)
+                    {
+                        _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
+                        return result;
+                    }
+                    
+                    result.EmailStored = true;
+                    _logger.LogInformation("Stored email: {Subject}", email.Subject);
+                    LogToFile($"    Stored email: {email.Subject} from {email.FromEmail}");
+
+                    // Store attachments if any
+                    if (email.HasAttachments && !string.IsNullOrEmpty(email.MessageId))
+                    {
+                        await StoreAttachments(connectionString, email.MessageId, emailId, config);
+                    }
+
+                    // Create interaction from the email using a NEW connection
+                    var interactionCreated = await CreateInteractionFromEmailWithRetry(connectionString, emailId, email);
+                    result.InteractionCreated = interactionCreated;
+                    
+                    return result;
+                }
+                catch (SqlException ex) when (IsTransientError(ex) && attempt < maxRetries)
+                {
+                    _logger.LogWarning("Transient SQL error on attempt {Attempt}/{Max}, retrying in {Delay}ms: {Message}", 
+                        attempt, maxRetries, retryDelayMs, ex.Message);
+                    LogToFile($"    Retry {attempt}/{maxRetries} for {email.Subject}: {ex.Message}");
+                    await Task.Delay(retryDelayMs * attempt); // Exponential backoff
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
+                    LogToFile($"    ERROR storing email: {email.Subject} - {ex.Message}");
+                    return result;
+                }
             }
+            
+            return result;
         }
-
-        private async Task<bool> CreateInteractionFromEmailWithTracking(SqlConnection connection, string emailDumpId, EmailData email)
+        
+        private bool IsTransientError(SqlException ex)
         {
-            try
-            {
-                // Use IST time
-                var istTime = GetIstTime();
-                
-                // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
-                var datePart = istTime.ToString("yyyyMMdd");
-                var randomPart = new Random().Next(10000, 99999);
-                var ticketId = $"TKT-{datePart}-{randomPart}";
-
-                // Extract name from email address
-                var name = ExtractNameFromEmail(email.FromEmail ?? "");
-                var interactionId = Guid.NewGuid().ToString();
-
-                var cmd = new SqlCommand(@"
-                    INSERT INTO Interactions (
-                        Id, TicketId, Name, EmailId, Status, Subject, 
-                        AssignedToUserId, CreatedAt, CreatedBy
-                    ) VALUES (
-                        @Id, @TicketId, @Name, @EmailId, 'Open', @Subject,
-                        NULL, @CreatedAt, 'Scheduler'
-                    )
-                ", connection);
-
-                cmd.Parameters.AddWithValue("@Id", interactionId);
-                cmd.Parameters.AddWithValue("@TicketId", ticketId);
-                cmd.Parameters.AddWithValue("@Name", name);
-                cmd.Parameters.AddWithValue("@EmailId", email.FromEmail ?? "");
-                cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
-                cmd.Parameters.AddWithValue("@CreatedAt", istTime);
-
-                await cmd.ExecuteNonQueryAsync();
-
-                // Update EmailDump with InteractionId
-                var updateCmd = new SqlCommand(@"
-                    UPDATE EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId
-                ", connection);
-                updateCmd.Parameters.AddWithValue("@InteractionId", interactionId);
-                updateCmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
-                await updateCmd.ExecuteNonQueryAsync();
-
-                _logger.LogInformation("Created interaction {TicketId} for email from {FromEmail}", ticketId, email.FromEmail);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error creating interaction for email");
-                return false;
-            }
+            // List of transient SQL Server error numbers
+            int[] transientErrors = { 
+                -2,     // Timeout
+                53,     // Network path not found
+                121,    // Semaphore timeout
+                233,    // Connection initialization error
+                258,    // Wait timeout
+                10053,  // Connection forcibly closed
+                10054,  // Connection reset by peer
+                10060,  // Connection timed out
+                40197,  // Service error
+                40501,  // Service busy
+                40613   // Database unavailable
+            };
+            return transientErrors.Contains(ex.Number) || 
+                   ex.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
+                   ex.Message.Contains("connection", StringComparison.OrdinalIgnoreCase);
         }
+        
+        private async Task<bool> CreateInteractionFromEmailWithRetry(string connectionString, string emailDumpId, EmailData email)
+        {
+            int maxRetries = 3;
+            int retryDelayMs = 1000;
+            
+            for (int attempt = 1; attempt <= maxRetries; attempt++)
+            {
+                try
+                {
+                    var connBuilder = new SqlConnectionStringBuilder(connectionString)
+                    {
+                        ConnectTimeout = 60,
+                        CommandTimeout = 30
+                    };
+                    
+                    using var connection = new SqlConnection(connBuilder.ConnectionString);
+                    await connection.OpenAsync();
+                    
+                    // Use IST time
+                    var istTime = GetIstTime();
+                    
+                    // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
+                    var datePart = istTime.ToString("yyyyMMdd");
+                    var randomPart = new Random().Next(10000, 99999);
+                    var ticketId = $"TKT-{datePart}-{randomPart}";
+
+                    // Extract name from email address
+                    var name = ExtractNameFromEmail(email.FromEmail ?? "");
+                    var interactionId = Guid.NewGuid().ToString();
+
+                    var cmd = new SqlCommand(@"
+                        INSERT INTO Interactions (
+                            Id, TicketId, Name, EmailId, Status, Subject, 
+                            AssignedToUserId, CreatedAt, CreatedBy
+                        ) VALUES (
+                            @Id, @TicketId, @Name, @EmailId, 'Open', @Subject,
+                            NULL, @CreatedAt, 'Scheduler'
+                        )
+                    ", connection);
+                    cmd.CommandTimeout = 30;
+
+                    cmd.Parameters.AddWithValue("@Id", interactionId);
+                    cmd.Parameters.AddWithValue("@TicketId", ticketId);
+                    cmd.Parameters.AddWithValue("@Name", name);
+                    cmd.Parameters.AddWithValue("@EmailId", email.FromEmail ?? "");
+                    cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
+                    cmd.Parameters.AddWithValue("@CreatedAt", istTime);
+
+                    await cmd.ExecuteNonQueryAsync();
+
+                    // Update EmailDump with InteractionId
+                    var updateCmd = new SqlCommand(@"
+                        UPDATE EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId
+                    ", connection);
+                    updateCmd.CommandTimeout = 30;
+                    updateCmd.Parameters.AddWithValue("@InteractionId", interactionId);
+                    updateCmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+                    await updateCmd.ExecuteNonQueryAsync();
+
+                    _logger.LogInformation("Created interaction {TicketId} for email from {FromEmail}", ticketId, email.FromEmail);
+                    return true;
+                }
+                catch (SqlException ex) when (IsTransientError(ex) && attempt < maxRetries)
+                {
+                    _logger.LogWarning("Transient SQL error creating interaction, attempt {Attempt}/{Max}: {Message}", 
+                        attempt, maxRetries, ex.Message);
+                    await Task.Delay(retryDelayMs * attempt);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Error creating interaction for email");
+                    return false;
+                }
+            }
+            
+            return false;
+        }
+
+        // Removed - replaced by CreateInteractionFromEmailWithRetry
 
         private async Task<DateTime> GetLastRunTime(string connectionString, int configId)
         {
