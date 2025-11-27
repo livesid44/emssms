@@ -516,7 +516,7 @@ namespace EmailManagementAPI.Services
                     }
 
                     // Create interaction from the email using a NEW connection
-                    var interactionCreated = await CreateInteractionFromEmailWithRetry(connectionString, emailId, email);
+                    var interactionCreated = await CreateInteractionFromEmailWithRetry(connectionString, emailId, email, configId);
                     result.InteractionCreated = interactionCreated;
                     
                     return result;
@@ -560,7 +560,7 @@ namespace EmailManagementAPI.Services
                    ex.Message.Contains("connection", StringComparison.OrdinalIgnoreCase);
         }
         
-        private async Task<bool> CreateInteractionFromEmailWithRetry(string connectionString, string emailDumpId, EmailData email)
+        private async Task<bool> CreateInteractionFromEmailWithRetry(string connectionString, string emailDumpId, EmailData email, int configId)
         {
             int maxRetries = 3;
             int retryDelayMs = 1000;
