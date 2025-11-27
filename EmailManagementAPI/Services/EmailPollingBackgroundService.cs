@@ -582,10 +582,10 @@ namespace EmailManagementAPI.Services
                     var cmd = new SqlCommand(@"
                         INSERT INTO Interactions (
                             Id, TicketId, Name, EmailId, Status, Subject, 
-                            AssignedToUserId, CreatedAt, CreatedBy
+                            AssignedToUserId, CreatedAt, CreatedBy, EmailConfigId
                         ) VALUES (
                             @Id, @TicketId, @Name, @EmailId, 'Open', @Subject,
-                            NULL, @CreatedAt, 'Scheduler'
+                            NULL, @CreatedAt, 'Scheduler', @EmailConfigId
                         )
                     ", connection);
                     cmd.CommandTimeout = 30;
@@ -596,6 +596,7 @@ namespace EmailManagementAPI.Services
                     cmd.Parameters.AddWithValue("@EmailId", email.FromEmail ?? "");
                     cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
                     cmd.Parameters.AddWithValue("@CreatedAt", istTime);
+                    cmd.Parameters.AddWithValue("@EmailConfigId", configId);
 
                     await cmd.ExecuteNonQueryAsync();
 

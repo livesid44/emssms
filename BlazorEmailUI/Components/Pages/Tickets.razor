@@ -179,7 +179,16 @@
                                 <td>@ticket.EmailId</td>
                                 <td title="@ticket.Subject">@TruncateText(ticket.Subject, 40)</td>
                                 <td><span class="badge bg-@GetStatusColor(ticket.Status)">@ticket.Status</span></td>
-                                <td>@(ticket.AssignedToUserName ?? "<span class='text-muted'>Unassigned</span>")</td>
+                                <td>
+                                    @if (string.IsNullOrEmpty(ticket.AssignedToUserName))
+                                    {
+                                        <span class="text-muted fst-italic">Unassigned</span>
+                                    }
+                                    else
+                                    {
+                                        @ticket.AssignedToUserName
+                                    }
+                                </td>
                                 <td><span class="badge bg-info">@ticket.EmailCount</span></td>
                                 <td>@ticket.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
                                 <td>
