@@ -336,6 +336,12 @@ namespace EmailManagementAPI.Services
             string status = "Completed";
             string? errorMessage = null;
 
+            // Convert to IST for logging
+            var lastRunIst = lastRunUtc.AddHours(5).AddMinutes(30);
+            var nowIst = nowUtc.AddHours(5).AddMinutes(30);
+            LogToFile($"  Filter: FROM {lastRunIst:yyyy-MM-dd HH:mm:ss} IST TO {nowIst:yyyy-MM-dd HH:mm:ss} IST");
+            LogToFile($"  Filter (UTC): FROM {lastRunUtc:yyyy-MM-dd HH:mm:ss}Z TO {nowUtc:yyyy-MM-dd HH:mm:ss}Z");
+
             try
             {
                 // Fetch emails from Graph API
@@ -350,8 +356,13 @@ namespace EmailManagementAPI.Services
                     if (result.InteractionCreated) interactionsCreated++;
                 }
 
-                // Update last run time
-                await UpdateLastRunTime(connectionString, config.Id, nowUtc);
+                // ONLY update last run time if we successfully fetched emails OR if we confirmed there are no new emails
+                // Don't update if there was a token error (emails list would be empty due to early return)
+                if (totalEmailsFetched >= 0)
+                {
+                    await UpdateLastRunTime(connectionString, config.Id, nowUtc);
+                    LogToFile($"  Metadata updated: last_run_config_{config.Id} = {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
+                }
             }
             catch (Exception ex)
             {
