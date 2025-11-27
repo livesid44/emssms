@@ -13,6 +13,7 @@ namespace EmailManagementAPI.Services
         private bool _isEnabled = false;
         private DateTime? _lastRunTime;
         private string _lastRunStatus = "Not started";
+        private readonly string _logFilePath;
 
         // Static instance for accessing from controller
         private static EmailPollingBackgroundService? _instance;
@@ -31,6 +32,42 @@ namespace EmailManagementAPI.Services
             // Load initial settings
             _pollingIntervalSeconds = configuration.GetValue<int>("EmailPolling:IntervalSeconds", 300);
             _isEnabled = configuration.GetValue<bool>("EmailPolling:Enabled", false);
+            
+            // Set up log file path
+            var logFolder = configuration.GetValue<string>("Logging:FileLogPath") ?? "Logs";
+            if (!Directory.Exists(logFolder))
+            {
+                Directory.CreateDirectory(logFolder);
+            }
+            _logFilePath = Path.Combine(logFolder, $"EmailPolling_{DateTime.Now:yyyyMMdd}.log");
+        }
+
+        // Helper method to get IST time
+        private DateTime GetIstTime()
+        {
+            return DateTime.UtcNow.AddHours(5).AddMinutes(30);
+        }
+
+        // Log to file
+        private void LogToFile(string message)
+        {
+            try
+            {
+                var logFolder = Path.GetDirectoryName(_logFilePath);
+                if (!Directory.Exists(logFolder))
+                {
+                    Directory.CreateDirectory(logFolder!);
+                }
+                
+                // Update log file path for current date
+                var currentLogFile = Path.Combine(logFolder!, $"EmailPolling_{GetIstTime():yyyyMMdd}.log");
+                var logLine = $"[{GetIstTime():yyyy-MM-dd HH:mm:ss}] {message}";
+                File.AppendAllText(currentLogFile, logLine + Environment.NewLine);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to write to log file");
+            }
         }
 
         public bool IsEnabled => _isEnabled;
@@ -197,7 +234,9 @@ namespace EmailManagementAPI.Services
 
             try
             {
-                _logger.LogInformation("Email polling cycle started at {Time}", DateTime.UtcNow);
+                var startTime = GetIstTime();
+                _logger.LogInformation("Email polling cycle started at {Time} IST", startTime);
+                LogToFile($"Email polling cycle started");
                 _lastRunStatus = "Running...";
 
                 var connectionString = _configuration.GetConnectionString("DefaultConnection");
@@ -205,38 +244,48 @@ namespace EmailManagementAPI.Services
                 {
                     _lastRunStatus = "Error: Missing connection string";
                     _logger.LogError("Missing ConnectionStrings:DefaultConnection in configuration");
+                    LogToFile("ERROR: Missing ConnectionStrings:DefaultConnection in configuration");
                     return;
                 }
 
                 // Get active email configurations
                 var emailConfigs = await GetActiveEmailConfigurations(connectionString);
                 _logger.LogInformation("Found {Count} active email configurations", emailConfigs.Count);
+                LogToFile($"Found {emailConfigs.Count} active email configurations");
 
                 int successCount = 0;
                 int errorCount = 0;
+                int totalEmailsProcessed = 0;
 
                 foreach (var config in emailConfigs)
                 {
                     try
                     {
-                        await ProcessEmailConfiguration(config, connectionString);
+                        LogToFile($"Processing mailbox: {config.MailboxUserPrincipalName}");
+                        var emailsProcessed = await ProcessEmailConfiguration(config, connectionString);
+                        totalEmailsProcessed += emailsProcessed;
                         successCount++;
+                        LogToFile($"  Completed: {emailsProcessed} emails processed from {config.MailboxUserPrincipalName}");
                     }
                     catch (Exception ex)
                     {
                         errorCount++;
                         _logger.LogError(ex, "Error processing email configuration {EmailId}", config.EmailId);
+                        LogToFile($"  ERROR processing {config.MailboxUserPrincipalName}: {ex.Message}");
                     }
                 }
 
-                _lastRunTime = DateTime.UtcNow;
-                _lastRunStatus = $"Completed: {successCount} succeeded, {errorCount} failed";
-                _logger.LogInformation("Email polling cycle completed at {Time}", DateTime.UtcNow);
+                var endTime = GetIstTime();
+                _lastRunTime = endTime;
+                _lastRunStatus = $"Completed: {successCount} succeeded, {errorCount} failed, {totalEmailsProcessed} emails";
+                _logger.LogInformation("Email polling cycle completed at {Time} IST", endTime);
+                LogToFile($"Email polling cycle completed: {successCount} configs succeeded, {errorCount} failed, {totalEmailsProcessed} total emails processed");
             }
             catch (Exception ex)
             {
                 _lastRunStatus = $"Error: {ex.Message}";
                 _logger.LogError(ex, "Error in email polling service");
+                LogToFile($"FATAL ERROR in email polling service: {ex.Message}");
             }
         }
 
@@ -270,7 +319,7 @@ namespace EmailManagementAPI.Services
             return configs;
         }
 
-        private async Task ProcessEmailConfiguration(EmailConfigData config, string connectionString)
+        private async Task<int> ProcessEmailConfiguration(EmailConfigData config, string connectionString)
         {
             _logger.LogInformation("Processing emails for {Mailbox}", config.MailboxUserPrincipalName);
 
@@ -283,15 +332,18 @@ namespace EmailManagementAPI.Services
             var emails = await FetchEmailsFromGraph(config, lastRunUtc, nowUtc);
 
             // Store emails in database
+            int storedCount = 0;
             foreach (var email in emails)
             {
-                await StoreEmail(connectionString, email, config.Id, config);
+                var stored = await StoreEmail(connectionString, email, config.Id, config);
+                if (stored) storedCount++;
             }
 
             // Update last run time
             await UpdateLastRunTime(connectionString, config.Id, nowUtc);
 
-            _logger.LogInformation("Processed {Count} emails for {Mailbox}", emails.Count, config.MailboxUserPrincipalName);
+            _logger.LogInformation("Processed {Count} emails ({Stored} stored) for {Mailbox}", emails.Count, storedCount, config.MailboxUserPrincipalName);
+            return storedCount;
         }
 
         private async Task<DateTime> GetLastRunTime(string connectionString, int configId)
@@ -543,7 +595,7 @@ namespace EmailManagementAPI.Services
             }
         }
 
-        private async Task StoreEmail(string connectionString, EmailData email, int configId, EmailConfigData config)
+        private async Task<bool> StoreEmail(string connectionString, EmailData email, int configId, EmailConfigData config)
         {
             try
             {
@@ -551,7 +603,7 @@ namespace EmailManagementAPI.Services
                 if (string.IsNullOrEmpty(email.MessageId))
                 {
                     _logger.LogWarning("Email has no MessageId, skipping");
-                    return;
+                    return false;
                 }
 
                 using var connection = new SqlConnection(connectionString);
@@ -567,8 +619,11 @@ namespace EmailManagementAPI.Services
                 if (count > 0)
                 {
                     _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
-                    return;
+                    return false;
                 }
+
+                // Use IST time for storage
+                var istTime = GetIstTime();
 
                 // Insert email (without EmailConfigId - use existing schema)
                 var cmd = new SqlCommand(@"
@@ -592,12 +647,13 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
                 cmd.Parameters.AddWithValue("@BodyPlainText", email.BodyPreview ?? "");
                 cmd.Parameters.AddWithValue("@BodyHtml", email.BodyContent ?? "");
-                cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+                cmd.Parameters.AddWithValue("@CreatedAt", istTime);
                 cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
 
                 await cmd.ExecuteNonQueryAsync();
                 _logger.LogInformation("Stored email: {Subject}", email.Subject);
+                LogToFile($"    Stored email: {email.Subject} from {email.FromEmail}");
 
                 // Store attachments if any
                 if (email.HasAttachments && !string.IsNullOrEmpty(email.MessageId))
@@ -607,11 +663,13 @@ namespace EmailManagementAPI.Services
 
                 // Create interaction from the email
                 await CreateInteractionFromEmail(connection, emailId, email);
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error storing email: {Subject}", email.Subject);
-                throw; // Re-throw to count as error
+                LogToFile($"    ERROR storing email: {email.Subject} - {ex.Message}");
+                return false;
             }
         }
 
@@ -619,8 +677,11 @@ namespace EmailManagementAPI.Services
         {
             try
             {
+                // Use IST time
+                var istTime = GetIstTime();
+                
                 // Generate ticket ID in format: TKT-YYYYMMDD-XXXXX
-                var datePart = DateTime.UtcNow.ToString("yyyyMMdd");
+                var datePart = istTime.ToString("yyyyMMdd");
                 var randomPart = new Random().Next(10000, 99999);
                 var ticketId = $"TKT-{datePart}-{randomPart}";
 
@@ -643,7 +704,7 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@Name", name);
                 cmd.Parameters.AddWithValue("@EmailId", email.FromEmail ?? "");
                 cmd.Parameters.AddWithValue("@Subject", email.Subject ?? "");
-                cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+                cmd.Parameters.AddWithValue("@CreatedAt", istTime);
 
                 await cmd.ExecuteNonQueryAsync();
 

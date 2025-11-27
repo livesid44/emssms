@@ -20,7 +20,7 @@ namespace BlazorEmailUI.Services
             _configuration = configuration;
         }
 
-        private async Task<string?> GetTokenAsync()
+        private async Task<string?> GetAuthTokenAsync()
         {
             try
             {
@@ -37,7 +37,7 @@ namespace BlazorEmailUI.Services
 
         public async Task<T?> GetAsync<T>(string endpoint)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             var fullUrl = _httpClient.BaseAddress != null 
                 ? new Uri(_httpClient.BaseAddress, endpoint).ToString() 
                 : endpoint;
@@ -69,7 +69,7 @@ namespace BlazorEmailUI.Services
 
         public async Task<TResponse?> PostAsync<TRequest, TResponse>(string endpoint, TRequest data)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             var fullUrl = _httpClient.BaseAddress != null 
                 ? new Uri(_httpClient.BaseAddress, endpoint).ToString() 
                 : endpoint;
@@ -99,7 +99,7 @@ namespace BlazorEmailUI.Services
 
         public async Task PostAsync<TRequest>(string endpoint, TRequest data)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
@@ -115,7 +115,7 @@ namespace BlazorEmailUI.Services
 
         public async Task<byte[]> GetBytesAsync(string endpoint)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             
             using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
             if (!string.IsNullOrEmpty(token))
@@ -130,7 +130,7 @@ namespace BlazorEmailUI.Services
 
         public async Task PutAsync<TRequest>(string endpoint, TRequest data)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             
             using var request = new HttpRequestMessage(HttpMethod.Put, endpoint);
             request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
@@ -146,7 +146,7 @@ namespace BlazorEmailUI.Services
 
         public async Task<TResponse?> PostAsync<TResponse>(string endpoint, object data)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Content = new StringContent(JsonSerializer.Serialize(data), Encoding.UTF8, "application/json");
@@ -163,7 +163,7 @@ namespace BlazorEmailUI.Services
 
         public async Task DeleteAsync(string endpoint)
         {
-            var token = await GetTokenAsync();
+            var token = await GetAuthTokenAsync();
             
             using var request = new HttpRequestMessage(HttpMethod.Delete, endpoint);
             if (!string.IsNullOrEmpty(token))
@@ -197,7 +197,7 @@ namespace BlazorEmailUI.Services
         }
 
         public async Task DeleteDispositionAsync(int id)
-        {
+                {
             await DeleteAsync($"Dispositions/{id}");
         }
 
@@ -214,6 +214,24 @@ namespace BlazorEmailUI.Services
         public async Task DeleteSubDispositionAsync(int id)
         {
             await DeleteAsync($"Dispositions/subdispositions/{id}");
+        }
+
+        // Helper methods for attachment download
+        public async Task<string?> GetTokenAsync()
+        {
+            try
+            {
+                return await _localStorage.GetItemAsync<string>("authToken");
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public string GetBaseUrl()
+        {
+            return _httpClient.BaseAddress?.ToString().TrimEnd('/') ?? "";
         }
     }
 }

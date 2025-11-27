@@ -74,6 +74,7 @@ namespace EmailManagementAPI.DTOs
         public string FileName { get; set; } = "";
         public long FileSize { get; set; }
         public string ContentType { get; set; } = "";
+        public string FilePath { get; set; } = "";
     }
 
     public class DispositionDto

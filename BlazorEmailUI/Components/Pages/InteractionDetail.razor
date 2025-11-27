@@ -686,12 +686,13 @@ else
     {
         try
         {
-            var bytes = await ApiService.GetAsync<byte[]>($"Attachments/{attachment.Id}/download");
-            if (bytes != null)
-            {
-                var base64 = Convert.ToBase64String(bytes);
-                await JS.InvokeVoidAsync("downloadFile", attachment.FileName, attachment.ContentType, base64);
-            }
+            // Use JavaScript to download the file directly from the API
+            var token = await ApiService.GetTokenAsync();
+            var baseUrl = ApiService.GetBaseUrl();
+            await JS.InvokeVoidAsync("downloadAttachmentFromApi", 
+                $"{baseUrl}/Attachments/{attachment.Id}/download", 
+                attachment.FileName, 
+                token);
         }
         catch (Exception ex)
         {

@@ -239,7 +239,7 @@ namespace EmailManagementAPI.Services
             var attachments = new List<AttachmentDto>();
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, FileName, FileSize, ContentType FROM dbo.Attachments WHERE EmailDumpId = @EmailDumpId";
+            cmd.CommandText = "SELECT Id, FileName, FileSize, ContentType, FilePath FROM dbo.Attachments WHERE EmailDumpId = @EmailDumpId";
             cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
 
             using var reader = await cmd.ExecuteReaderAsync();
@@ -247,14 +247,38 @@ namespace EmailManagementAPI.Services
             {
                 attachments.Add(new AttachmentDto
                 {
-                    Id = reader.GetString(0),
+                    Id = reader.GetInt32(0).ToString(),
                     FileName = reader.GetString(1),
-                    FileSize = reader.GetInt64(2),
-                    ContentType = reader.IsDBNull(3) ? "" : reader.GetString(3)
+                    FileSize = reader.IsDBNull(2) ? 0 : reader.GetInt64(2),
+                    ContentType = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    FilePath = reader.IsDBNull(4) ? "" : reader.GetString(4)
                 });
             }
 
             return attachments;
+        }
+
+        public async Task<AttachmentDto?> GetAttachmentByIdAsync(int attachmentId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT Id, FileName, FileSize, ContentType, FilePath FROM dbo.Attachments WHERE Id = @AttachmentId";
+            cmd.Parameters.AddWithValue("@AttachmentId", attachmentId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new AttachmentDto
+                {
+                    Id = reader.GetInt32(0).ToString(),
+                    FileName = reader.GetString(1),
+                    FileSize = reader.IsDBNull(2) ? 0 : reader.GetInt64(2),
+                    ContentType = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    FilePath = reader.IsDBNull(4) ? "" : reader.GetString(4)
+                };
+            }
+
+            return null;
         }
 
         public async Task SaveOutgoingEmailAsync(EmailDump email, bool isPendingSend = true)
