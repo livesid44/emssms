@@ -14,6 +14,8 @@ namespace EmailManagementAPI.Services
         private DateTime? _lastRunTime;
         private string _lastRunStatus = "Not started";
         private readonly string _logFilePath;
+        private bool _isRunning = false;  // Prevent concurrent runs
+        private readonly object _runLock = new object();  // Lock for thread safety
 
         // Static instance for accessing from controller
         private static EmailPollingBackgroundService? _instance;
@@ -232,10 +234,23 @@ namespace EmailManagementAPI.Services
                 return;
             }
 
+            // Prevent concurrent runs - if already running, skip this cycle
+            lock (_runLock)
+            {
+                if (_isRunning)
+                {
+                    _logger.LogWarning("Email polling already in progress, skipping this cycle");
+                    LogToFile("SKIPPED: Previous polling cycle still running");
+                    return;
+                }
+                _isRunning = true;
+            }
+
             try
             {
                 var startTime = GetIstTime();
                 _logger.LogInformation("Email polling cycle started at {Time} IST", startTime);
+                LogToFile($"========================================");
                 LogToFile($"Email polling cycle started");
                 _lastRunStatus = "Running...";
 
@@ -244,48 +259,90 @@ namespace EmailManagementAPI.Services
                 {
                     _lastRunStatus = "Error: Missing connection string";
                     _logger.LogError("Missing ConnectionStrings:DefaultConnection in configuration");
-                    LogToFile("ERROR: Missing ConnectionStrings:DefaultConnection in configuration");
+                    LogToFile("FATAL ERROR: Missing ConnectionStrings:DefaultConnection in configuration");
                     return;
                 }
 
-                // Get active email configurations
-                var emailConfigs = await GetActiveEmailConfigurations(connectionString);
-                _logger.LogInformation("Found {Count} active email configurations", emailConfigs.Count);
-                LogToFile($"Found {emailConfigs.Count} active email configurations");
+                // Get active email configurations - SEQUENTIAL, one at a time
+                List<EmailConfigData> emailConfigs;
+                try
+                {
+                    emailConfigs = await GetActiveEmailConfigurations(connectionString);
+                    _logger.LogInformation("Found {Count} active email configurations", emailConfigs.Count);
+                    LogToFile($"Found {emailConfigs.Count} active email configurations");
+                }
+                catch (Exception ex)
+                {
+                    _lastRunStatus = $"Error: Cannot connect to database - {ex.Message}";
+                    _logger.LogError(ex, "Cannot connect to database to get email configurations");
+                    LogToFile($"FATAL ERROR: Cannot connect to database - {ex.Message}");
+                    return;
+                }
+
+                if (emailConfigs.Count == 0)
+                {
+                    _lastRunStatus = "No active email configurations found";
+                    LogToFile("No active email configurations found");
+                    return;
+                }
 
                 int successCount = 0;
                 int errorCount = 0;
                 int totalEmailsProcessed = 0;
 
+                // Process each mailbox SEQUENTIALLY - one at a time, no parallelism
                 foreach (var config in emailConfigs)
                 {
+                    LogToFile($"----------------------------------------");
+                    LogToFile($"Processing mailbox: {config.MailboxUserPrincipalName}");
+                    
                     try
                     {
-                        LogToFile($"Processing mailbox: {config.MailboxUserPrincipalName}");
                         var emailsProcessed = await ProcessEmailConfiguration(config, connectionString);
                         totalEmailsProcessed += emailsProcessed;
                         successCount++;
-                        LogToFile($"  Completed: {emailsProcessed} emails processed from {config.MailboxUserPrincipalName}");
+                        LogToFile($"Mailbox completed successfully: {emailsProcessed} new emails stored");
                     }
                     catch (Exception ex)
                     {
                         errorCount++;
                         _logger.LogError(ex, "Error processing email configuration {EmailId}", config.EmailId);
-                        LogToFile($"  ERROR processing {config.MailboxUserPrincipalName}: {ex.Message}");
+                        LogToFile($"MAILBOX ERROR: {ex.Message}");
+                        // Continue to next mailbox - don't stop the whole process
                     }
                 }
 
                 var endTime = GetIstTime();
                 _lastRunTime = endTime;
-                _lastRunStatus = $"Completed: {successCount} succeeded, {errorCount} failed, {totalEmailsProcessed} emails";
+                
+                if (errorCount > 0)
+                {
+                    _lastRunStatus = $"Completed with errors: {successCount} succeeded, {errorCount} failed, {totalEmailsProcessed} emails";
+                }
+                else
+                {
+                    _lastRunStatus = $"Completed: {successCount} succeeded, {totalEmailsProcessed} emails processed";
+                }
+                
                 _logger.LogInformation("Email polling cycle completed at {Time} IST", endTime);
+                LogToFile($"----------------------------------------");
                 LogToFile($"Email polling cycle completed: {successCount} configs succeeded, {errorCount} failed, {totalEmailsProcessed} total emails processed");
+                LogToFile($"========================================");
             }
             catch (Exception ex)
             {
-                _lastRunStatus = $"Error: {ex.Message}";
-                _logger.LogError(ex, "Error in email polling service");
+                _lastRunStatus = $"Fatal Error: {ex.Message}";
+                _logger.LogError(ex, "Fatal error in email polling service");
                 LogToFile($"FATAL ERROR in email polling service: {ex.Message}");
+                LogToFile($"Stack trace: {ex.StackTrace}");
+            }
+            finally
+            {
+                // Always release the lock
+                lock (_runLock)
+                {
+                    _isRunning = false;
+                }
             }
         }
 
@@ -326,7 +383,17 @@ namespace EmailManagementAPI.Services
             var pollingStartTime = GetIstTime();
             
             // Get last run time for this config (filter start time) - this is stored in UTC
-            DateTime lastRunUtc = await GetLastRunTime(connectionString, config.Id);
+            DateTime lastRunUtc;
+            try
+            {
+                lastRunUtc = await GetLastRunTime(connectionString, config.Id);
+            }
+            catch (Exception ex)
+            {
+                LogToFile($"  ERROR: Cannot get last run time from database - {ex.Message}");
+                throw;  // Re-throw to mark this mailbox as failed
+            }
+            
             var nowUtc = DateTime.UtcNow;
 
             // Initialize counters for polling log
@@ -345,7 +412,9 @@ namespace EmailManagementAPI.Services
 
             try
             {
-                // Fetch emails from Graph API - returns null if token fails, empty list if no emails
+                // Step 1: Fetch emails from Graph API
+                // Returns null if token fails, empty list if no emails
+                LogToFile($"  Step 1: Fetching emails from Graph API...");
                 var emails = await FetchEmailsFromGraph(config, lastRunUtc, nowUtc);
                 
                 // If emails is null, the API call failed (token error, network error, etc.)
@@ -353,24 +422,49 @@ namespace EmailManagementAPI.Services
                 {
                     status = "Error";
                     errorMessage = "Failed to fetch emails from Graph API (token or network error)";
-                    LogToFile($"  ERROR: API call failed, NOT updating metadata");
-                    // Don't update metadata - we don't know if there are new emails
+                    LogToFile($"  FAILED: API call failed, NOT updating metadata");
+                    LogToFile($"  ** Metadata NOT updated - will retry same time range next cycle **");
                     return 0;
                 }
                 
                 totalEmailsFetched = emails.Count;
+                LogToFile($"  Step 1 completed: {totalEmailsFetched} emails fetched from inbox");
 
-                // Store emails in database and track counts
-                foreach (var email in emails)
+                // Step 2: Store each email SEQUENTIALLY (one at a time)
+                if (totalEmailsFetched > 0)
                 {
-                    var result = await StoreEmailWithTracking(connectionString, email, config.Id, config);
-                    if (result.EmailStored) emailsInsertedInDump++;
-                    if (result.InteractionCreated) interactionsCreated++;
+                    LogToFile($"  Step 2: Storing {totalEmailsFetched} emails sequentially...");
+                    int emailIndex = 0;
+                    foreach (var email in emails)
+                    {
+                        emailIndex++;
+                        try
+                        {
+                            var result = await StoreEmailWithTracking(connectionString, email, config.Id, config);
+                            if (result.EmailStored) 
+                            {
+                                emailsInsertedInDump++;
+                                LogToFile($"    [{emailIndex}/{totalEmailsFetched}] Stored: {email.Subject?.Substring(0, Math.Min(50, email.Subject?.Length ?? 0))}...");
+                            }
+                            if (result.InteractionCreated) interactionsCreated++;
+                        }
+                        catch (Exception ex)
+                        {
+                            LogToFile($"    [{emailIndex}/{totalEmailsFetched}] FAILED to store: {email.Subject} - {ex.Message}");
+                            // Continue with next email - don't stop the whole process
+                        }
+                    }
+                    LogToFile($"  Step 2 completed: {emailsInsertedInDump} emails stored, {interactionsCreated} tickets created");
+                }
+                else
+                {
+                    LogToFile($"  Step 2 skipped: No new emails to store");
                 }
 
-                // ONLY update last run time if API call succeeded
+                // Step 3: Update metadata ONLY if we successfully completed Steps 1 and 2
+                LogToFile($"  Step 3: Updating metadata...");
                 await UpdateLastRunTime(connectionString, config.Id, nowUtc);
-                LogToFile($"  Metadata updated: last_run_config_{config.Id} = {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
+                LogToFile($"  Step 3 completed: last_run_config_{config.Id} = {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
             }
             catch (Exception ex)
             {
