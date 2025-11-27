@@ -1,0 +1,283 @@
+@page "/reports/ageing"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+
+<PageTitle>Ageing Reports - Email Management</PageTitle>
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-clock-history me-2"></i>Ageing Reports
+        </h2>
+        <button class="btn btn-outline-primary" @onclick="LoadReport">
+            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">From Date</label>
+                    <input type="date" class="form-control" @bind="fromDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">To Date</label>
+                    <input type="date" class="form-control" @bind="toDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Agent</label>
+                    <select class="form-select" @bind="selectedAgentId">
+                        <option value="0">All Agents</option>
+                        @foreach (var agent in agents)
+                        {
+                            <option value="@agent.Id">@agent.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="LoadReport">
+                        <i class="bi bi-search me-1"></i>Apply Filters
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.Summary.GreenCount</h3>
+                        <small>&lt; 24 Hours (Green)</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #ffc107 0%, #fd7e14 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.Summary.YellowCount</h3>
+                        <small>24-48 Hours (Yellow)</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #dc3545 0%, #c82333 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.Summary.RedCount</h3>
+                        <small>&gt; 48 Hours (Red)</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #6c757d 0%, #495057 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.TicketAgeing.Count</h3>
+                        <small>Total Tickets</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Average Times -->
+        <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-speedometer2 me-2"></i>Average Response Times
+            </div>
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-4">
+                        <div class="p-3 rounded" style="background: var(--table-bg);">
+                            <h4 class="text-primary mb-1">@report.Summary.AvgCreatedToAssignedHours.ToString("F1") hrs</h4>
+                            <small class="text-muted">Avg. Created to Assigned</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded" style="background: var(--table-bg);">
+                            <h4 class="text-success mb-1">@report.Summary.AvgCreatedToResolvedHours.ToString("F1") hrs</h4>
+                            <small class="text-muted">Avg. Created to Resolved</small>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded" style="background: var(--table-bg);">
+                            <h4 class="text-info mb-1">@report.Summary.AvgAssignedToResolvedHours.ToString("F1") hrs</h4>
+                            <small class="text-muted">Avg. Assigned to Resolved</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Agent Performance -->
+        <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-people me-2"></i>Agent-Level Ageing
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead style="background: var(--table-header-bg);">
+                            <tr>
+                                <th>Agent</th>
+                                <th class="text-center">Total Tickets</th>
+                                <th class="text-center">Open</th>
+                                <th class="text-center">Resolved</th>
+                                <th class="text-center">Avg Created→Assigned</th>
+                                <th class="text-center">Avg Created→Resolved</th>
+                                <th class="text-center">Avg Assigned→Resolved</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var agent in report.AgentAgeing)
+                            {
+                                <tr>
+                                    <td><i class="bi bi-person me-1"></i>@agent.AgentName</td>
+                                    <td class="text-center">@agent.TotalTickets</td>
+                                    <td class="text-center"><span class="badge bg-warning">@agent.OpenTickets</span></td>
+                                    <td class="text-center"><span class="badge bg-success">@agent.ResolvedTickets</span></td>
+                                    <td class="text-center">@agent.AvgCreatedToAssignedHours.ToString("F1") hrs</td>
+                                    <td class="text-center">@agent.AvgCreatedToResolvedHours.ToString("F1") hrs</td>
+                                    <td class="text-center">@agent.AvgAssignedToResolvedHours.ToString("F1") hrs</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ticket Ageing Details -->
+        <div class="card shadow-sm" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-table me-2"></i>Ticket Ageing Details
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-hover mb-0">
+                        <thead style="background: var(--table-header-bg); position: sticky; top: 0;">
+                            <tr>
+                                <th>Ticket ID</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Assigned</th>
+                                <th>Resolved</th>
+                                <th class="text-center">Created→Assigned</th>
+                                <th class="text-center">Created→Resolved</th>
+                                <th class="text-center">Ageing</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ticket in report.TicketAgeing)
+                            {
+                                <tr>
+                                    <td><code>@ticket.TicketId</code></td>
+                                    <td>
+                                        <span class="badge @GetStatusBadgeClass(ticket.Status)">@ticket.Status</span>
+                                    </td>
+                                    <td class="small">@ticket.CreatedAt.ToString("MMM dd, HH:mm")</td>
+                                    <td class="small">@(ticket.AssignedAt?.ToString("MMM dd, HH:mm") ?? "-")</td>
+                                    <td class="small">@(ticket.ResolvedAt?.ToString("MMM dd, HH:mm") ?? "-")</td>
+                                    <td class="text-center">@(ticket.CreatedToAssignedHours?.ToString("F1") ?? "-") hrs</td>
+                                    <td class="text-center">@(ticket.CreatedToResolvedHours?.ToString("F1") ?? "-") hrs</td>
+                                    <td class="text-center">
+                                        <span class="badge @GetAgeingBadgeClass(ticket.AgeingStatus)">
+                                            @ticket.AgeingStatus
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private AgeingReportDto report = new();
+    private List<UserDto> agents = new();
+    private bool isLoading = true;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private int selectedAgentId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        fromDate = DateTime.Today.AddDays(-30);
+        toDate = DateTime.Today;
+        await LoadAgents();
+        await LoadReport();
+    }
+
+    private async Task LoadAgents()
+    {
+        try
+        {
+            var users = await ApiService.GetAsync<List<UserDto>>("Users/agents") ?? new();
+            agents = users.Where(u => u.Role == "Agent").ToList();
+        }
+        catch { }
+    }
+
+    private async Task LoadReport()
+    {
+        isLoading = true;
+        try
+        {
+            var query = new List<string>();
+            if (fromDate.HasValue) query.Add($"startDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue) query.Add($"endDate={toDate.Value:yyyy-MM-dd}");
+            if (selectedAgentId > 0) query.Add($"agentId={selectedAgentId}");
+
+            var url = "Reports/ageing" + (query.Count > 0 ? "?" + string.Join("&", query) : "");
+            report = await ApiService.GetAsync<AgeingReportDto>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading ageing report: {ex.Message}");
+            report = new();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Open" => "bg-warning",
+            "Assigned" => "bg-info",
+            "Resolved" => "bg-success",
+            "Closed" => "bg-secondary",
+            _ => "bg-primary"
+        };
+    }
+
+    private string GetAgeingBadgeClass(string ageing)
+    {
+        return ageing switch
+        {
+            "Green" => "bg-success",
+            "Yellow" => "bg-warning text-dark",
+            "Red" => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+}

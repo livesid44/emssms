@@ -253,4 +253,105 @@ namespace EmailManagementAPI.DTOs
         public string? CreatedBy { get; set; }
         public string? UpdatedBy { get; set; }
     }
+
+    // Template DTOs
+    public class TemplateDto
+    {
+        public int Id { get; set; }
+        public string Title { get; set; } = "";
+        public string HtmlContent { get; set; } = "";
+        public bool IsActive { get; set; } = true;
+        public DateTime CreatedAt { get; set; }
+        public string? CreatedByName { get; set; }
+    }
+
+    public class CreateTemplateRequest
+    {
+        public string Title { get; set; } = "";
+        public string HtmlContent { get; set; } = "";
+    }
+
+    public class UpdateTemplateRequest
+    {
+        public string? Title { get; set; }
+        public string? HtmlContent { get; set; }
+        public bool? IsActive { get; set; }
+    }
+
+    // Auto-Assignment DTOs
+    public class AutoAssignmentSettingsDto
+    {
+        public int MaxTicketsPerAgent { get; set; } = 50;
+        public string ExcludedAgentIds { get; set; } = "";  // Comma-separated
+        public string AssignmentLogic { get; set; } = "ROUND_ROBIN"; // FIFO, LIFO, ROUND_ROBIN
+        public bool IsEnabled { get; set; }
+        public DateTime? LastRunAt { get; set; }
+        public string? LastRunStatus { get; set; }
+        public int IntervalSeconds { get; set; } = 300;
+    }
+
+    public class UpdateAutoAssignmentRequest
+    {
+        public int? MaxTicketsPerAgent { get; set; }
+        public string? ExcludedAgentIds { get; set; }
+        public string? AssignmentLogic { get; set; }
+        public bool? IsEnabled { get; set; }
+        public int? IntervalSeconds { get; set; }
+    }
+
+    // Ageing Report DTOs
+    public class AgeingReportDto
+    {
+        public List<TicketAgeingDto> TicketAgeing { get; set; } = new();
+        public List<AgentAgeingDto> AgentAgeing { get; set; } = new();
+        public AgeingSummaryDto Summary { get; set; } = new();
+    }
+
+    public class TicketAgeingDto
+    {
+        public string TicketId { get; set; } = "";
+        public string Status { get; set; } = "";
+        public DateTime CreatedAt { get; set; }
+        public DateTime? AssignedAt { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public double? CreatedToAssignedHours { get; set; }
+        public double? CreatedToResolvedHours { get; set; }
+        public double? AssignedToResolvedHours { get; set; }
+        public string AgeingStatus { get; set; } = ""; // Green, Yellow, Red
+    }
+
+    public class AgentAgeingDto
+    {
+        public int AgentId { get; set; }
+        public string AgentName { get; set; } = "";
+        public int TotalTickets { get; set; }
+        public double AvgCreatedToAssignedHours { get; set; }
+        public double AvgCreatedToResolvedHours { get; set; }
+        public double AvgAssignedToResolvedHours { get; set; }
+        public int OpenTickets { get; set; }
+        public int ResolvedTickets { get; set; }
+    }
+
+    public class AgeingSummaryDto
+    {
+        public double AvgCreatedToAssignedHours { get; set; }
+        public double AvgCreatedToResolvedHours { get; set; }
+        public double AvgAssignedToResolvedHours { get; set; }
+        public int GreenCount { get; set; }  // < 24 hours
+        public int YellowCount { get; set; } // 24-48 hours
+        public int RedCount { get; set; }    // > 48 hours
+    }
+
+    // Interaction Log DTO
+    public class InteractionLogDto
+    {
+        public int Id { get; set; }
+        public string InteractionId { get; set; } = "";
+        public string Action { get; set; } = "";
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+        public DateTime PerformedAt { get; set; }
+        public string? PerformedByName { get; set; }
+        public string? Remarks { get; set; }
+    }
 }

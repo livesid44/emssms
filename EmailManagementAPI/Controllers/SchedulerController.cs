@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using EmailManagementAPI.Services;
+using EmailManagementAPI.DTOs;
 
 namespace EmailManagementAPI.Controllers
 {
@@ -10,10 +11,15 @@ namespace EmailManagementAPI.Controllers
     public class SchedulerController : ControllerBase
     {
         private readonly ILogger<SchedulerController> _logger;
+        private readonly AutoAssignmentBackgroundService? _autoAssignService;
 
-        public SchedulerController(ILogger<SchedulerController> logger)
+        public SchedulerController(ILogger<SchedulerController> logger, IServiceProvider serviceProvider)
         {
             _logger = logger;
+            // Get the auto-assignment service if registered
+            _autoAssignService = serviceProvider.GetServices<IHostedService>()
+                .OfType<AutoAssignmentBackgroundService>()
+                .FirstOrDefault();
         }
 
         // ============== EMAIL POLLING (INCOMING) ==============
@@ -204,6 +210,97 @@ namespace EmailManagementAPI.Controllers
             _ = Task.Run(() => service.TriggerManualSend());
             
             return Ok(new { message = "Email sending started" });
+        }
+
+        // ============== AUTO-ASSIGNMENT ==============
+
+        [HttpGet("auto-assign/status")]
+        public async Task<ActionResult<AutoAssignmentSettingsDto>> GetAutoAssignStatus()
+        {
+            if (_autoAssignService == null)
+            {
+                return Ok(new AutoAssignmentSettingsDto
+                {
+                    IsEnabled = false,
+                    MaxTicketsPerAgent = 50,
+                    AssignmentLogic = "ROUND_ROBIN",
+                    IntervalSeconds = 300,
+                    LastRunStatus = "Service not initialized"
+                });
+            }
+
+            await _autoAssignService.LoadSettingsFromDatabase();
+
+            return Ok(new AutoAssignmentSettingsDto
+            {
+                IsEnabled = _autoAssignService.IsEnabled,
+                IntervalSeconds = _autoAssignService.IntervalSeconds,
+                LastRunAt = _autoAssignService.LastRunAt,
+                LastRunStatus = _autoAssignService.LastRunStatus,
+                MaxTicketsPerAgent = _autoAssignService.MaxTicketsPerAgent,
+                ExcludedAgentIds = _autoAssignService.ExcludedAgentIds,
+                AssignmentLogic = _autoAssignService.AssignmentLogic
+            });
+        }
+
+        [HttpPost("auto-assign/enable")]
+        public async Task<IActionResult> EnableAutoAssign()
+        {
+            if (_autoAssignService == null)
+            {
+                return StatusCode(500, "Auto-assignment service not initialized");
+            }
+
+            _autoAssignService.Enable();
+            await _autoAssignService.UpdateSettings(null, null, null, null);
+            _logger.LogInformation("Auto-assignment enabled by {User}", User.Identity?.Name);
+            return Ok(new { message = "Auto-assignment enabled" });
+        }
+
+        [HttpPost("auto-assign/disable")]
+        public async Task<IActionResult> DisableAutoAssign()
+        {
+            if (_autoAssignService == null)
+            {
+                return StatusCode(500, "Auto-assignment service not initialized");
+            }
+
+            _autoAssignService.Disable();
+            await _autoAssignService.UpdateSettings(null, null, null, null);
+            _logger.LogInformation("Auto-assignment disabled by {User}", User.Identity?.Name);
+            return Ok(new { message = "Auto-assignment disabled" });
+        }
+
+        [HttpPost("auto-assign/settings")]
+        public async Task<IActionResult> UpdateAutoAssignSettings([FromBody] UpdateAutoAssignmentRequest request)
+        {
+            if (_autoAssignService == null)
+            {
+                return StatusCode(500, "Auto-assignment service not initialized");
+            }
+
+            await _autoAssignService.UpdateSettings(
+                request.MaxTicketsPerAgent,
+                request.ExcludedAgentIds,
+                request.AssignmentLogic,
+                request.IntervalSeconds
+            );
+
+            _logger.LogInformation("Auto-assignment settings updated by {User}", User.Identity?.Name);
+            return Ok(new { message = "Settings updated" });
+        }
+
+        [HttpPost("auto-assign/run-now")]
+        public async Task<IActionResult> RunAutoAssignNow()
+        {
+            if (_autoAssignService == null)
+            {
+                return StatusCode(500, "Auto-assignment service not initialized");
+            }
+
+            _logger.LogInformation("Manual auto-assignment triggered by {User}", User.Identity?.Name);
+            var result = await _autoAssignService.RunNow();
+            return Ok(new { message = result });
         }
     }
 

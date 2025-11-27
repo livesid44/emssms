@@ -86,6 +86,10 @@ builder.Services.AddHostedService<EmailPollingBackgroundService>();
 // Register background email sending service
 builder.Services.AddHostedService<EmailSendingBackgroundService>();
 
+// Register auto-assignment background service
+builder.Services.AddSingleton<AutoAssignmentBackgroundService>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<AutoAssignmentBackgroundService>());
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.

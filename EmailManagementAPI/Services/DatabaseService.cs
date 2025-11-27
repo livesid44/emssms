@@ -1466,5 +1466,295 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@Id", id);
             await cmd.ExecuteNonQueryAsync();
         }
+
+        // ============== TEMPLATES ==============
+
+        public async Task<List<TemplateDto>> GetTemplatesAsync(bool activeOnly = false)
+        {
+            var templates = new List<TemplateDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClause = activeOnly ? "WHERE t.IsActive = 1" : "";
+            cmd.CommandText = $@"
+                SELECT t.Id, t.Title, t.HtmlContent, t.IsActive, t.CreatedAt, u.FullName
+                FROM dbo.Templates t
+                LEFT JOIN dbo.Users u ON t.CreatedBy = u.Id
+                {whereClause}
+                ORDER BY t.Title";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                templates.Add(new TemplateDto
+                {
+                    Id = reader.GetInt32(0),
+                    Title = reader.GetString(1),
+                    HtmlContent = reader.GetString(2),
+                    IsActive = reader.GetBoolean(3),
+                    CreatedAt = reader.GetDateTime(4),
+                    CreatedByName = reader.IsDBNull(5) ? null : reader.GetString(5)
+                });
+            }
+
+            return templates;
+        }
+
+        public async Task<TemplateDto?> GetTemplateByIdAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT t.Id, t.Title, t.HtmlContent, t.IsActive, t.CreatedAt, u.FullName
+                FROM dbo.Templates t
+                LEFT JOIN dbo.Users u ON t.CreatedBy = u.Id
+                WHERE t.Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new TemplateDto
+                {
+                    Id = reader.GetInt32(0),
+                    Title = reader.GetString(1),
+                    HtmlContent = reader.GetString(2),
+                    IsActive = reader.GetBoolean(3),
+                    CreatedAt = reader.GetDateTime(4),
+                    CreatedByName = reader.IsDBNull(5) ? null : reader.GetString(5)
+                };
+            }
+            return null;
+        }
+
+        public async Task<int> CreateTemplateAsync(string title, string htmlContent, int createdBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.Templates (Title, HtmlContent, IsActive, CreatedAt, CreatedBy)
+                OUTPUT INSERTED.Id
+                VALUES (@Title, @HtmlContent, 1, @CreatedAt, @CreatedBy)";
+            cmd.Parameters.AddWithValue("@Title", title);
+            cmd.Parameters.AddWithValue("@HtmlContent", htmlContent);
+            cmd.Parameters.AddWithValue("@CreatedAt", GetIstTime());
+            cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
+
+            var id = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(id);
+        }
+
+        public async Task UpdateTemplateAsync(int id, string? title, string? htmlContent, bool? isActive, int updatedBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            var setClauses = new List<string>();
+            if (title != null) { setClauses.Add("Title = @Title"); cmd.Parameters.AddWithValue("@Title", title); }
+            if (htmlContent != null) { setClauses.Add("HtmlContent = @HtmlContent"); cmd.Parameters.AddWithValue("@HtmlContent", htmlContent); }
+            if (isActive.HasValue) { setClauses.Add("IsActive = @IsActive"); cmd.Parameters.AddWithValue("@IsActive", isActive.Value); }
+            
+            setClauses.Add("UpdatedAt = @UpdatedAt");
+            setClauses.Add("UpdatedBy = @UpdatedBy");
+            cmd.Parameters.AddWithValue("@UpdatedAt", GetIstTime());
+            cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            cmd.CommandText = $"UPDATE dbo.Templates SET {string.Join(", ", setClauses)} WHERE Id = @Id";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteTemplateAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM dbo.Templates WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // ============== AGEING REPORTS ==============
+
+        private DateTime GetIstTime()
+        {
+            return DateTime.UtcNow.AddHours(5).AddMinutes(30);
+        }
+
+        public async Task<AgeingReportDto> GetAgeingReportAsync(DateTime? startDate, DateTime? endDate, int? agentId)
+        {
+            var report = new AgeingReportDto();
+            using var conn = GetConnection();
+
+            // Get ticket ageing data
+            using (var cmd = conn.CreateCommand())
+            {
+                var whereClauses = new List<string>();
+                if (startDate.HasValue)
+                {
+                    whereClauses.Add("CreatedAt >= @StartDate");
+                    cmd.Parameters.AddWithValue("@StartDate", startDate.Value.Date);
+                }
+                if (endDate.HasValue)
+                {
+                    whereClauses.Add("CreatedAt < @EndDate");
+                    cmd.Parameters.AddWithValue("@EndDate", endDate.Value.Date.AddDays(1));
+                }
+                if (agentId.HasValue)
+                {
+                    whereClauses.Add("AssignedToUserId = @AgentId");
+                    cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
+                }
+
+                var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+
+                cmd.CommandText = $@"
+                    SELECT TOP 500 TicketId, Status, CreatedAt, AssignedAt, ResolvedAt
+                    FROM dbo.Interactions
+                    {whereClause}
+                    ORDER BY CreatedAt DESC";
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var createdAt = reader.GetDateTime(2);
+                    var assignedAt = reader.IsDBNull(3) ? (DateTime?)null : reader.GetDateTime(3);
+                    var resolvedAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4);
+
+                    double? createdToAssigned = assignedAt.HasValue ? (assignedAt.Value - createdAt).TotalHours : null;
+                    double? createdToResolved = resolvedAt.HasValue ? (resolvedAt.Value - createdAt).TotalHours : null;
+                    double? assignedToResolved = (assignedAt.HasValue && resolvedAt.HasValue) ? (resolvedAt.Value - assignedAt.Value).TotalHours : null;
+
+                    // Determine ageing status based on hours since creation
+                    var hoursSinceCreation = (GetIstTime() - createdAt).TotalHours;
+                    var ageingStatus = hoursSinceCreation < 24 ? "Green" : hoursSinceCreation < 48 ? "Yellow" : "Red";
+
+                    report.TicketAgeing.Add(new TicketAgeingDto
+                    {
+                        TicketId = reader.GetString(0),
+                        Status = reader.GetString(1),
+                        CreatedAt = createdAt,
+                        AssignedAt = assignedAt,
+                        ResolvedAt = resolvedAt,
+                        CreatedToAssignedHours = createdToAssigned,
+                        CreatedToResolvedHours = createdToResolved,
+                        AssignedToResolvedHours = assignedToResolved,
+                        AgeingStatus = ageingStatus
+                    });
+                }
+            }
+
+            // Get agent ageing data
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT 
+                        u.Id, u.FullName,
+                        COUNT(i.Id) as TotalTickets,
+                        AVG(CASE WHEN i.AssignedAt IS NOT NULL THEN DATEDIFF(HOUR, i.CreatedAt, i.AssignedAt) ELSE NULL END) as AvgCreatedToAssigned,
+                        AVG(CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEDIFF(HOUR, i.CreatedAt, i.ResolvedAt) ELSE NULL END) as AvgCreatedToResolved,
+                        AVG(CASE WHEN i.AssignedAt IS NOT NULL AND i.ResolvedAt IS NOT NULL THEN DATEDIFF(HOUR, i.AssignedAt, i.ResolvedAt) ELSE NULL END) as AvgAssignedToResolved,
+                        SUM(CASE WHEN i.Status IN ('Open', 'Assigned') THEN 1 ELSE 0 END) as OpenTickets,
+                        SUM(CASE WHEN i.Status IN ('Resolved', 'Closed') THEN 1 ELSE 0 END) as ResolvedTickets
+                    FROM dbo.Users u
+                    LEFT JOIN dbo.Interactions i ON u.Id = i.AssignedToUserId
+                    WHERE u.Role = 'Agent' AND u.IsActive = 1
+                    GROUP BY u.Id, u.FullName
+                    ORDER BY u.FullName";
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    report.AgentAgeing.Add(new AgentAgeingDto
+                    {
+                        AgentId = reader.GetInt32(0),
+                        AgentName = reader.GetString(1),
+                        TotalTickets = reader.GetInt32(2),
+                        AvgCreatedToAssignedHours = reader.IsDBNull(3) ? 0 : reader.GetInt32(3),
+                        AvgCreatedToResolvedHours = reader.IsDBNull(4) ? 0 : reader.GetInt32(4),
+                        AvgAssignedToResolvedHours = reader.IsDBNull(5) ? 0 : reader.GetInt32(5),
+                        OpenTickets = reader.GetInt32(6),
+                        ResolvedTickets = reader.GetInt32(7)
+                    });
+                }
+            }
+
+            // Calculate summary
+            if (report.TicketAgeing.Count > 0)
+            {
+                report.Summary.AvgCreatedToAssignedHours = report.TicketAgeing
+                    .Where(t => t.CreatedToAssignedHours.HasValue)
+                    .Select(t => t.CreatedToAssignedHours!.Value)
+                    .DefaultIfEmpty(0)
+                    .Average();
+
+                report.Summary.AvgCreatedToResolvedHours = report.TicketAgeing
+                    .Where(t => t.CreatedToResolvedHours.HasValue)
+                    .Select(t => t.CreatedToResolvedHours!.Value)
+                    .DefaultIfEmpty(0)
+                    .Average();
+
+                report.Summary.AvgAssignedToResolvedHours = report.TicketAgeing
+                    .Where(t => t.AssignedToResolvedHours.HasValue)
+                    .Select(t => t.AssignedToResolvedHours!.Value)
+                    .DefaultIfEmpty(0)
+                    .Average();
+
+                report.Summary.GreenCount = report.TicketAgeing.Count(t => t.AgeingStatus == "Green");
+                report.Summary.YellowCount = report.TicketAgeing.Count(t => t.AgeingStatus == "Yellow");
+                report.Summary.RedCount = report.TicketAgeing.Count(t => t.AgeingStatus == "Red");
+            }
+
+            return report;
+        }
+
+        public async Task<List<InteractionLogDto>> GetInteractionLogsAsync(string interactionId)
+        {
+            var logs = new List<InteractionLogDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            cmd.CommandText = @"
+                SELECT l.Id, l.InteractionId, l.Action, l.OldValue, l.NewValue, l.PerformedAt, u.FullName, l.Remarks
+                FROM dbo.InteractionLogs l
+                LEFT JOIN dbo.Users u ON l.PerformedBy = u.Id
+                WHERE l.InteractionId = @InteractionId
+                ORDER BY l.PerformedAt DESC";
+            cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                logs.Add(new InteractionLogDto
+                {
+                    Id = reader.GetInt32(0),
+                    InteractionId = reader.GetString(1),
+                    Action = reader.GetString(2),
+                    OldValue = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    NewValue = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    PerformedAt = reader.GetDateTime(5),
+                    PerformedByName = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    Remarks = reader.IsDBNull(7) ? null : reader.GetString(7)
+                });
+            }
+
+            return logs;
+        }
+
+        public async Task LogInteractionChangeAsync(string interactionId, string action, string? oldValue, string? newValue, int? performedBy, string? remarks)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                INSERT INTO dbo.InteractionLogs (InteractionId, Action, OldValue, NewValue, PerformedBy, PerformedAt, Remarks)
+                VALUES (@InteractionId, @Action, @OldValue, @NewValue, @PerformedBy, @PerformedAt, @Remarks)";
+            cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+            cmd.Parameters.AddWithValue("@Action", action);
+            cmd.Parameters.AddWithValue("@OldValue", (object?)oldValue ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@NewValue", (object?)newValue ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PerformedBy", (object?)performedBy ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@PerformedAt", GetIstTime());
+            cmd.Parameters.AddWithValue("@Remarks", (object?)remarks ?? DBNull.Value);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 }
