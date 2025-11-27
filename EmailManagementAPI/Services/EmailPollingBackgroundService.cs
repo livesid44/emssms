@@ -437,36 +437,30 @@ namespace EmailManagementAPI.Services
                 using var connection = new SqlConnection(connectionString);
                 await connection.OpenAsync();
 
-                // Check if email already exists using MessageId (which has the unique constraint)
-                var checkCmd = new SqlCommand(@"
-                    SELECT COUNT(*) FROM EmailDump WHERE MessageId = @MessageId
-                ", connection);
-                checkCmd.Parameters.AddWithValue("@MessageId", email.MessageId);
-
-                var count = (int)(await checkCmd.ExecuteScalarAsync() ?? 0);
-                if (count > 0)
-                {
-                    _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
-                    return result;
-                }
-
                 // Use IST time for storage
                 var istTime = GetIstTime();
+                var emailId = Guid.NewGuid().ToString();
 
-                // Insert email
+                // Use INSERT with WHERE NOT EXISTS to prevent race conditions
+                // This is atomic and avoids duplicate key errors
                 var cmd = new SqlCommand(@"
-                    INSERT INTO EmailDump (
-                        Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
-                        BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
-                        SentDateTimeUtc, ReceivedDateTimeUtc
-                    ) VALUES (
-                        @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
-                        @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
-                        @SentDateTimeUtc, @ReceivedDateTimeUtc
-                    )
+                    IF NOT EXISTS (SELECT 1 FROM EmailDump WHERE MessageId = @MessageId)
+                    BEGIN
+                        INSERT INTO EmailDump (
+                            Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, Subject, 
+                            BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy,
+                            SentDateTimeUtc, ReceivedDateTimeUtc
+                        ) VALUES (
+                            @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @Subject,
+                            @BodyPlainText, @BodyHtml, 1, 'Incoming', @CreatedAt, 'Scheduler',
+                            @SentDateTimeUtc, @ReceivedDateTimeUtc
+                        )
+                        SELECT 1
+                    END
+                    ELSE
+                        SELECT 0
                 ", connection);
 
-                var emailId = Guid.NewGuid().ToString();
                 cmd.Parameters.AddWithValue("@Id", emailId);
                 cmd.Parameters.AddWithValue("@MessageId", email.MessageId ?? "");
                 cmd.Parameters.AddWithValue("@InternetMessageId", email.InternetMessageId ?? "");
@@ -479,7 +473,14 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@SentDateTimeUtc", (object?)email.SentDateTime ?? DBNull.Value);
                 cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)email.ReceivedDateTime ?? DBNull.Value);
 
-                await cmd.ExecuteNonQueryAsync();
+                var inserted = (int)(await cmd.ExecuteScalarAsync() ?? 0);
+                
+                if (inserted == 0)
+                {
+                    _logger.LogDebug("Email already exists, skipping: {Subject}", email.Subject);
+                    return result;
+                }
+                
                 result.EmailStored = true;
                 _logger.LogInformation("Stored email: {Subject}", email.Subject);
                 LogToFile($"    Stored email: {email.Subject} from {email.FromEmail}");

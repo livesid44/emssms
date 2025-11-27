@@ -267,7 +267,7 @@
     {
         if (AuthService.IsAuthenticated())
         {
-            Navigation.NavigateTo("/tickets");
+            Navigation.NavigateTo("/dashboard");
         }
         await Task.CompletedTask;
     }
@@ -282,7 +282,7 @@
             var success = await AuthService.LoginAsync(loginModel.Username, loginModel.Password);
             if (success)
             {
-                Navigation.NavigateTo("/tickets");
+                Navigation.NavigateTo("/dashboard");
             }
             else
             {

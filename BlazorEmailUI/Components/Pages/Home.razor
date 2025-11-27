@@ -1,12 +1,23 @@
 ﻿@page "/"
+@using BlazorEmailUI.Services
 @inject NavigationManager Navigation
+@inject AuthService AuthService
 
 <PageTitle>Email Management System</PageTitle>
 
 @code {
     protected override void OnInitialized()
     {
-        // Redirect to dashboard page
-        Navigation.NavigateTo("/dashboard");
+        // Check if user is authenticated
+        if (AuthService.IsAuthenticated())
+        {
+            // Redirect to dashboard if logged in
+            Navigation.NavigateTo("/dashboard");
+        }
+        else
+        {
+            // Redirect to login if not authenticated
+            Navigation.NavigateTo("/login");
+        }
     }
 }
