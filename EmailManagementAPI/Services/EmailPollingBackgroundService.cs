@@ -325,7 +325,7 @@ namespace EmailManagementAPI.Services
 
             var pollingStartTime = GetIstTime();
             
-            // Get last run time for this config (filter start time)
+            // Get last run time for this config (filter start time) - this is stored in UTC
             DateTime lastRunUtc = await GetLastRunTime(connectionString, config.Id);
             var nowUtc = DateTime.UtcNow;
 
@@ -336,16 +336,28 @@ namespace EmailManagementAPI.Services
             string status = "Completed";
             string? errorMessage = null;
 
-            // Convert to IST for logging
+            // Log the filter times correctly
+            // lastRunUtc is in UTC, convert to IST for display
             var lastRunIst = lastRunUtc.AddHours(5).AddMinutes(30);
             var nowIst = nowUtc.AddHours(5).AddMinutes(30);
-            LogToFile($"  Filter: FROM {lastRunIst:yyyy-MM-dd HH:mm:ss} IST TO {nowIst:yyyy-MM-dd HH:mm:ss} IST");
-            LogToFile($"  Filter (UTC): FROM {lastRunUtc:yyyy-MM-dd HH:mm:ss}Z TO {nowUtc:yyyy-MM-dd HH:mm:ss}Z");
+            LogToFile($"  Filter: FROM {lastRunUtc:yyyy-MM-dd HH:mm:ss} UTC ({lastRunIst:yyyy-MM-dd HH:mm:ss} IST)");
+            LogToFile($"  Filter: TO   {nowUtc:yyyy-MM-dd HH:mm:ss} UTC ({nowIst:yyyy-MM-dd HH:mm:ss} IST)");
 
             try
             {
-                // Fetch emails from Graph API
+                // Fetch emails from Graph API - returns null if token fails, empty list if no emails
                 var emails = await FetchEmailsFromGraph(config, lastRunUtc, nowUtc);
+                
+                // If emails is null, the API call failed (token error, network error, etc.)
+                if (emails == null)
+                {
+                    status = "Error";
+                    errorMessage = "Failed to fetch emails from Graph API (token or network error)";
+                    LogToFile($"  ERROR: API call failed, NOT updating metadata");
+                    // Don't update metadata - we don't know if there are new emails
+                    return 0;
+                }
+                
                 totalEmailsFetched = emails.Count;
 
                 // Store emails in database and track counts
@@ -356,18 +368,15 @@ namespace EmailManagementAPI.Services
                     if (result.InteractionCreated) interactionsCreated++;
                 }
 
-                // ONLY update last run time if we successfully fetched emails OR if we confirmed there are no new emails
-                // Don't update if there was a token error (emails list would be empty due to early return)
-                if (totalEmailsFetched >= 0)
-                {
-                    await UpdateLastRunTime(connectionString, config.Id, nowUtc);
-                    LogToFile($"  Metadata updated: last_run_config_{config.Id} = {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
-                }
+                // ONLY update last run time if API call succeeded
+                await UpdateLastRunTime(connectionString, config.Id, nowUtc);
+                LogToFile($"  Metadata updated: last_run_config_{config.Id} = {nowUtc:yyyy-MM-ddTHH:mm:ssZ}");
             }
             catch (Exception ex)
             {
                 status = "Error";
                 errorMessage = ex.Message;
+                LogToFile($"  ERROR: {ex.Message}, NOT updating metadata");
                 throw;
             }
             finally
@@ -691,7 +700,7 @@ namespace EmailManagementAPI.Services
             }
         }
 
-        private async Task<List<EmailData>> FetchEmailsFromGraph(EmailConfigData config, DateTime fromUtc, DateTime toUtc)
+        private async Task<List<EmailData>?> FetchEmailsFromGraph(EmailConfigData config, DateTime fromUtc, DateTime toUtc)
         {
             var emails = new List<EmailData>();
 
@@ -709,7 +718,7 @@ namespace EmailManagementAPI.Services
                 {
                     _logger.LogError("Failed to get Graph API token for {Mailbox}", config.MailboxUserPrincipalName);
                     LogToFile($"  ERROR: Failed to get Graph API token for {config.MailboxUserPrincipalName}");
-                    return emails;
+                    return null;  // Return null to indicate error - metadata should NOT be updated
                 }
                 
                 _logger.LogInformation("Successfully obtained Graph API token for {Mailbox}", config.MailboxUserPrincipalName);
@@ -801,6 +810,8 @@ namespace EmailManagementAPI.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error fetching emails from Graph API for {Mailbox}", config.MailboxUserPrincipalName);
+                LogToFile($"  ERROR fetching emails: {ex.Message}");
+                return null;  // Return null to indicate error - metadata should NOT be updated
             }
 
             return emails;
@@ -836,7 +847,6 @@ namespace EmailManagementAPI.Services
 
                 var json = await response.Content.ReadAsStringAsync();
                 var doc = System.Text.Json.JsonDocument.Parse(json);
-                return doc.RootElement.GetProperty("access_token").GetString();
                 return doc.RootElement.GetProperty("access_token").GetString();
             }
             catch (Exception ex)
