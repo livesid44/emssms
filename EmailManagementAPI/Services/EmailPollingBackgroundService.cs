@@ -618,40 +618,55 @@ namespace EmailManagementAPI.Services
                 using var httpClient = new HttpClient();
                 
                 // Get access token
+                _logger.LogInformation("Getting Graph API token for {Mailbox}...", config.MailboxUserPrincipalName);
+                LogToFile($"  Getting Graph API token for {config.MailboxUserPrincipalName}...");
+                
                 var tokenResponse = await GetGraphToken(config);
                 if (string.IsNullOrEmpty(tokenResponse))
                 {
                     _logger.LogError("Failed to get Graph API token for {Mailbox}", config.MailboxUserPrincipalName);
+                    LogToFile($"  ERROR: Failed to get Graph API token for {config.MailboxUserPrincipalName}");
                     return emails;
                 }
+                
+                _logger.LogInformation("Successfully obtained Graph API token for {Mailbox}", config.MailboxUserPrincipalName);
+                LogToFile($"  Successfully obtained Graph API token");
 
                 httpClient.DefaultRequestHeaders.Authorization = 
                     new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokenResponse);
 
-                // Fetch ALL messages from inbox - get all unprocessed emails
-                // Use larger page size and fetch all emails, then filter in code
+                // Format date for Graph API filter (in UTC ISO 8601)
+                // Use filter in Graph API directly for better performance
+                var filterDate = fromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                
+                // Fetch messages from inbox using Graph API date filter
                 var url = $"https://graph.microsoft.com/v1.0/users/{config.MailboxUserPrincipalName}/mailFolders/inbox/messages" +
                           $"?$select=id,internetMessageId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
+                          $"&$filter=receivedDateTime ge {filterDate}" +
                           $"&$orderby=receivedDateTime desc" +
-                          $"&$top=100";  // Increased to 100 per page
+                          $"&$top=100";  // 100 per page
 
                 string? nextLink = url;
                 int pageCount = 0;
                 int maxPages = 50;  // Safety limit: 50 pages x 100 = 5000 emails max
+                int totalMessagesInPages = 0;
 
-                _logger.LogInformation("Fetching emails from inbox for {Mailbox} since {FromDate}", 
-                    config.MailboxUserPrincipalName, fromUtc);
+                _logger.LogInformation("Fetching emails from inbox for {Mailbox} since {FromDate} (filter: {Filter})", 
+                    config.MailboxUserPrincipalName, fromUtc, filterDate);
+                LogToFile($"  Fetching emails since {fromUtc:yyyy-MM-dd HH:mm:ss} UTC (filter: {filterDate})");
 
                 while (!string.IsNullOrEmpty(nextLink) && pageCount < maxPages)
                 {
                     pageCount++;
                     _logger.LogDebug("Fetching page {PageNum} for {Mailbox}", pageCount, config.MailboxUserPrincipalName);
+                    LogToFile($"  Fetching page {pageCount}...");
                     
                     var response = await httpClient.GetAsync(nextLink);
                     if (!response.IsSuccessStatusCode)
                     {
                         var error = await response.Content.ReadAsStringAsync();
                         _logger.LogError("Graph API error: {StatusCode} - {Error}", response.StatusCode, error);
+                        LogToFile($"  ERROR: Graph API returned {response.StatusCode} - {error}");
                         break;
                     }
 
@@ -659,44 +674,46 @@ namespace EmailManagementAPI.Services
                     var doc = System.Text.Json.JsonDocument.Parse(json);
                     var root = doc.RootElement;
 
-                    bool foundOldEmails = false;
+                    int messagesInPage = 0;
 
                     if (root.TryGetProperty("value", out var messagesArray))
                     {
                         foreach (var msg in messagesArray.EnumerateArray())
                         {
+                            messagesInPage++;
+                            totalMessagesInPages++;
+                            
                             var email = ParseEmailFromJson(msg);
                             if (email != null)
                             {
-                                // Only add emails received after fromUtc
-                                if (email.ReceivedDateTime >= fromUtc)
+                                emails.Add(email);
+                                // Log first few emails for debugging
+                                if (emails.Count <= 5)
                                 {
-                                    emails.Add(email);
-                                }
-                                else
-                                {
-                                    // Once we hit old emails (ordered desc), stop fetching more pages
-                                    foundOldEmails = true;
+                                    _logger.LogDebug("Found email: {Subject} received at {ReceivedAt}", 
+                                        email.Subject, email.ReceivedDateTime);
                                 }
                             }
                         }
                     }
 
-                    // If we found old emails, no need to continue pagination
-                    if (foundOldEmails)
-                    {
-                        _logger.LogDebug("Found emails older than cutoff date, stopping pagination");
-                        break;
-                    }
+                    LogToFile($"    Page {pageCount}: {messagesInPage} messages found");
 
                     // Get next page link
                     nextLink = root.TryGetProperty("@odata.nextLink", out var nextLinkElement) 
                         ? nextLinkElement.GetString() 
                         : null;
+                    
+                    // If no messages in this page, stop
+                    if (messagesInPage == 0)
+                    {
+                        break;
+                    }
                 }
                 
-                _logger.LogInformation("Fetched {Count} new emails from {PageCount} pages for {Mailbox}", 
-                    emails.Count, pageCount, config.MailboxUserPrincipalName);
+                _logger.LogInformation("Fetched {Count} emails from {PageCount} pages (total in pages: {TotalInPages}) for {Mailbox}", 
+                    emails.Count, pageCount, totalMessagesInPages, config.MailboxUserPrincipalName);
+                LogToFile($"  Result: {emails.Count} emails fetched from {pageCount} pages");
             }
             catch (Exception ex)
             {
@@ -719,17 +736,24 @@ namespace EmailManagementAPI.Services
                     ["grant_type"] = "client_credentials"
                 });
 
+                _logger.LogDebug("Requesting token from Azure AD for tenant {TenantId}", config.TenantId);
+                
                 var response = await httpClient.PostAsync(
                     $"https://login.microsoftonline.com/{config.TenantId}/oauth2/v2.0/token",
                     content);
 
                 if (!response.IsSuccessStatusCode)
                 {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    _logger.LogError("Failed to get token from Azure AD: {StatusCode} - {Error}", 
+                        response.StatusCode, errorContent);
+                    LogToFile($"  ERROR getting token: {response.StatusCode} - {errorContent}");
                     return null;
                 }
 
                 var json = await response.Content.ReadAsStringAsync();
                 var doc = System.Text.Json.JsonDocument.Parse(json);
+                return doc.RootElement.GetProperty("access_token").GetString();
                 return doc.RootElement.GetProperty("access_token").GetString();
             }
             catch (Exception ex)
