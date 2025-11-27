@@ -164,6 +164,90 @@
         </div>
     </div>
 
+    <!-- Auto-Assignment Scheduler Control Panel -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-people me-2"></i>Auto-Assignment Scheduler</span>
+            <button class="btn btn-sm btn-outline-light" @onclick="LoadAutoAssignStatus">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="row align-items-center mb-3">
+                <div class="col-md-3">
+                    <strong>Status:</strong>
+                    @if (autoAssignStatus.IsEnabled)
+                    {
+                        <span class="badge bg-success ms-2"><i class="bi bi-play-circle me-1"></i>Running</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary ms-2"><i class="bi bi-pause-circle me-1"></i>Stopped</span>
+                    }
+                </div>
+                <div class="col-md-3">
+                    <strong>Interval:</strong>
+                    <span class="ms-2">@(autoAssignStatus.IntervalSeconds / 60) minutes</span>
+                </div>
+                <div class="col-md-3">
+                    <strong>Last Run:</strong>
+                    <span class="ms-2 small">@(autoAssignStatus.LastRunTime?.ToString("MMM dd, HH:mm:ss") ?? "Never")</span>
+                </div>
+                <div class="col-md-3 text-end">
+                    @if (autoAssignStatus.IsEnabled)
+                    {
+                        <button class="btn btn-warning btn-sm me-1" @onclick="DisableAutoAssign" disabled="@autoAssignLoading">
+                            <i class="bi bi-pause-circle me-1"></i>Stop
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success btn-sm me-1" @onclick="EnableAutoAssign" disabled="@autoAssignLoading">
+                            <i class="bi bi-play-circle me-1"></i>Start
+                        </button>
+                    }
+                    <button class="btn btn-primary btn-sm" @onclick="TriggerManualAutoAssign" disabled="@autoAssignLoading">
+                        <i class="bi bi-lightning me-1"></i>Run Now
+                    </button>
+                </div>
+            </div>
+            <hr />
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small">Max Open Tickets Per Agent</label>
+                    <input type="number" class="form-control form-control-sm" min="1" max="100" @bind="autoAssignMaxTickets" />
+                    <small class="text-muted">Agents won't get new tickets if they have this many open</small>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Assignment Logic</label>
+                    <select class="form-select form-select-sm" @bind="autoAssignLogic">
+                        <option value="RoundRobin">Round Robin</option>
+                        <option value="FIFO">FIFO (First In First Out)</option>
+                        <option value="LIFO">LIFO (Last In First Out)</option>
+                    </select>
+                    <small class="text-muted">How tickets are ordered for assignment</small>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">Excluded Agents Today (User IDs)</label>
+                    <input type="text" class="form-control form-control-sm" @bind="autoAssignExcludedAgents" placeholder="e.g. 1,2,5" />
+                    <small class="text-muted">Comma-separated user IDs to skip today</small>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-outline-success btn-sm w-100" @onclick="SaveAutoAssignSettings">
+                        <i class="bi bi-save me-1"></i>Save Settings
+                    </button>
+                </div>
+            </div>
+            <div class="mt-2 small text-muted">
+                @autoAssignStatus.LastRunStatus
+                @if (autoAssignStatus.LastAssignedCount > 0)
+                {
+                    <span class="ms-2">(Assigned: @autoAssignStatus.LastAssignedCount tickets)</span>
+                }
+            </div>
+        </div>
+    </div>
+
     <div class="alert alert-info mb-4">
         <i class="bi bi-info-circle me-2"></i>
         These configurations are used by the email polling scheduler to fetch emails from Microsoft Graph API inbox only.
@@ -358,6 +442,13 @@
     // Sending Scheduler state
     private SendingSchedulerStatusDto sendingSchedulerStatus = new();
     private bool sendingSchedulerLoading = false;
+    
+    // Auto-Assignment Scheduler state
+    private AutoAssignStatusDto autoAssignStatus = new();
+    private bool autoAssignLoading = false;
+    private int autoAssignMaxTickets = 10;
+    private string autoAssignLogic = "RoundRobin";
+    private string autoAssignExcludedAgents = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -380,6 +471,7 @@
         await LoadEmailConfigs();
         await LoadSchedulerStatus();
         await LoadSendingSchedulerStatus();
+        await LoadAutoAssignStatus();
     }
 
     private async Task LoadSchedulerStatus()
@@ -732,5 +824,117 @@
         public int IntervalSeconds { get; set; } = 300;
         public DateTime? LastRunTime { get; set; }
         public string LastRunStatus { get; set; } = "";
+    }
+
+    private class AutoAssignStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; } = 300;
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+        public int LastAssignedCount { get; set; }
+        public int MaxTicketsPerAgent { get; set; } = 10;
+        public string AssignmentLogic { get; set; } = "RoundRobin";
+        public string ExcludedAgents { get; set; } = "";
+    }
+
+    // ========== AUTO-ASSIGNMENT SCHEDULER METHODS ==========
+
+    private async Task LoadAutoAssignStatus()
+    {
+        try
+        {
+            autoAssignStatus = await ApiService.GetAsync<AutoAssignStatusDto>("Scheduler/auto-assign/status") ?? new();
+            autoAssignMaxTickets = autoAssignStatus.MaxTicketsPerAgent;
+            autoAssignLogic = autoAssignStatus.AssignmentLogic;
+            autoAssignExcludedAgents = autoAssignStatus.ExcludedAgents;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading auto-assign status: {ex.Message}");
+            autoAssignStatus = new AutoAssignStatusDto { LastRunStatus = "Could not load status" };
+        }
+    }
+
+    private async Task EnableAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/enable", new { });
+            successMessage = "Auto-assignment scheduler enabled";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task DisableAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/disable", new { });
+            successMessage = "Auto-assignment scheduler disabled";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task TriggerManualAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/run-now", new { });
+            successMessage = "Auto-assignment started - check back in a moment for results";
+            await Task.Delay(2000);
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task SaveAutoAssignSettings()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/settings", new 
+            { 
+                MaxTicketsPerAgent = autoAssignMaxTickets,
+                AssignmentLogic = autoAssignLogic,
+                ExcludedAgents = autoAssignExcludedAgents
+            });
+            successMessage = "Auto-assignment settings saved";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
     }
 }

@@ -337,7 +337,12 @@ else
     {
         try
         {
-            emailConfigs = await ApiService.GetAsync<List<EmailConfigDto>>("EmailConfig") ?? new List<EmailConfigDto>();
+            var fullConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig") ?? new List<EmailConfigFullDto>();
+            emailConfigs = fullConfigs.Select(c => new EmailConfigDto
+            {
+                Id = c.Id,
+                EmailAddress = c.EmailId ?? c.MailboxUserPrincipalName ?? ""
+            }).ToList();
         }
         catch
         {

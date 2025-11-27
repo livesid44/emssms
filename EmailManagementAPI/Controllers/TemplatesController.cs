@@ -36,6 +36,22 @@ namespace EmailManagementAPI.Controllers
             }
         }
 
+        // GET: api/Templates/active - Get only active templates
+        [HttpGet("active")]
+        public async Task<IActionResult> GetActiveTemplates()
+        {
+            try
+            {
+                var templates = await _dbService.GetTemplatesAsync(true);
+                return Ok(templates);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting active templates");
+                return StatusCode(500, "Error retrieving templates");
+            }
+        }
+
         // GET: api/Templates/5
         [HttpGet("{id}")]
         public async Task<IActionResult> GetTemplate(int id)

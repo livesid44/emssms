@@ -105,8 +105,28 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label">HTML Content <span class="text-danger">*</span></label>
-                        <textarea class="form-control" rows="10" @bind="templateHtmlContent" placeholder="Enter HTML content for the template"></textarea>
-                        <small class="text-muted">Use HTML tags for formatting. This content will be appended to replies.</small>
+                        <div class="btn-group btn-group-sm mb-2" role="group">
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<b>", "</b>")' title="Bold"><i class="bi bi-type-bold"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<i>", "</i>")' title="Italic"><i class="bi bi-type-italic"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<u>", "</u>")' title="Underline"><i class="bi bi-type-underline"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<br>", "")' title="Line Break"><i class="bi bi-text-wrap"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<p>", "</p>")' title="Paragraph"><i class="bi bi-paragraph"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<ul><li>", "</li></ul>")' title="List"><i class="bi bi-list-ul"></i></button>
+                            <button type="button" class="btn btn-outline-secondary" @onclick='() => InsertHtml("<a href=\"\">", "</a>")' title="Link"><i class="bi bi-link-45deg"></i></button>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">HTML Code</label>
+                                <textarea class="form-control font-monospace" rows="10" @bind="templateHtmlContent" @bind:event="oninput" placeholder="Enter HTML content for the template" style="font-size: 0.85rem;"></textarea>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small text-muted">Preview</label>
+                                <div class="border rounded p-3 bg-white" style="min-height: 200px; max-height: 300px; overflow-y: auto;">
+                                    @((MarkupString)(templateHtmlContent ?? "<span class='text-muted'>Preview will appear here...</span>"))
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted">Use the toolbar or write HTML directly. Preview updates in real-time.</small>
                     </div>
                     @if (editingTemplate != null)
                     {
@@ -241,5 +261,10 @@
         {
             Console.WriteLine($"Error deleting template: {ex.Message}");
         }
+    }
+
+    private void InsertHtml(string openTag, string closeTag)
+    {
+        templateHtmlContent += openTag + closeTag;
     }
 }

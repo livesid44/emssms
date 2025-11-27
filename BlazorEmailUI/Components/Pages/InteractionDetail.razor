@@ -309,6 +309,25 @@ else
                         <input type="text" class="form-control" @bind="replySubject" />
                     </div>
                     <div class="mb-3">
+                        <label class="form-label">Select Template (Optional):</label>
+                        <div class="input-group">
+                            <select class="form-select" @bind="selectedTemplateId">
+                                <option value="0">-- Select a template --</option>
+                                @if (templates != null)
+                                {
+                                    @foreach (var template in templates)
+                                    {
+                                        <option value="@template.Id">@template.Title</option>
+                                    }
+                                }
+                            </select>
+                            <button type="button" class="btn btn-outline-primary" @onclick="ApplyTemplate" disabled="@(selectedTemplateId == 0)">
+                                <i class="bi bi-plus-lg me-1"></i>Insert
+                            </button>
+                        </div>
+                        <small class="text-muted">Select a template and click Insert to add it to your reply</small>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Message:</label>
                         <textarea class="form-control" rows="10" @bind="replyBody" style="font-family: monospace;"></textarea>
                     </div>
@@ -406,6 +425,8 @@ else
     private List<DispositionDto>? dispositions;
     private List<SubDispositionDto>? filteredSubDispositions;
     private List<UserDto>? availableAgents;
+    private List<TemplateDto>? templates;
+    private int selectedTemplateId = 0;
 
     private bool isLoading = true;
     private bool isManager = false;
@@ -449,7 +470,8 @@ else
             LoadInteraction(),
             LoadEmails(),
             LoadActionHistory(),
-            LoadDispositions()
+            LoadDispositions(),
+            LoadTemplates()
         );
         isLoading = false;
     }
@@ -499,6 +521,18 @@ else
         catch
         {
             dispositions = new List<DispositionDto>();
+        }
+    }
+
+    private async Task LoadTemplates()
+    {
+        try
+        {
+            templates = await ApiService.GetAsync<List<TemplateDto>>("Templates/active");
+        }
+        catch
+        {
+            templates = new List<TemplateDto>();
         }
     }
 
@@ -581,7 +615,22 @@ else
             // Include previous email content
             replyBody = $"\n\n--- Original Message ---\nFrom: {lastEmail.FromEmailId}\nDate: {lastEmail.CreatedAt.ToLocalTime():MMMM dd, yyyy HH:mm}\n\n{lastEmail.BodyPlainText ?? StripHtml(lastEmail.BodyHtml)}";
         }
+        selectedTemplateId = 0;
         showReplyModal = true;
+    }
+
+    private void ApplyTemplate()
+    {
+        if (selectedTemplateId > 0 && templates != null)
+        {
+            var template = templates.FirstOrDefault(t => t.Id == selectedTemplateId);
+            if (template != null)
+            {
+                // Insert template content at the beginning of the reply body
+                var templateText = StripHtml(template.HtmlContent);
+                replyBody = templateText + "\n\n" + replyBody;
+            }
+        }
     }
 
     private void CloseReplyModal()
