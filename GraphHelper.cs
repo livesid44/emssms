@@ -60,12 +60,14 @@ public class GraphHelper
         var todayMidnightIst = istNow.Date; // Midnight IST today
         var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
         
+        // Ensure it's treated as UTC and use correct format for Graph API
+        var filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
+        
         // Get last run time for logging only, but ALWAYS filter from midnight
         var lastRunStr = _db.GetMetadata(metadataKey);
-        DateTime filterFromUtc = todayMidnightUtc; // Always from midnight IST (in UTC)
         
         _logger.LogInformation("Filter: FROM today midnight IST ({MidnightIST}) = {FilterFromUTC} UTC", 
-            todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), filterFromUtc.ToString("o"));
+            todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         
         if (!string.IsNullOrEmpty(lastRunStr))
         {
@@ -79,7 +81,7 @@ public class GraphHelper
         var nowUtc = DateTime.UtcNow;
         
         _logger.LogInformation("Querying INBOX messages for {Mailbox} from {From} UTC to {To} UTC", 
-            _settings.MailboxUserPrincipalName, filterFromUtc.ToString("o"), nowUtc.ToString("o"));
+            _settings.MailboxUserPrincipalName, filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"), nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
 
         var selectFields = new[]
         {
@@ -101,7 +103,8 @@ public class GraphHelper
         {
             // IMPORTANT: Query INBOX folder only, not all messages
             // Filter from today's midnight IST (converted to UTC) - duplicates handled by MessageId check in DB
-            var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("o")}";
+            // Graph API requires format: yyyy-MM-ddTHH:mm:ssZ
+            var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")}";
             _logger.LogInformation("Graph API filter: {Filter}", filterValue);
             
             var page = await _graph.Users[_settings.MailboxUserPrincipalName]
