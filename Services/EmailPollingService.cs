@@ -180,15 +180,17 @@ namespace MailGraphSqlite.Services
                 }
 
                 // Step 2: Create Graph client and fetch emails from INBOX only
+                // Note: Interactions are now created immediately when emails are inserted (with threading support)
                 WriteToLogFile($"  Step 2: Fetching emails from INBOX folder via Graph API...");
                 var graphClient = GraphHelper.CreateGraphClient(authProvider);
                 var helper = new GraphHelper(graphClient, db, settings, _loggerFactory.CreateLogger<GraphHelper>());
 
                 // Pass configId for separate metadata tracking per email configuration
+                // Interactions are created/threaded immediately during email processing
                 await helper.FetchAndStoreEmailsAsync(config.Id);
                 
-                // Step 3: Create interactions for unassigned emails
-                WriteToLogFile($"  Step 3: Creating interactions for new emails...");
+                // Step 3: Handle any orphaned emails (legacy fallback)
+                WriteToLogFile($"  Step 3: Checking for any orphaned emails...");
                 CreateInteractionsForUnassignedEmails(db, config.Id);
                 
                 WriteToLogFile($"  Completed processing emails for {config.MailboxUserPrincipalName}");

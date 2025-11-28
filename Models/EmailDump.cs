@@ -7,6 +7,7 @@ namespace MailGraphSqlite.Models
         public string Id { get; set; } = Guid.NewGuid().ToString();
         public string MessageId { get; set; } = "";
         public string InternetMessageId { get; set; } = "";
+        public string ConversationId { get; set; } = ""; // For email threading
         public string FromEmailId { get; set; } = ""; // Email without name
         public string ToEmailId { get; set; } = ""; // Email without name
         public string CcEmailId { get; set; } = ""; // Email without name

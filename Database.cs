@@ -49,6 +49,7 @@ BEGIN
         Id NVARCHAR(50) PRIMARY KEY,
         MessageId NVARCHAR(200) UNIQUE,
         InternetMessageId NVARCHAR(500),
+        ConversationId NVARCHAR(500),
         FromEmailId NVARCHAR(500),
         ToEmailId NVARCHAR(MAX),
         CcEmailId NVARCHAR(MAX),
@@ -65,6 +66,12 @@ BEGIN
         InteractionId NVARCHAR(50),
         RawJson NVARCHAR(MAX)
     );
+END
+
+-- Add ConversationId column if it doesn't exist
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'ConversationId')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD ConversationId NVARCHAR(500) NULL;
 END
 
 -- Attachments table
@@ -265,9 +272,9 @@ END
     {
         // Idempotent insert: only insert if a row with same MessageId does not exist.
         var sql = @"
-INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
+INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
     Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson)
-SELECT @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
+SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
     @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
 ";
@@ -278,6 +285,7 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
         cmd.Parameters.AddWithValue("@Id", (object)email.Id ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@MessageId", (object)email.MessageId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@InternetMessageId", (object)email.InternetMessageId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ConversationId", (object)email.ConversationId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@FromEmailId", (object)email.FromEmailId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@ToEmailId", (object)email.ToEmailId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@CcEmailId", (object)email.CcEmailId ?? DBNull.Value);
@@ -549,6 +557,96 @@ ELSE
         }
         tran.Commit();
         _logger?.LogDebug("Metadata set {Key}={Value}", key, value);
+    }
+
+    /// <summary>
+    /// Find an existing Interaction by ConversationId (for email threading)
+    /// Returns the InteractionId if found, null otherwise
+    /// </summary>
+    public string? FindInteractionByConversationId(string conversationId)
+    {
+        if (string.IsNullOrEmpty(conversationId)) return null;
+        
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = @"
+SELECT TOP 1 i.Id 
+FROM dbo.Interactions i
+INNER JOIN dbo.EmailDump e ON e.InteractionId = i.Id
+WHERE e.ConversationId = @ConversationId
+ORDER BY i.CreatedAt ASC";
+        cmd.Parameters.AddWithValue("@ConversationId", conversationId);
+        
+        using var rdr = cmd.ExecuteReader();
+        if (rdr.Read())
+        {
+            return rdr.IsDBNull(0) ? null : rdr.GetString(0);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Create an interaction and immediately link the email to it
+    /// This ensures email is never orphaned without an interaction
+    /// </summary>
+    public string CreateInteractionAndLinkEmail(string emailDumpId, string fromEmail, string subject, int? emailConfigId)
+    {
+        // Generate ticket ID in format TKT-YYYYMMDD-XXXXX
+        var ticketId = $"TKT-{ConvertToIST(DateTime.UtcNow):yyyyMMdd}-{Guid.NewGuid().ToString().Substring(0, 5).ToUpper()}";
+        var interactionId = Guid.NewGuid().ToString();
+        
+        using var tran = _conn.BeginTransaction();
+        try
+        {
+            // Create the interaction
+            using (var cmd = _conn.CreateCommand())
+            {
+                cmd.Transaction = tran;
+                cmd.CommandText = @"
+INSERT INTO dbo.Interactions (Id, TicketId, Name, EmailId, Status, Subject, EmailConfigId, CreatedAt, CreatedBy)
+VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @CreatedAt, 'System')";
+                cmd.Parameters.AddWithValue("@Id", interactionId);
+                cmd.Parameters.AddWithValue("@TicketId", ticketId);
+                cmd.Parameters.AddWithValue("@Name", fromEmail ?? "Unknown");
+                cmd.Parameters.AddWithValue("@EmailId", fromEmail ?? "");
+                cmd.Parameters.AddWithValue("@Subject", (object?)subject ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@EmailConfigId", (object?)emailConfigId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@CreatedAt", ConvertToIST(DateTime.UtcNow));
+                cmd.ExecuteNonQuery();
+            }
+            
+            // Link the email to the interaction
+            using (var cmd = _conn.CreateCommand())
+            {
+                cmd.Transaction = tran;
+                cmd.CommandText = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
+                cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+                cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+                cmd.ExecuteNonQuery();
+            }
+            
+            tran.Commit();
+            _logger?.LogInformation("Created interaction {TicketId} and linked email {EmailDumpId}", ticketId, emailDumpId);
+            return interactionId;
+        }
+        catch
+        {
+            tran.Rollback();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Link an email to an existing interaction (for threading)
+    /// </summary>
+    public void LinkEmailToInteraction(string emailDumpId, string interactionId)
+    {
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
+        cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+        cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+        cmd.ExecuteNonQuery();
+        
+        _logger?.LogDebug("Linked email {EmailDumpId} to existing interaction {InteractionId}", emailDumpId, interactionId);
     }
 
     public void Dispose()

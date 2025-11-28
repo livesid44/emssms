@@ -87,6 +87,7 @@ public class GraphHelper
         {
             "id",
             "internetMessageId",
+            "conversationId",  // Added for email threading
             "subject",
             "body",
             "bodyPreview",
@@ -161,12 +162,14 @@ public class GraphHelper
                         }
                         
                         string rawJson = SerializeMessage(msg);
+                        var conversationId = msg.ConversationId ?? "";
 
                         var emailDump = new EmailDump
                         {
                             Id = Guid.NewGuid().ToString(),
                             MessageId = msg.Id ?? "",
                             InternetMessageId = msg.InternetMessageId ?? "",
+                            ConversationId = conversationId,
                             FromEmailId = ExtractEmailAddress(RecipientToString(msg.From)),
                             ToEmailId = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients)),
                             CcEmailId = ExtractEmailAddresses(RecipientsToString(msg.CcRecipients)),
@@ -189,6 +192,36 @@ public class GraphHelper
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
                             emailDump.ReceivedDateTimeUtc);
+
+                        // EMAIL THREADING: Check if this email belongs to an existing conversation
+                        // If yes, link to existing Interaction. If no, create new Interaction.
+                        try
+                        {
+                            var existingInteractionId = !string.IsNullOrEmpty(conversationId) 
+                                ? _db.FindInteractionByConversationId(conversationId) 
+                                : null;
+                            
+                            if (existingInteractionId != null)
+                            {
+                                // Thread this email under existing interaction
+                                _db.LinkEmailToInteraction(emailDump.Id, existingInteractionId);
+                                _logger.LogInformation("Threaded email to existing interaction {InteractionId}", existingInteractionId);
+                            }
+                            else
+                            {
+                                // Create new interaction and link email immediately
+                                var newInteractionId = _db.CreateInteractionAndLinkEmail(
+                                    emailDump.Id, 
+                                    emailDump.FromEmailId, 
+                                    emailDump.Subject, 
+                                    configId > 0 ? configId : null);
+                                _logger.LogInformation("Created new interaction {InteractionId} for email", newInteractionId);
+                            }
+                        }
+                        catch (Exception interactionEx)
+                        {
+                            _logger.LogWarning(interactionEx, "Failed to create/link interaction for email {EmailDumpId}", emailDump.Id);
+                        }
 
                         // ONLY download attachments AFTER email is successfully inserted
                         // This prevents FK constraint violation when EmailDumpId doesn't exist
