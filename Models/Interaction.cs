@@ -11,6 +11,7 @@ namespace MailGraphSqlite.Models
         public string Status { get; set; } = "Open"; // Open/Assigned/Resolved
         public string Subject { get; set; } = "";
         public int? AssignedToUserId { get; set; }
+        public int? EmailConfigId { get; set; } // For filtering by email configuration
         public DateTime CreatedAt { get; set; }
         public string CreatedBy { get; set; } = "System";
         public DateTime? UpdatedAt { get; set; }

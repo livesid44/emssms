@@ -142,8 +142,8 @@ namespace MailGraphSqlite.Services
 
         private async Task<(bool success, int emailCount)> ProcessEmailConfigurationSequentially(MailGraphSqlite.Models.EmailConfiguration config, Database db)
         {
-            WriteToLogFile($"Processing mailbox: {config.MailboxUserPrincipalName}");
-            _logger.LogInformation("Processing emails for {Mailbox}", config.MailboxUserPrincipalName);
+            WriteToLogFile($"Processing mailbox: {config.MailboxUserPrincipalName} (ConfigId={config.Id})");
+            _logger.LogInformation("Processing emails for {Mailbox} (ConfigId={ConfigId})", config.MailboxUserPrincipalName, config.Id);
 
             try
             {
@@ -179,12 +179,17 @@ namespace MailGraphSqlite.Services
                     return (false, 0);
                 }
 
-                // Step 2: Create Graph client and fetch emails
-                WriteToLogFile($"  Step 2: Fetching emails from Graph API...");
+                // Step 2: Create Graph client and fetch emails from INBOX only
+                WriteToLogFile($"  Step 2: Fetching emails from INBOX folder via Graph API...");
                 var graphClient = GraphHelper.CreateGraphClient(authProvider);
                 var helper = new GraphHelper(graphClient, db, settings, _loggerFactory.CreateLogger<GraphHelper>());
 
-                await helper.FetchAndStoreEmailsAsync();
+                // Pass configId for separate metadata tracking per email configuration
+                await helper.FetchAndStoreEmailsAsync(config.Id);
+                
+                // Step 3: Create interactions for unassigned emails
+                WriteToLogFile($"  Step 3: Creating interactions for new emails...");
+                CreateInteractionsForUnassignedEmails(db, config.Id);
                 
                 WriteToLogFile($"  Completed processing emails for {config.MailboxUserPrincipalName}");
                 _logger.LogInformation("Completed processing emails for {Mailbox}", config.MailboxUserPrincipalName);
@@ -196,6 +201,53 @@ namespace MailGraphSqlite.Services
                 WriteToLogFile($"  ERROR: {ex.Message}");
                 _logger.LogError(ex, "Error processing mailbox {Mailbox}", config.MailboxUserPrincipalName);
                 return (false, 0);
+            }
+        }
+
+        private void CreateInteractionsForUnassignedEmails(Database db, int configId)
+        {
+            try
+            {
+                var unassignedEmails = db.GetUnassignedEmails();
+                int created = 0;
+                
+                foreach (var email in unassignedEmails)
+                {
+                    try
+                    {
+                        // Generate ticket ID in format TKT-YYYYMMDD-XXXXX
+                        var ticketId = $"TKT-{DateTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString().Substring(0, 5).ToUpper()}";
+                        
+                        var interaction = new MailGraphSqlite.Models.Interaction
+                        {
+                            Id = Guid.NewGuid().ToString(),
+                            TicketId = ticketId,
+                            Name = email.FromEmailId ?? "Unknown",
+                            EmailId = email.FromEmailId ?? "",
+                            Status = "Open",
+                            Subject = email.Subject,
+                            EmailConfigId = configId, // Set EmailConfigId for filtering
+                            CreatedAt = DateTime.Now,
+                            CreatedBy = "System"
+                        };
+                        
+                        db.CreateInteraction(interaction);
+                        db.UpdateEmailWithInteraction(email.Id, interaction.Id);
+                        created++;
+                        
+                        WriteToLogFile($"    Created ticket {ticketId} for email from {email.FromEmailId}");
+                    }
+                    catch (Exception ex)
+                    {
+                        WriteToLogFile($"    ERROR creating interaction for email {email.Id}: {ex.Message}");
+                    }
+                }
+                
+                WriteToLogFile($"  Step 3 completed: Created {created} interactions");
+            }
+            catch (Exception ex)
+            {
+                WriteToLogFile($"  ERROR in CreateInteractionsForUnassignedEmails: {ex.Message}");
             }
         }
 

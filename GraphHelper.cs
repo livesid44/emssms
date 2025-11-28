@@ -46,8 +46,21 @@ public class GraphHelper
 
     public async Task FetchAndStoreEmailsAsync()
     {
-        // Get last run time (UTC). Default to 7 days ago to avoid huge initial sync.
-        var lastRunStr = _db.GetMetadata("last_run_utc");
+        await FetchAndStoreEmailsAsync(0); // Default config ID = 0 for backward compatibility
+    }
+
+    public async Task FetchAndStoreEmailsAsync(int configId)
+    {
+        // Use config-specific key for metadata tracking
+        var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
+        
+        // Default: start from today midnight IST (converted to UTC for Graph API query)
+        var istNow = ConvertToIST(DateTime.UtcNow);
+        var todayMidnightIst = istNow.Date; // Midnight IST today
+        var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
+        
+        // Get last run time (UTC). Default to today midnight IST (in UTC).
+        var lastRunStr = _db.GetMetadata(metadataKey);
         DateTime lastRunUtc;
         if (!string.IsNullOrEmpty(lastRunStr) && DateTime.TryParse(lastRunStr, out var parsed))
         {
@@ -55,13 +68,13 @@ public class GraphHelper
         }
         else
         {
-            lastRunUtc = DateTime.UtcNow.AddDays(-7);
-            _logger.LogInformation("No checkpoint found. Defaulting last_run_utc to {LastRun}", lastRunUtc);
+            lastRunUtc = todayMidnightUtc;
+            _logger.LogInformation("No checkpoint found. Defaulting to today midnight IST ({MidnightIST}) = {LastRunUTC} UTC", todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), lastRunUtc.ToString("o"));
         }
 
         var nowUtc = DateTime.UtcNow;
 
-        _logger.LogInformation("Querying messages for {Mailbox} from {From} to {To}", _settings.MailboxUserPrincipalName, lastRunUtc.ToString("o"), nowUtc.ToString("o"));
+        _logger.LogInformation("Querying INBOX messages for {Mailbox} from {From} UTC to {To} UTC", _settings.MailboxUserPrincipalName, lastRunUtc.ToString("o"), nowUtc.ToString("o"));
 
         var selectFields = new[]
         {
@@ -75,14 +88,19 @@ public class GraphHelper
             "from",
             "toRecipients",
             "ccRecipients",
-            "bccRecipients"
+            "bccRecipients",
+            "hasAttachments"
         };
 
         try
         {
-            // Initial page request using v5 SDK pattern
+            // IMPORTANT: Query INBOX folder only, not all messages
+            // Initial page request using v5 SDK pattern - fetch from INBOX folder
             var filterValue = $"receivedDateTime ge {lastRunUtc.ToString("o")}";
-            var page = await _graph.Users[_settings.MailboxUserPrincipalName].Messages.GetAsync(config =>
+            var page = await _graph.Users[_settings.MailboxUserPrincipalName]
+                .MailFolders["inbox"]
+                .Messages
+                .GetAsync(config =>
             {
                 config.QueryParameters.Filter = filterValue;
                 config.QueryParameters.Select = selectFields;
@@ -157,13 +175,13 @@ public class GraphHelper
                 }
 
                 // Create a new request builder for the nextLink and fetch the next page
-                var nextBuilder = new Microsoft.Graph.Users.Item.Messages.MessagesRequestBuilder(page.OdataNextLink, _graph.RequestAdapter);
+                var nextBuilder = new Microsoft.Graph.Users.Item.MailFolders.Item.Messages.MessagesRequestBuilder(page.OdataNextLink, _graph.RequestAdapter);
                 page = await nextBuilder.GetAsync();
             }
 
-            // All good - update checkpoint to nowUtc
-            _db.SetMetadata("last_run_utc", nowUtc.ToString("o"));
-            _logger.LogInformation("Checkpoint updated to {Now}", nowUtc.ToString("o"));
+            // All good - update checkpoint to nowUtc using config-specific key
+            _db.SetMetadata(metadataKey, nowUtc.ToString("o"));
+            _logger.LogInformation("Checkpoint updated: {Key} = {Now}", metadataKey, nowUtc.ToString("o"));
         }
         catch (ServiceException sEx)
         {

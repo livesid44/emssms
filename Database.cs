@@ -113,6 +113,7 @@ BEGIN
         Status NVARCHAR(50) NOT NULL DEFAULT 'Open',
         Subject NVARCHAR(1000),
         AssignedToUserId INT NULL,
+        EmailConfigId INT NULL,
         CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
         CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'System',
         UpdatedAt DATETIME2 NULL,
@@ -120,6 +121,12 @@ BEGIN
         ResolvedAt DATETIME2 NULL,
         FOREIGN KEY (AssignedToUserId) REFERENCES dbo.Users(Id)
     );
+END
+
+-- Add EmailConfigId column if it doesn't exist
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[Interactions]') AND name = 'EmailConfigId')
+BEGIN
+    ALTER TABLE dbo.Interactions ADD EmailConfigId INT NULL;
 END
 
 -- Dispositions table
@@ -435,8 +442,8 @@ VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @Creat
     public void CreateInteraction(Interaction interaction)
     {
         var sql = @"
-INSERT INTO dbo.Interactions (Id, TicketId, Name, EmailId, Status, Subject, AssignedToUserId, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, ResolvedAt)
-VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @CreatedAt, @CreatedBy, @UpdatedAt, @UpdatedBy, @ResolvedAt);
+INSERT INTO dbo.Interactions (Id, TicketId, Name, EmailId, Status, Subject, AssignedToUserId, EmailConfigId, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy, ResolvedAt)
+VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @EmailConfigId, @CreatedAt, @CreatedBy, @UpdatedAt, @UpdatedBy, @ResolvedAt);
 ";
         using var tran = _conn.BeginTransaction();
         using var cmd = _conn.CreateCommand();
@@ -449,6 +456,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         cmd.Parameters.AddWithValue("@Status", interaction.Status);
         cmd.Parameters.AddWithValue("@Subject", (object)interaction.Subject ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@AssignedToUserId", (object?)interaction.AssignedToUserId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@EmailConfigId", (object?)interaction.EmailConfigId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@CreatedAt", interaction.CreatedAt);
         cmd.Parameters.AddWithValue("@CreatedBy", interaction.CreatedBy);
         cmd.Parameters.AddWithValue("@UpdatedAt", (object?)interaction.UpdatedAt ?? DBNull.Value);
@@ -458,7 +466,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         cmd.ExecuteNonQuery();
         tran.Commit();
 
-        _logger?.LogDebug("CreateInteraction executed for TicketId={TicketId}", interaction.TicketId);
+        _logger?.LogDebug("CreateInteraction executed for TicketId={TicketId}, EmailConfigId={EmailConfigId}", interaction.TicketId, interaction.EmailConfigId);
     }
 
     public void UpdateEmailWithInteraction(string emailDumpId, string interactionId)
