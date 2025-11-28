@@ -54,27 +54,32 @@ public class GraphHelper
         // Use config-specific key for metadata tracking
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
-        // Default: start from today midnight IST (converted to UTC for Graph API query)
+        // ALWAYS use today's midnight IST as the starting point for the filter
+        // This ensures we never miss any emails - duplicates are handled by MessageId check
         var istNow = ConvertToIST(DateTime.UtcNow);
         var todayMidnightIst = istNow.Date; // Midnight IST today
         var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
         
-        // Get last run time (UTC). Default to today midnight IST (in UTC).
+        // Get last run time for logging only, but ALWAYS filter from midnight
         var lastRunStr = _db.GetMetadata(metadataKey);
-        DateTime lastRunUtc;
-        if (!string.IsNullOrEmpty(lastRunStr) && DateTime.TryParse(lastRunStr, out var parsed))
+        DateTime filterFromUtc = todayMidnightUtc; // Always from midnight IST (in UTC)
+        
+        _logger.LogInformation("Filter: FROM today midnight IST ({MidnightIST}) = {FilterFromUTC} UTC", 
+            todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), filterFromUtc.ToString("o"));
+        
+        if (!string.IsNullOrEmpty(lastRunStr))
         {
-            lastRunUtc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            _logger.LogInformation("Previous checkpoint was: {LastRun}", lastRunStr);
         }
         else
         {
-            lastRunUtc = todayMidnightUtc;
-            _logger.LogInformation("No checkpoint found. Defaulting to today midnight IST ({MidnightIST}) = {LastRunUTC} UTC", todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), lastRunUtc.ToString("o"));
+            _logger.LogInformation("No previous checkpoint found");
         }
 
         var nowUtc = DateTime.UtcNow;
-
-        _logger.LogInformation("Querying INBOX messages for {Mailbox} from {From} UTC to {To} UTC", _settings.MailboxUserPrincipalName, lastRunUtc.ToString("o"), nowUtc.ToString("o"));
+        
+        _logger.LogInformation("Querying INBOX messages for {Mailbox} from {From} UTC to {To} UTC", 
+            _settings.MailboxUserPrincipalName, filterFromUtc.ToString("o"), nowUtc.ToString("o"));
 
         var selectFields = new[]
         {
@@ -95,8 +100,10 @@ public class GraphHelper
         try
         {
             // IMPORTANT: Query INBOX folder only, not all messages
-            // Initial page request using v5 SDK pattern - fetch from INBOX folder
-            var filterValue = $"receivedDateTime ge {lastRunUtc.ToString("o")}";
+            // Filter from today's midnight IST (converted to UTC) - duplicates handled by MessageId check in DB
+            var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("o")}";
+            _logger.LogInformation("Graph API filter: {Filter}", filterValue);
+            
             var page = await _graph.Users[_settings.MailboxUserPrincipalName]
                 .MailFolders["inbox"]
                 .Messages
@@ -108,9 +115,16 @@ public class GraphHelper
                 config.QueryParameters.Orderby = new[] { "receivedDateTime asc" };
             });
 
+            int totalFetched = 0;
+            int totalInserted = 0;
+            int totalSkippedDuplicate = 0;
+            
             // Loop through pages: use OdataNextLink (page.OdataNextLink) and create a new MessagesRequestBuilder with that URL
             while (page != null && page.Value != null)
             {
+                _logger.LogInformation("Processing page with {Count} messages", page.Value.Count);
+                totalFetched += page.Value.Count;
+                
                 foreach (var msg in page.Value.OfType<Message>())
                 {
                     if (msg.ReceivedDateTime == null)
@@ -119,16 +133,22 @@ public class GraphHelper
                         continue;
                     }
 
-                    var receivedUtc = msg.ReceivedDateTime.Value.UtcDateTime;
-                    if (!(receivedUtc >= lastRunUtc && receivedUtc < nowUtc))
-                    {
-                        // skip outside the interval
-                        _logger.LogDebug("Skipping message {Id} outside interval ({Received})", msg.Id, receivedUtc);
-                        continue;
-                    }
+                    // NO LOCAL DATE FILTER - Let all emails from midnight today through
+                    // Duplicates are handled by InternetMessageId check in the database
 
                     try
                     {
+                        // Check for duplicate using InternetMessageId
+                        if (!string.IsNullOrEmpty(msg.InternetMessageId))
+                        {
+                            if (_db.EmailExistsByInternetMessageId(msg.InternetMessageId))
+                            {
+                                _logger.LogDebug("Skipping duplicate email: {Subject}", msg.Subject);
+                                totalSkippedDuplicate++;
+                                continue;
+                            }
+                        }
+                        
                         string rawJson = SerializeMessage(msg);
 
                         var emailDump = new EmailDump
@@ -153,7 +173,10 @@ public class GraphHelper
                         };
 
                         _db.InsertEmailDump(emailDump);
-                        _logger.LogInformation("Saved message {MessageId} received {ReceivedDate}", emailDump.MessageId, emailDump.ReceivedDateTimeUtc);
+                        totalInserted++;
+                        _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
+                            emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
+                            emailDump.ReceivedDateTimeUtc);
 
                         // Download and save attachments
                         if (msg.HasAttachments == true)
@@ -163,7 +186,16 @@ public class GraphHelper
                     }
                     catch (Exception exMsg)
                     {
-                        _logger.LogError(exMsg, "Failed saving message id {MessageId}", msg?.Id);
+                        // Check if it's a duplicate key error
+                        if (exMsg.Message.Contains("duplicate") || exMsg.Message.Contains("UNIQUE"))
+                        {
+                            _logger.LogDebug("Duplicate email skipped: {Subject}", msg.Subject);
+                            totalSkippedDuplicate++;
+                        }
+                        else
+                        {
+                            _logger.LogError(exMsg, "Failed saving message id {MessageId}", msg?.Id);
+                        }
                         // continue processing others
                     }
                 }
@@ -179,6 +211,10 @@ public class GraphHelper
                 page = await nextBuilder.GetAsync();
             }
 
+            // Log summary
+            _logger.LogInformation("Email fetch complete: {Fetched} fetched, {Inserted} inserted, {Skipped} duplicates skipped", 
+                totalFetched, totalInserted, totalSkippedDuplicate);
+            
             // All good - update checkpoint to nowUtc using config-specific key
             _db.SetMetadata(metadataKey, nowUtc.ToString("o"));
             _logger.LogInformation("Checkpoint updated: {Key} = {Now}", metadataKey, nowUtc.ToString("o"));

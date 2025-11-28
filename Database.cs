@@ -519,6 +519,17 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         return null;
     }
 
+    public bool EmailExistsByInternetMessageId(string internetMessageId)
+    {
+        if (string.IsNullOrEmpty(internetMessageId)) return false;
+        
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
+        cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
     public void SetMetadata(string key, string value)
     {
         // Upsert: update if exists else insert
