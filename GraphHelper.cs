@@ -136,19 +136,27 @@ public class GraphHelper
                         continue;
                     }
 
+                    // Check if this is a delivery failure or auto-response - bypass these
+                    if (IsDeliveryFailureOrAutoResponse(msg))
+                    {
+                        _logger.LogInformation("Bypassing delivery failure/auto-response: {Subject}", msg.Subject);
+                        totalSkippedDuplicate++; // Count as skipped
+                        continue;
+                    }
+
                     // NO LOCAL DATE FILTER - Let all emails from midnight today through
                     // Duplicates are handled by InternetMessageId check in the database
 
                     try
                     {
-                        // Check for duplicate using InternetMessageId
+                        // Check for duplicate using InternetMessageId BEFORE creating the EmailDump record
                         if (!string.IsNullOrEmpty(msg.InternetMessageId))
                         {
                             if (_db.EmailExistsByInternetMessageId(msg.InternetMessageId))
                             {
                                 _logger.LogDebug("Skipping duplicate email: {Subject}", msg.Subject);
                                 totalSkippedDuplicate++;
-                                continue;
+                                continue; // Skip everything including attachments for duplicates
                             }
                         }
                         
@@ -175,16 +183,26 @@ public class GraphHelper
                             RawJson = rawJson
                         };
 
+                        // Insert the email into database first
                         _db.InsertEmailDump(emailDump);
                         totalInserted++;
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
                             emailDump.ReceivedDateTimeUtc);
 
-                        // Download and save attachments
+                        // ONLY download attachments AFTER email is successfully inserted
+                        // This prevents FK constraint violation when EmailDumpId doesn't exist
                         if (msg.HasAttachments == true)
                         {
-                            await DownloadAndSaveAttachments(msg.Id, emailDump.Id);
+                            try
+                            {
+                                await DownloadAndSaveAttachments(msg.Id, emailDump.Id);
+                            }
+                            catch (Exception attachEx)
+                            {
+                                // Log attachment error but don't fail the entire email processing
+                                _logger.LogWarning(attachEx, "Failed to download attachments for email {EmailDumpId}, continuing...", emailDump.Id);
+                            }
                         }
                     }
                     catch (Exception exMsg)
@@ -378,6 +396,100 @@ public class GraphHelper
         }
         
         return string.Join(";", emails);
+    }
+
+    /// <summary>
+    /// Checks if the message is a delivery failure notification or auto-response
+    /// These should be bypassed and not stored in EmailDump
+    /// </summary>
+    private bool IsDeliveryFailureOrAutoResponse(Message msg)
+    {
+        if (msg == null) return false;
+
+        var subject = msg.Subject?.ToLowerInvariant() ?? "";
+        var fromEmail = msg.From?.EmailAddress?.Address?.ToLowerInvariant() ?? "";
+        var fromName = msg.From?.EmailAddress?.Name?.ToLowerInvariant() ?? "";
+
+        // Check for common delivery failure patterns
+        var deliveryFailurePatterns = new[]
+        {
+            "delivery status notification",
+            "undeliverable",
+            "undelivered mail",
+            "mail delivery failed",
+            "delivery failure",
+            "delivery has failed",
+            "message not delivered",
+            "failed delivery",
+            "returned mail",
+            "mail system error",
+            "postmaster",
+            "mailer-daemon",
+            "mail delivery subsystem"
+        };
+
+        // Check for common auto-response patterns
+        var autoResponsePatterns = new[]
+        {
+            "out of office",
+            "out-of-office",
+            "automatic reply",
+            "auto reply",
+            "auto-reply",
+            "autoreply",
+            "i am currently out",
+            "i'm currently out",
+            "away from the office",
+            "on vacation",
+            "on leave",
+            "will respond when",
+            "thank you for your email",
+            "this is an automated response",
+            "this is an auto-generated",
+            "do not reply to this email",
+            "noreply",
+            "no-reply"
+        };
+
+        // Check subject for delivery failure patterns
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (subject.Contains(pattern))
+            {
+                _logger.LogDebug("Detected delivery failure by subject: {Subject}", msg.Subject);
+                return true;
+            }
+        }
+
+        // Check from address for delivery failure patterns
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (fromEmail.Contains(pattern) || fromName.Contains(pattern))
+            {
+                _logger.LogDebug("Detected delivery failure by sender: {From}", fromEmail);
+                return true;
+            }
+        }
+
+        // Check subject for auto-response patterns
+        foreach (var pattern in autoResponsePatterns)
+        {
+            if (subject.Contains(pattern))
+            {
+                _logger.LogDebug("Detected auto-response by subject: {Subject}", msg.Subject);
+                return true;
+            }
+        }
+
+        // Check from address for no-reply patterns
+        if (fromEmail.Contains("noreply") || fromEmail.Contains("no-reply") || 
+            fromEmail.Contains("donotreply") || fromEmail.Contains("do-not-reply"))
+        {
+            _logger.LogDebug("Detected no-reply sender: {From}", fromEmail);
+            return true;
+        }
+
+        return false;
     }
 
     private DateTime ConvertToIST(DateTime utcDateTime)
