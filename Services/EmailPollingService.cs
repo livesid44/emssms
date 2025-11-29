@@ -212,11 +212,22 @@ namespace MailGraphSqlite.Services
             {
                 var unassignedEmails = db.GetUnassignedEmails();
                 int created = 0;
+                int skipped = 0;
                 
                 foreach (var email in unassignedEmails)
                 {
                     try
                     {
+                        // CRITICAL: Re-check if email still has no interaction (race condition prevention)
+                        // The GraphHelper creates interactions immediately when emails are inserted
+                        // This check prevents duplicate interaction creation
+                        var currentInteractionId = db.GetEmailInteractionId(email.Id);
+                        if (currentInteractionId != null)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        
                         // Generate ticket ID in format TKT-YYYYMMDD-XXXXX
                         var ticketId = $"TKT-{DateTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString().Substring(0, 5).ToUpper()}";
                         
@@ -245,7 +256,7 @@ namespace MailGraphSqlite.Services
                     }
                 }
                 
-                WriteToLogFile($"  Step 3 completed: Created {created} interactions");
+                WriteToLogFile($"  Step 3 completed: Created {created} interactions, skipped {skipped} (already linked)");
             }
             catch (Exception ex)
             {

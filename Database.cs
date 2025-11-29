@@ -560,6 +560,23 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         return count > 0;
     }
 
+    /// <summary>
+    /// Get the InteractionId for an email (race condition prevention)
+    /// Returns null if email has no interaction linked
+    /// </summary>
+    public string? GetEmailInteractionId(string emailId)
+    {
+        if (string.IsNullOrEmpty(emailId)) return null;
+        
+        using var cmd = CreateCommand();
+        cmd.CommandText = "SELECT InteractionId FROM dbo.EmailDump WHERE Id = @EmailId";
+        cmd.Parameters.AddWithValue("@EmailId", emailId);
+        
+        var result = cmd.ExecuteScalar();
+        if (result == null || result == DBNull.Value) return null;
+        return result.ToString();
+    }
+
     public void SetMetadata(string key, string value)
     {
         // Upsert: update if exists else insert

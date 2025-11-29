@@ -84,6 +84,16 @@ namespace MailGraphSqlite.Services
         {
             try
             {
+                // CRITICAL: Re-check if email still has no interaction (race condition prevention)
+                // The GraphHelper now creates interactions immediately when emails are inserted
+                // This check prevents duplicate interaction creation
+                var currentInteractionId = db.GetEmailInteractionId(email.Id);
+                if (currentInteractionId != null)
+                {
+                    _logger.LogDebug("Skipping email {EmailId} - already has interaction {InteractionId}", email.Id, currentInteractionId);
+                    return;
+                }
+                
                 // Generate ticket ID
                 var ticketId = GenerateTicketId();
 
