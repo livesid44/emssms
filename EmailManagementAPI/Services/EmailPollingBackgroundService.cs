@@ -533,6 +533,7 @@ namespace EmailManagementAPI.Services
         {
             public bool EmailStored { get; set; }
             public bool InteractionCreated { get; set; }
+            public bool EmailBypassed { get; set; }  // Delivery failure or auto-response
         }
 
         private async Task<StoreEmailResult> StoreEmailWithTracking(string connectionString, EmailData email, int configId, EmailConfigData config)
@@ -543,6 +544,15 @@ namespace EmailManagementAPI.Services
             if (string.IsNullOrEmpty(email.MessageId))
             {
                 _logger.LogWarning("Email has no MessageId, skipping");
+                return result;
+            }
+
+            // Skip delivery failures and auto-responses
+            if (IsDeliveryFailureOrAutoResponse(email))
+            {
+                _logger.LogInformation("Bypassing delivery failure/auto-response: {Subject}", email.Subject);
+                LogToFile($"    BYPASSED: {email.Subject} (delivery failure/auto-response)");
+                result.EmailBypassed = true;
                 return result;
             }
 
@@ -746,6 +756,13 @@ namespace EmailManagementAPI.Services
 
         private async Task<DateTime> GetLastRunTime(string connectionString, int configId)
         {
+            // ALWAYS filter from today's midnight IST - this ensures no emails are missed
+            // Duplicates are handled by InternetMessageId check
+            var istNow = GetIstTime();
+            var todayMidnightIst = istNow.Date; // Midnight IST today
+            var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
+            
+            // Log the previous checkpoint for debugging (but don't use it for filtering)
             try
             {
                 using var connection = new SqlConnection(connectionString);
@@ -757,18 +774,18 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@Key", $"last_run_config_{configId}");
 
                 var result = await cmd.ExecuteScalarAsync();
-                if (result != null && DateTime.TryParse(result.ToString(), out var lastRun))
+                if (result != null)
                 {
-                    return DateTime.SpecifyKind(lastRun, DateTimeKind.Utc);
+                    _logger.LogDebug("Previous checkpoint for config {ConfigId}: {Checkpoint}", configId, result);
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not get last run time for config {ConfigId}", configId);
+                _logger.LogWarning(ex, "Could not read previous checkpoint for config {ConfigId}", configId);
             }
 
-            // Default to 30 days ago to capture all recent emails on first run
-            return DateTime.UtcNow.AddDays(-30);
+            // Always return today's midnight IST (converted to UTC)
+            return DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
         }
 
         private async Task UpdateLastRunTime(string connectionString, int configId, DateTime runTime)
@@ -826,8 +843,9 @@ namespace EmailManagementAPI.Services
                 var filterDate = fromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ");
                 
                 // Fetch messages from inbox using Graph API date filter
+                // Added conversationId for email threading support
                 var url = $"https://graph.microsoft.com/v1.0/users/{config.MailboxUserPrincipalName}/mailFolders/inbox/messages" +
-                          $"?$select=id,internetMessageId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
+                          $"?$select=id,internetMessageId,conversationId,subject,body,bodyPreview,sentDateTime,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments" +
                           $"&$filter=receivedDateTime ge {filterDate}" +
                           $"&$orderby=receivedDateTime desc" +
                           $"&$top=100";  // 100 per page
@@ -958,6 +976,7 @@ namespace EmailManagementAPI.Services
                 {
                     MessageId = msg.TryGetProperty("id", out var id) ? id.GetString() : null,
                     InternetMessageId = msg.TryGetProperty("internetMessageId", out var inetId) ? inetId.GetString() : null,
+                    ConversationId = msg.TryGetProperty("conversationId", out var convId) ? convId.GetString() : null,  // Added for threading
                     Subject = msg.TryGetProperty("subject", out var subject) ? subject.GetString() : null,
                     BodyPreview = msg.TryGetProperty("bodyPreview", out var preview) ? preview.GetString() : null,
                     HasAttachments = msg.TryGetProperty("hasAttachments", out var hasAtt) && hasAtt.GetBoolean()
@@ -1016,6 +1035,100 @@ namespace EmailManagementAPI.Services
                 _logger.LogWarning(ex, "Error parsing email from JSON");
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Checks if the email is a delivery failure notification or auto-response
+        /// These should be bypassed and not stored in EmailDump
+        /// </summary>
+        private bool IsDeliveryFailureOrAutoResponse(EmailData email)
+        {
+            if (email == null) return false;
+
+            var subject = email.Subject?.ToLowerInvariant() ?? "";
+            var fromEmail = email.FromEmail?.ToLowerInvariant() ?? "";
+            var fromName = email.FromName?.ToLowerInvariant() ?? "";
+
+            // Check for common delivery failure patterns
+            var deliveryFailurePatterns = new[]
+            {
+                "delivery status notification",
+                "undeliverable",
+                "undelivered mail",
+                "mail delivery failed",
+                "delivery failure",
+                "delivery has failed",
+                "message not delivered",
+                "failed delivery",
+                "returned mail",
+                "mail system error",
+                "postmaster",
+                "mailer-daemon",
+                "mail delivery subsystem"
+            };
+
+            // Check for common auto-response patterns
+            var autoResponsePatterns = new[]
+            {
+                "out of office",
+                "out-of-office",
+                "automatic reply",
+                "auto reply",
+                "auto-reply",
+                "autoreply",
+                "i am currently out",
+                "i'm currently out",
+                "away from the office",
+                "on vacation",
+                "on leave",
+                "will respond when",
+                "thank you for your email",
+                "this is an automated response",
+                "this is an auto-generated",
+                "do not reply to this email",
+                "noreply",
+                "no-reply"
+            };
+
+            // Check subject for delivery failure patterns
+            foreach (var pattern in deliveryFailurePatterns)
+            {
+                if (subject.Contains(pattern))
+                {
+                    _logger.LogDebug("Detected delivery failure by subject: {Subject}", email.Subject);
+                    return true;
+                }
+            }
+
+            // Check from address for delivery failure patterns
+            foreach (var pattern in deliveryFailurePatterns)
+            {
+                if (fromEmail.Contains(pattern) || fromName.Contains(pattern))
+                {
+                    _logger.LogDebug("Detected delivery failure by sender: {From}", fromEmail);
+                    return true;
+                }
+            }
+
+            // Check subject for auto-response patterns
+            foreach (var pattern in autoResponsePatterns)
+            {
+                if (subject.Contains(pattern))
+                {
+                    _logger.LogDebug("Detected auto-response by subject: {Subject}", email.Subject);
+                    return true;
+                }
+            }
+
+            // Check from address for no-reply patterns
+            if (fromEmail.Contains("noreply") || fromEmail.Contains("no-reply") || 
+                fromEmail.Contains("donotreply") || fromEmail.Contains("do-not-reply"))
+            {
+                _logger.LogDebug("Detected no-reply sender: {From}", fromEmail);
+                return true;
+            }
+
+            return false;
         }
 
         private string ExtractNameFromEmail(string email)
@@ -1159,6 +1272,7 @@ namespace EmailManagementAPI.Services
         {
             public string? MessageId { get; set; }
             public string? InternetMessageId { get; set; }
+            public string? ConversationId { get; set; }  // Added for email threading
             public string? Subject { get; set; }
             public string? BodyPreview { get; set; }
             public string? BodyContent { get; set; }
