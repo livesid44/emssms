@@ -9,6 +9,7 @@ public class Database : IDisposable
     private readonly string _connectionString;
     private readonly SqlConnection _conn;
     private readonly ILogger<Database>? _logger;
+    private const int DEFAULT_COMMAND_TIMEOUT = 120; // 2 minutes default timeout for database operations
 
     // Accept a full SQL Server connection string (e.g. "Server=...;Database=...;User Id=...;Password=...;")
     public Database(string connectionString, ILogger<Database>? logger = null)
@@ -18,6 +19,14 @@ public class Database : IDisposable
         _conn = new SqlConnection(_connectionString);
         _conn.Open();
         _logger = logger;
+    }
+
+    // Helper to create command with default timeout
+    private SqlCommand CreateCommand(int? timeoutSeconds = null)
+    {
+        var cmd = _conn.CreateCommand();
+        cmd.CommandTimeout = timeoutSeconds ?? DEFAULT_COMMAND_TIMEOUT;
+        return cmd;
     }
 
     public void EnsureSchema()
@@ -260,7 +269,7 @@ BEGIN
             'admin@example.com', 'System Administrator', 'Manager', 1, GETUTCDATE(), 'System');
 END
 ";
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand(300); // 5 minutes timeout for schema creation
         cmd.CommandText = createSql;
         cmd.CommandType = CommandType.Text;
         cmd.ExecuteNonQuery();
@@ -279,7 +288,7 @@ SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEm
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
 ";
         using var tran = _conn.BeginTransaction();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.Transaction = tran;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@Id", (object)email.Id ?? DBNull.Value);
@@ -315,7 +324,7 @@ INSERT INTO dbo.Attachments (Id, EmailDumpId, FileName, FilePath, FileSize, Cont
 VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @CreatedAt, @CreatedBy);
 ";
         using var tran = _conn.BeginTransaction();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.Transaction = tran;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@Id", attachment.Id);
@@ -422,7 +431,7 @@ VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @Creat
     public System.Collections.Generic.List<EmailConfiguration> GetActiveEmailConfigurations()
     {
         var configs = new System.Collections.Generic.List<EmailConfiguration>();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = "SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, IsActive, CreatedAt, CreatedBy, UpdatedAt, UpdatedBy FROM dbo.EmailConfiguration WHERE IsActive = 1";
         
         using var reader = cmd.ExecuteReader();
@@ -454,7 +463,7 @@ INSERT INTO dbo.Interactions (Id, TicketId, Name, EmailId, Status, Subject, Assi
 VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @EmailConfigId, @CreatedAt, @CreatedBy, @UpdatedAt, @UpdatedBy, @ResolvedAt);
 ";
         using var tran = _conn.BeginTransaction();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.Transaction = tran;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@Id", interaction.Id);
@@ -481,7 +490,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     {
         var sql = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
         using var tran = _conn.BeginTransaction();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.Transaction = tran;
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("@InteractionId", interactionId);
@@ -495,7 +504,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     public System.Collections.Generic.List<EmailDump> GetUnassignedEmails()
     {
         var emails = new System.Collections.Generic.List<EmailDump>();
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
         
         using var reader = cmd.ExecuteReader();
@@ -516,7 +525,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
 
     public string? GetMetadata(string key)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = "SELECT [Value] FROM dbo.Metadata WHERE [Key] = @Key";
         cmd.Parameters.AddWithValue("@Key", key);
         using var rdr = cmd.ExecuteReader();
@@ -531,7 +540,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     {
         if (string.IsNullOrEmpty(internetMessageId)) return false;
         
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
         cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
         var count = (int)cmd.ExecuteScalar();
@@ -542,7 +551,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     {
         // Upsert: update if exists else insert
         using var tran = _conn.BeginTransaction();
-        using (var cmd = _conn.CreateCommand())
+        using (var cmd = CreateCommand())
         {
             cmd.Transaction = tran;
             cmd.CommandText = @"
@@ -567,7 +576,7 @@ ELSE
     {
         if (string.IsNullOrEmpty(conversationId)) return null;
         
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = @"
 SELECT TOP 1 i.Id 
 FROM dbo.Interactions i
@@ -598,7 +607,7 @@ ORDER BY i.CreatedAt ASC";
         try
         {
             // Create the interaction
-            using (var cmd = _conn.CreateCommand())
+            using (var cmd = CreateCommand())
             {
                 cmd.Transaction = tran;
                 cmd.CommandText = @"
@@ -615,7 +624,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
             }
             
             // Link the email to the interaction
-            using (var cmd = _conn.CreateCommand())
+            using (var cmd = CreateCommand())
             {
                 cmd.Transaction = tran;
                 cmd.CommandText = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
@@ -640,7 +649,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
     /// </summary>
     public void LinkEmailToInteraction(string emailDumpId, string interactionId)
     {
-        using var cmd = _conn.CreateCommand();
+        using var cmd = CreateCommand();
         cmd.CommandText = "UPDATE dbo.EmailDump SET InteractionId = @InteractionId WHERE Id = @EmailDumpId";
         cmd.Parameters.AddWithValue("@InteractionId", interactionId);
         cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
