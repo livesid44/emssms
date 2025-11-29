@@ -277,7 +277,10 @@ END
         _logger?.LogInformation("Database schema ensured (Server={Server};Database={Database})", _conn.DataSource, _conn.Database);
     }
 
-    public void InsertEmailDump(EmailDump email)
+    /// <summary>
+    /// Insert an email into EmailDump table. Returns true if the row was inserted, false if it already existed (duplicate).
+    /// </summary>
+    public bool InsertEmailDump(EmailDump email)
     {
         // Idempotent insert: only insert if a row with same MessageId does not exist.
         var sql = @"
@@ -286,6 +289,7 @@ INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, Fro
 SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
     @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
+SELECT @@ROWCOUNT;
 ";
         using var tran = _conn.BeginTransaction();
         using var cmd = CreateCommand();
@@ -311,10 +315,19 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
         cmd.Parameters.AddWithValue("@InteractionId", (object?)email.InteractionId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@RawJson", (object)email.RawJson ?? DBNull.Value);
 
-        cmd.ExecuteNonQuery();
+        var rowsAffected = Convert.ToInt32(cmd.ExecuteScalar());
         tran.Commit();
 
-        _logger?.LogDebug("InsertEmailDump executed for MessageId={MessageId}", email.MessageId);
+        if (rowsAffected > 0)
+        {
+            _logger?.LogDebug("InsertEmailDump: Inserted email MessageId={MessageId}", email.MessageId);
+            return true;
+        }
+        else
+        {
+            _logger?.LogDebug("InsertEmailDump: Skipped duplicate email MessageId={MessageId}", email.MessageId);
+            return false;
+        }
     }
 
     public void InsertAttachment(Attachment attachment)

@@ -187,7 +187,16 @@ public class GraphHelper
                         };
 
                         // Insert the email into database first
-                        _db.InsertEmailDump(emailDump);
+                        bool wasInserted = _db.InsertEmailDump(emailDump);
+                        
+                        // If email was not inserted (duplicate by MessageId), skip all further processing
+                        if (!wasInserted)
+                        {
+                            _logger.LogDebug("Skipping duplicate email (by MessageId): {Subject}", emailDump.Subject);
+                            totalSkippedDuplicate++;
+                            continue; // Skip interaction creation and attachments
+                        }
+                        
                         totalInserted++;
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
