@@ -180,19 +180,18 @@ namespace MailGraphSqlite.Services
                 }
 
                 // Step 2: Create Graph client and fetch emails from INBOX only
-                // Note: Interactions are now created immediately when emails are inserted (with threading support)
+                // Note: This ONLY creates EmailDump + Attachments
+                // Interactions will be created via SQL Job (sp_CreateInteractionsFromEmails)
                 WriteToLogFile($"  Step 2: Fetching emails from INBOX folder via Graph API...");
                 var graphClient = GraphHelper.CreateGraphClient(authProvider);
                 var helper = new GraphHelper(graphClient, db, settings, _loggerFactory.CreateLogger<GraphHelper>());
 
                 // Pass configId for separate metadata tracking per email configuration
-                // Interactions are created/threaded immediately during email processing
+                // IMPORTANT: Only inserts emails and attachments - NO interaction creation
                 await helper.FetchAndStoreEmailsAsync(config.Id);
                 
-                // Step 3: Handle any orphaned emails (legacy fallback)
-                WriteToLogFile($"  Step 3: Checking for any orphaned emails...");
-                CreateInteractionsForUnassignedEmails(db, config.Id);
-                
+                // NOTE: Interactions are now created via SQL Job (sp_CreateInteractionsFromEmails)
+                // This prevents race conditions and duplicate interactions
                 WriteToLogFile($"  Completed processing emails for {config.MailboxUserPrincipalName}");
                 _logger.LogInformation("Completed processing emails for {Mailbox}", config.MailboxUserPrincipalName);
                 
@@ -206,63 +205,9 @@ namespace MailGraphSqlite.Services
             }
         }
 
-        private void CreateInteractionsForUnassignedEmails(Database db, int configId)
-        {
-            try
-            {
-                var unassignedEmails = db.GetUnassignedEmails();
-                int created = 0;
-                int skipped = 0;
-                
-                foreach (var email in unassignedEmails)
-                {
-                    try
-                    {
-                        // CRITICAL: Re-check if email still has no interaction (race condition prevention)
-                        // The GraphHelper creates interactions immediately when emails are inserted
-                        // This check prevents duplicate interaction creation
-                        var currentInteractionId = db.GetEmailInteractionId(email.Id);
-                        if (currentInteractionId != null)
-                        {
-                            skipped++;
-                            continue;
-                        }
-                        
-                        // Generate ticket ID in format TKT-YYYYMMDD-XXXXX
-                        var ticketId = $"TKT-{DateTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString().Substring(0, 5).ToUpper()}";
-                        
-                        var interaction = new MailGraphSqlite.Models.Interaction
-                        {
-                            Id = Guid.NewGuid().ToString(),
-                            TicketId = ticketId,
-                            Name = email.FromEmailId ?? "Unknown",
-                            EmailId = email.FromEmailId ?? "",
-                            Status = "Open",
-                            Subject = email.Subject,
-                            EmailConfigId = configId, // Set EmailConfigId for filtering
-                            CreatedAt = DateTime.Now,
-                            CreatedBy = "System"
-                        };
-                        
-                        db.CreateInteraction(interaction);
-                        db.UpdateEmailWithInteraction(email.Id, interaction.Id);
-                        created++;
-                        
-                        WriteToLogFile($"    Created ticket {ticketId} for email from {email.FromEmailId}");
-                    }
-                    catch (Exception ex)
-                    {
-                        WriteToLogFile($"    ERROR creating interaction for email {email.Id}: {ex.Message}");
-                    }
-                }
-                
-                WriteToLogFile($"  Step 3 completed: Created {created} interactions, skipped {skipped} (already linked)");
-            }
-            catch (Exception ex)
-            {
-                WriteToLogFile($"  ERROR in CreateInteractionsForUnassignedEmails: {ex.Message}");
-            }
-        }
+        // NOTE: CreateInteractionsForUnassignedEmails method removed
+        // Interactions are now created via SQL Job (sp_CreateInteractionsFromEmails)
+        // This ensures no race conditions or duplicate interactions
 
         public override async Task StopAsync(CancellationToken stoppingToken)
         {

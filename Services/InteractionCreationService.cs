@@ -25,19 +25,14 @@ namespace MailGraphSqlite.Services
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _logger.LogInformation("Interaction Creation Service is starting.");
-
-            // Wait before first execution
-            await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
-
-            var pollingIntervalSeconds = _configuration.GetValue<int>("AppSettings:InteractionPollingIntervalSeconds", 120);
+            // DISABLED: Interactions are now created via SQL Job (sp_CreateInteractionsFromEmails)
+            // This service is kept for backward compatibility but does not run
+            _logger.LogInformation("Interaction Creation Service is DISABLED. Use SQL Job sp_CreateInteractionsFromEmails instead.");
             
-            _timer = new Timer(DoWork, null, TimeSpan.Zero, TimeSpan.FromSeconds(pollingIntervalSeconds));
-
-            // Keep the service running
+            // Just wait indefinitely - don't run any interaction creation
             while (!stoppingToken.IsCancellationRequested)
             {
-                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
             }
         }
 
