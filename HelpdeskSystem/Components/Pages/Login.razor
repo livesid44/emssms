@@ -1,9 +1,6 @@
 @page "/login"
-@using Microsoft.AspNetCore.Identity
 @using System.ComponentModel.DataAnnotations
-@inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Navigation
-@inject ISnackbar Snackbar
 
 <PageTitle>Login - Helpdesk</PageTitle>
 
@@ -19,31 +16,40 @@
                 </CardHeaderContent>
             </MudCardHeader>
             <MudCardContent>
-                <EditForm Model="@_loginModel" OnValidSubmit="HandleLogin" FormName="login">
-                    <DataAnnotationsValidator />
+                @* Use standard HTML form POST to the API endpoint for proper cookie authentication *@
+                <form method="post" action="/api/account/login">
+                    <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
                     
-                    <MudTextField @bind-Value="_loginModel.Email" 
-                                  Label="Email" 
-                                  Variant="Variant.Outlined"
-                                  InputType="InputType.Email"
-                                  For="@(() => _loginModel.Email)"
-                                  Class="mb-4"
-                                  Immediate="true" />
+                    <div class="mb-4">
+                        <label class="mud-input-label" for="email">Email</label>
+                        <input type="email" 
+                               id="email" 
+                               name="Email" 
+                               class="mud-input-root mud-input-root-outlined" 
+                               style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px;"
+                               required />
+                    </div>
                     
-                    <MudTextField @bind-Value="_loginModel.Password" 
-                                  Label="Password" 
-                                  Variant="Variant.Outlined"
-                                  InputType="@(_showPassword ? InputType.Text : InputType.Password)"
-                                  For="@(() => _loginModel.Password)"
-                                  Adornment="Adornment.End"
-                                  AdornmentIcon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                                  OnAdornmentClick="TogglePasswordVisibility"
-                                  Class="mb-4" />
+                    <div class="mb-4">
+                        <label class="mud-input-label" for="password">Password</label>
+                        <input type="@(_showPassword ? "text" : "password")" 
+                               id="password" 
+                               name="Password" 
+                               class="mud-input-root mud-input-root-outlined"
+                               style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px;"
+                               required />
+                        <MudIconButton Icon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                       OnClick="TogglePasswordVisibility"
+                                       Size="Size.Small"
+                                       Style="position: relative; top: -45px; float: right; margin-right: 5px;" />
+                    </div>
                     
-                    <MudCheckBox @bind-Value="_loginModel.RememberMe" 
-                                 Label="Remember me" 
-                                 Color="Color.Primary"
-                                 Class="mb-4" />
+                    <div class="mb-4" style="margin-top: -20px;">
+                        <label>
+                            <input type="checkbox" name="RememberMe" value="true" />
+                            Remember me
+                        </label>
+                    </div>
                     
                     @if (!string.IsNullOrEmpty(_errorMessage))
                     {
@@ -53,15 +59,10 @@
                     <MudButton ButtonType="ButtonType.Submit" 
                                Variant="Variant.Filled" 
                                Color="Color.Primary" 
-                               FullWidth="true"
-                               Disabled="@_isLoading">
-                        @if (_isLoading)
-                        {
-                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
-                        }
+                               FullWidth="true">
                         Login
                     </MudButton>
-                </EditForm>
+                </form>
             </MudCardContent>
         </MudCard>
         
@@ -75,65 +76,27 @@
 </MudGrid>
 
 @code {
-    private LoginModel _loginModel = new();
     private bool _showPassword;
-    private bool _isLoading;
     private string? _errorMessage;
 
     [SupplyParameterFromQuery]
     public string? ReturnUrl { get; set; }
 
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _errorMessage = Error switch
+        {
+            "invalid" => "Invalid email or password.",
+            "lockout" => "Your account has been locked out due to multiple failed login attempts. Please try again later.",
+            _ => null
+        };
+    }
+
     private void TogglePasswordVisibility()
     {
         _showPassword = !_showPassword;
-    }
-
-    private async Task HandleLogin()
-    {
-        _isLoading = true;
-        _errorMessage = null;
-
-        try
-        {
-            var result = await SignInManager.PasswordSignInAsync(
-                _loginModel.Email, 
-                _loginModel.Password, 
-                _loginModel.RememberMe, 
-                lockoutOnFailure: true);
-
-            if (result.Succeeded)
-            {
-                var returnUrl = string.IsNullOrEmpty(ReturnUrl) ? "/admin/dashboard" : ReturnUrl;
-                Navigation.NavigateTo(returnUrl, forceLoad: true);
-            }
-            else if (result.IsLockedOut)
-            {
-                _errorMessage = "Your account has been locked out due to multiple failed login attempts. Please try again later.";
-            }
-            else
-            {
-                _errorMessage = "Invalid email or password.";
-            }
-        }
-        catch (Exception)
-        {
-            _errorMessage = "An error occurred during login. Please try again.";
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    public class LoginModel
-    {
-        [Required(ErrorMessage = "Email is required")]
-        [EmailAddress(ErrorMessage = "Invalid email address")]
-        public string Email { get; set; } = string.Empty;
-
-        [Required(ErrorMessage = "Password is required")]
-        public string Password { get; set; } = string.Empty;
-
-        public bool RememberMe { get; set; }
     }
 }

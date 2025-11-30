@@ -42,6 +42,9 @@ builder.Services.ConfigureApplicationCookie(options =>
 // Add MudBlazor
 builder.Services.AddMudServices();
 
+// Add Controllers for authentication endpoints
+builder.Services.AddControllers();
+
 // Add Razor Components
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -107,6 +110,9 @@ app.UseAntiforgery();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Map API controllers for authentication
+app.MapControllers();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
