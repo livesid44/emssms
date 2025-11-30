@@ -16,5 +16,11 @@ namespace MailGraphSqlite.Models
         public DateTime? UpdatedAt { get; set; }
         public string? UpdatedBy { get; set; }
         public DateTime? LastLoginAt { get; set; }
+        
+        // Authentication type: "Password" or "LDAP"
+        public string? AuthType { get; set; } = "Password";
+        
+        // LDAP domain for domain-based authentication (e.g., "xyz.com")
+        public string? LdapDomain { get; set; }
     }
 }
