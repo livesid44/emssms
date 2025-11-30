@@ -1,0 +1,301 @@
+@page "/check-status"
+@using System.ComponentModel.DataAnnotations
+@inject ITicketService TicketService
+@inject ISnackbar Snackbar
+
+<PageTitle>Check Ticket Status - Helpdesk</PageTitle>
+
+<MudGrid Justify="Justify.Center">
+    <MudItem xs="12" md="10" lg="8">
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h5">
+                        <MudIcon Icon="@Icons.Material.Filled.Search" Class="mr-2" />
+                        Check Ticket Status
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+                    <MudTabPanel Text="By Ticket Number">
+                        <EditForm Model="@_ticketNumberModel" OnValidSubmit="SearchByTicketNumber">
+                            <DataAnnotationsValidator />
+                            <MudGrid>
+                                <MudItem xs="12" md="8">
+                                    <MudTextField @bind-Value="_ticketNumberModel.TicketNumber"
+                                                  Label="Ticket Number"
+                                                  Variant="Variant.Outlined"
+                                                  Placeholder="e.g., TKT202401150001"
+                                                  Required="true"
+                                                  For="@(() => _ticketNumberModel.TicketNumber)" />
+                                </MudItem>
+                                <MudItem xs="12" md="4" Class="d-flex align-end">
+                                    <MudButton ButtonType="ButtonType.Submit"
+                                               Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               FullWidth="true"
+                                               Disabled="@_isSearching">
+                                        @if (_isSearching)
+                                        {
+                                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                        }
+                                        Search
+                                    </MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </EditForm>
+                    </MudTabPanel>
+                    
+                    <MudTabPanel Text="By Email">
+                        <EditForm Model="@_emailModel" OnValidSubmit="SearchByEmail">
+                            <DataAnnotationsValidator />
+                            <MudGrid>
+                                <MudItem xs="12" md="8">
+                                    <MudTextField @bind-Value="_emailModel.Email"
+                                                  Label="Email Address"
+                                                  Variant="Variant.Outlined"
+                                                  InputType="InputType.Email"
+                                                  Required="true"
+                                                  For="@(() => _emailModel.Email)" />
+                                </MudItem>
+                                <MudItem xs="12" md="4" Class="d-flex align-end">
+                                    <MudButton ButtonType="ButtonType.Submit"
+                                               Variant="Variant.Filled"
+                                               Color="Color.Primary"
+                                               FullWidth="true"
+                                               Disabled="@_isSearching">
+                                        @if (_isSearching)
+                                        {
+                                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                        }
+                                        Search
+                                    </MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </EditForm>
+                    </MudTabPanel>
+                </MudTabs>
+            </MudCardContent>
+        </MudCard>
+        
+        @if (_searchPerformed)
+        {
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Search Results</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_selectedTicket != null)
+                    {
+                        <TicketDetails Ticket="_selectedTicket" 
+                                       OnAddComment="HandleAddComment"
+                                       OnAddAttachment="HandleAddAttachment" />
+                    }
+                    else if (_tickets.Any())
+                    {
+                        <MudTable Items="_tickets" Hover="true" Striped="true" Dense="true">
+                            <HeaderContent>
+                                <MudTh>Ticket #</MudTh>
+                                <MudTh>Subject</MudTh>
+                                <MudTh>Status</MudTh>
+                                <MudTh>Priority</MudTh>
+                                <MudTh>Created</MudTh>
+                                <MudTh>Actions</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="Ticket #">@context.TicketNumber</MudTd>
+                                <MudTd DataLabel="Subject">@context.Subject</MudTd>
+                                <MudTd DataLabel="Status">
+                                    <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">
+                                        @context.Status.ToString()
+                                    </MudChip>
+                                </MudTd>
+                                <MudTd DataLabel="Priority">
+                                    <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(context.Priority)">
+                                        @context.Priority.ToString()
+                                    </MudChip>
+                                </MudTd>
+                                <MudTd DataLabel="Created">@context.CreatedAt.ToString("g")</MudTd>
+                                <MudTd>
+                                    <MudButton Variant="Variant.Outlined" 
+                                               Size="Size.Small" 
+                                               Color="Color.Primary"
+                                               OnClick="@(() => ViewTicketDetails(context))">
+                                        View Details
+                                    </MudButton>
+                                </MudTd>
+                            </RowTemplate>
+                        </MudTable>
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Info">
+                            No tickets found matching your search criteria.
+                        </MudAlert>
+                    }
+                </MudCardContent>
+                @if (_selectedTicket != null)
+                {
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Text" 
+                                   Color="Color.Secondary" 
+                                   OnClick="BackToList"
+                                   StartIcon="@Icons.Material.Filled.ArrowBack">
+                            Back to List
+                        </MudButton>
+                    </MudCardActions>
+                }
+            </MudCard>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private TicketNumberSearchModel _ticketNumberModel = new();
+    private EmailSearchModel _emailModel = new();
+    private List<Ticket> _tickets = new();
+    private Ticket? _selectedTicket;
+    private bool _isSearching;
+    private bool _searchPerformed;
+
+    private async Task SearchByTicketNumber()
+    {
+        _isSearching = true;
+        _searchPerformed = true;
+        _selectedTicket = null;
+        _tickets.Clear();
+
+        try
+        {
+            var ticket = await TicketService.GetTicketByNumberAsync(_ticketNumberModel.TicketNumber.Trim());
+            if (ticket != null)
+            {
+                _selectedTicket = ticket;
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error searching for ticket", Severity.Error);
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+    private async Task SearchByEmail()
+    {
+        _isSearching = true;
+        _searchPerformed = true;
+        _selectedTicket = null;
+        _tickets.Clear();
+
+        try
+        {
+            var tickets = await TicketService.GetTicketsByEmailAsync(_emailModel.Email.Trim());
+            _tickets = tickets.ToList();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error searching for tickets", Severity.Error);
+        }
+        finally
+        {
+            _isSearching = false;
+        }
+    }
+
+    private async Task ViewTicketDetails(Ticket ticket)
+    {
+        _selectedTicket = await TicketService.GetTicketByIdAsync(ticket.Id);
+    }
+
+    private void BackToList()
+    {
+        _selectedTicket = null;
+    }
+
+    private async Task HandleAddComment(string comment)
+    {
+        if (_selectedTicket == null) return;
+
+        try
+        {
+            await TicketService.AddCommentAsync(_selectedTicket.Id, new AddCommentRequest
+            {
+                Comment = comment,
+                IsFromRequester = true,
+                CreatedByEmail = _selectedTicket.RequesterEmail
+            });
+
+            // Refresh ticket
+            _selectedTicket = await TicketService.GetTicketByIdAsync(_selectedTicket.Id);
+            Snackbar.Add("Comment added successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error adding comment", Severity.Error);
+        }
+    }
+
+    private async Task HandleAddAttachment((string FileName, string ContentType, byte[] Content) attachment)
+    {
+        if (_selectedTicket == null) return;
+
+        try
+        {
+            await TicketService.AddAttachmentAsync(_selectedTicket.Id, new AddAttachmentRequest
+            {
+                FileName = attachment.FileName,
+                ContentType = attachment.ContentType,
+                Content = attachment.Content,
+                IsFromRequester = true
+            });
+
+            // Refresh ticket
+            _selectedTicket = await TicketService.GetTicketByIdAsync(_selectedTicket.Id);
+            Snackbar.Add("Attachment added successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error adding attachment", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(TicketStatus status) => status switch
+    {
+        TicketStatus.Created => Color.Default,
+        TicketStatus.Open => Color.Info,
+        TicketStatus.InProgress => Color.Primary,
+        TicketStatus.PendingUserInput => Color.Warning,
+        TicketStatus.Resolved => Color.Success,
+        TicketStatus.Closed => Color.Dark,
+        TicketStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private Color GetPriorityColor(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Low => Color.Success,
+        TicketPriority.Medium => Color.Info,
+        TicketPriority.High => Color.Warning,
+        TicketPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+
+    public class TicketNumberSearchModel
+    {
+        [Required(ErrorMessage = "Please enter a ticket number")]
+        public string TicketNumber { get; set; } = string.Empty;
+    }
+
+    public class EmailSearchModel
+    {
+        [Required(ErrorMessage = "Please enter an email address")]
+        [EmailAddress(ErrorMessage = "Invalid email address")]
+        public string Email { get; set; } = string.Empty;
+    }
+}

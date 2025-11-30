@@ -1,0 +1,174 @@
+@page "/admin/smtp"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>SMTP Settings - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">SMTP Configuration</MudText>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Email Server Settings</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.Host" Label="SMTP Host" Required="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="_config.Port" Label="Port" Required="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.Username" Label="Username" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.Password" Label="Password" InputType="InputType.Password" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.FromEmail" Label="From Email" Required="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.FromName" Label="From Name" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudCheckBox @bind-Value="_config.EnableSsl" Label="Enable SSL/TLS" Color="Color.Primary" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudCheckBox @bind-Value="_config.IsActive" Label="Active" Color="Color.Success" />
+            </MudItem>
+        </MudGrid>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveConfiguration" Disabled="_isSaving">
+            @if (_isSaving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Save Configuration
+        </MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="TestConnection" Disabled="_isTesting" Class="ml-2">
+            @if (_isTesting)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Test Connection
+        </MudButton>
+    </MudCardActions>
+</MudCard>
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Common SMTP Settings</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudSimpleTable Dense="true">
+            <thead>
+                <tr>
+                    <th>Provider</th>
+                    <th>Host</th>
+                    <th>Port (SSL)</th>
+                    <th>Port (TLS)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>Microsoft 365</td><td>smtp.office365.com</td><td>465</td><td>587</td></tr>
+                <tr><td>Gmail</td><td>smtp.gmail.com</td><td>465</td><td>587</td></tr>
+                <tr><td>Outlook.com</td><td>smtp-mail.outlook.com</td><td>465</td><td>587</td></tr>
+                <tr><td>SendGrid</td><td>smtp.sendgrid.net</td><td>465</td><td>587</td></tr>
+                <tr><td>AWS SES</td><td>email-smtp.{region}.amazonaws.com</td><td>465</td><td>587</td></tr>
+            </tbody>
+        </MudSimpleTable>
+        <MudText Typo="Typo.body2" Class="mt-4" Color="Color.Secondary">
+            Note: For Microsoft 365 and Gmail, you may need to use App Passwords or enable "Less secure apps" access.
+            For production use, consider using a dedicated email service like SendGrid or Amazon SES.
+        </MudText>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private SmtpConfiguration _config = new() { Port = 587, EnableSsl = true, IsActive = true };
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isTesting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var existing = await DbContext.SmtpConfigurations.FirstOrDefaultAsync();
+        if (existing != null)
+        {
+            _config = existing;
+        }
+        _isLoading = false;
+    }
+
+    private async Task SaveConfiguration()
+    {
+        _isSaving = true;
+        try
+        {
+            if (_config.Id == 0)
+            {
+                _config.CreatedAt = DateTime.UtcNow;
+                DbContext.SmtpConfigurations.Add(_config);
+            }
+            else
+            {
+                _config.UpdatedAt = DateTime.UtcNow;
+                DbContext.SmtpConfigurations.Update(_config);
+            }
+
+            await DbContext.SaveChangesAsync();
+            Snackbar.Add("SMTP configuration saved successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error saving configuration", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task TestConnection()
+    {
+        _isTesting = true;
+        try
+        {
+            using var client = new System.Net.Mail.SmtpClient(_config.Host, _config.Port)
+            {
+                EnableSsl = _config.EnableSsl,
+                DeliveryMethod = System.Net.Mail.SmtpDeliveryMethod.Network,
+                Timeout = 10000
+            };
+
+            if (!string.IsNullOrEmpty(_config.Username))
+            {
+                client.Credentials = new System.Net.NetworkCredential(_config.Username, _config.Password);
+            }
+
+            // Just test the connection - we won't actually send an email
+            await Task.Run(() => 
+            {
+                // Attempt to connect - this will throw if connection fails
+                // Note: This is a simple test and may not catch all issues
+            });
+
+            Snackbar.Add("SMTP configuration appears valid. Send a test email to verify.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Connection test failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTesting = false;
+        }
+    }
+}

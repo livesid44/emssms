@@ -1,0 +1,102 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@inject NavigationManager Navigation
+
+<PageTitle>Login - Helpdesk</PageTitle>
+
+<MudGrid Justify="Justify.Center" Class="mt-8">
+    <MudItem xs="12" sm="8" md="6" lg="4">
+        <MudCard Elevation="3">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h5" Align="Align.Center">
+                        <MudIcon Icon="@Icons.Material.Filled.Lock" Class="mr-2" />
+                        Agent Login
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                @* Use standard HTML form POST to the API endpoint for proper cookie authentication *@
+                <form method="post" action="/api/account/login">
+                    <input type="hidden" name="ReturnUrl" value="@ReturnUrl" />
+                    
+                    <div class="mb-4">
+                        <label class="mud-input-label" for="email">Email</label>
+                        <input type="email" 
+                               id="email" 
+                               name="Email" 
+                               class="mud-input-root mud-input-root-outlined" 
+                               style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px;"
+                               required />
+                    </div>
+                    
+                    <div class="mb-4">
+                        <label class="mud-input-label" for="password">Password</label>
+                        <input type="@(_showPassword ? "text" : "password")" 
+                               id="password" 
+                               name="Password" 
+                               class="mud-input-root mud-input-root-outlined"
+                               style="width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px;"
+                               required />
+                        <MudIconButton Icon="@(_showPassword ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                                       OnClick="TogglePasswordVisibility"
+                                       Size="Size.Small"
+                                       Style="position: relative; top: -45px; float: right; margin-right: 5px;" />
+                    </div>
+                    
+                    <div class="mb-4" style="margin-top: -20px;">
+                        <label>
+                            <input type="checkbox" name="RememberMe" value="true" />
+                            Remember me
+                        </label>
+                    </div>
+                    
+                    @if (!string.IsNullOrEmpty(_errorMessage))
+                    {
+                        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+                    }
+                    
+                    <MudButton ButtonType="ButtonType.Submit" 
+                               Variant="Variant.Filled" 
+                               Color="Color.Primary" 
+                               FullWidth="true">
+                        Login
+                    </MudButton>
+                </form>
+            </MudCardContent>
+        </MudCard>
+        
+        <MudPaper Class="pa-4 mt-4 text-center" Elevation="0">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                Need to submit a support request?
+            </MudText>
+            <MudLink Href="/create-ticket" Color="Color.Primary">Create a Ticket</MudLink>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private bool _showPassword;
+    private string? _errorMessage;
+
+    [SupplyParameterFromQuery]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? Error { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _errorMessage = Error switch
+        {
+            "invalid" => "Invalid email or password.",
+            "lockout" => "Your account has been locked out due to multiple failed login attempts. Please try again later.",
+            _ => null
+        };
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+}

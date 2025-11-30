@@ -1,0 +1,494 @@
+@page "/admin/tickets/{Id:int}"
+@attribute [Authorize(Roles = "Admin,Agent")]
+@using Microsoft.EntityFrameworkCore
+@inject ITicketService TicketService
+@inject IUserService UserService
+@inject IEmailService EmailService
+@inject IAuditLogService AuditLogService
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Ticket Details - Helpdesk</PageTitle>
+
+@if (_ticket != null)
+{
+    <MudGrid>
+        <MudItem xs="12">
+            <MudBreadcrumbs Items="_breadcrumbs" />
+        </MudItem>
+        
+        <MudItem xs="12" md="8">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <div class="d-flex justify-space-between align-center">
+                            <MudText Typo="Typo.h5">@_ticket.TicketNumber</MudText>
+                            <div>
+                                <MudChip T="string" Color="@GetStatusColor(_ticket.Status)">@_ticket.Status.ToString()</MudChip>
+                                <MudChip T="string" Color="@GetPriorityColor(_ticket.Priority)">@_ticket.Priority.ToString()</MudChip>
+                                @if (_ticket.SlaBreached)
+                                {
+                                    <MudChip T="string" Color="Color.Error">SLA Breached</MudChip>
+                                }
+                            </div>
+                        </div>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.h6" Class="mb-2">@_ticket.Subject</MudText>
+                    
+                    <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Requester</MudText>
+                            <MudText>@(_ticket.RequesterName ?? _ticket.RequesterEmail)</MudText>
+                            <MudText Typo="Typo.body2">@_ticket.RequesterEmail</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Assigned To</MudText>
+                            @if (_ticket.AssignedTo != null)
+                            {
+                                <MudText>@_ticket.AssignedTo.FirstName @_ticket.AssignedTo.LastName</MudText>
+                            }
+                            else
+                            {
+                                <MudText Color="Color.Warning">Unassigned</MudText>
+                            }
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Application</MudText>
+                            <MudText>@(_ticket.Application?.Name ?? "N/A")</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Category</MudText>
+                            <MudText>@(_ticket.Category?.Name ?? "N/A")</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Sub-Category</MudText>
+                            <MudText>@(_ticket.SubCategory?.Name ?? "N/A")</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Created</MudText>
+                            <MudText>@_ticket.CreatedAt.ToString("g")</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Last Updated</MudText>
+                            <MudText>@(_ticket.UpdatedAt?.ToString("g") ?? "N/A")</MudText>
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">SLA Deadline</MudText>
+                            @if (_ticket.SlaDeadline.HasValue)
+                            {
+                                <MudText Color="@(_ticket.SlaBreached ? Color.Error : Color.Success)">
+                                    @_ticket.SlaDeadline.Value.ToString("g")
+                                </MudText>
+                            }
+                            else
+                            {
+                                <MudText>N/A</MudText>
+                            }
+                        </MudItem>
+                    </MudGrid>
+                    
+                    <MudDivider Class="my-4" />
+                    
+                    <MudText Typo="Typo.subtitle1" Class="mb-2">Description</MudText>
+                    <MudPaper Class="pa-3" Elevation="0" Style="background-color: #f5f5f5;">
+                        <MudText Style="white-space: pre-wrap;">@_ticket.Description</MudText>
+                    </MudPaper>
+                    
+                    @if (_ticket.Attachments?.Any() == true)
+                    {
+                        <MudDivider Class="my-4" />
+                        <MudText Typo="Typo.subtitle1" Class="mb-2">Attachments</MudText>
+                        <MudList T="string" Dense="true">
+                            @foreach (var attachment in _ticket.Attachments)
+                            {
+                                <MudListItem Icon="@Icons.Material.Filled.AttachFile">
+                                    @attachment.FileName (@FormatFileSize(attachment.FileSize))
+                                    <MudChip T="string" Size="Size.Small" Class="ml-2">
+                                        @(attachment.IsFromRequester ? "From Requester" : "From Agent")
+                                    </MudChip>
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                </MudCardContent>
+            </MudCard>
+            
+            @* Comments Section *@
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Comments & Activity</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_ticket.Comments?.Any() == true)
+                    {
+                        @foreach (var comment in _ticket.Comments.OrderBy(c => c.CreatedAt))
+                        {
+                            <MudPaper Class="pa-3 mb-3" Elevation="1"
+                                      Style="@($"background-color: {(comment.IsFromRequester ? "#e3f2fd" : (comment.IsInternal ? "#fff8e1" : "#f5f5f5"))};")">
+                                <div class="d-flex justify-space-between">
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        @(comment.IsFromRequester ? "Requester" : (comment.CreatedBy != null ? $"{comment.CreatedBy.FirstName} {comment.CreatedBy.LastName}" : "Agent"))
+                                        @if (comment.IsInternal)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">Internal</MudChip>
+                                        }
+                                    </MudText>
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">@comment.CreatedAt.ToString("g")</MudText>
+                                </div>
+                                <MudText Class="mt-2" Style="white-space: pre-wrap;">@comment.Comment</MudText>
+                            </MudPaper>
+                        }
+                    }
+                    else
+                    {
+                        <MudText Color="Color.Secondary">No comments yet.</MudText>
+                    }
+                    
+                    <MudDivider Class="my-4" />
+                    
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Add Comment</MudText>
+                    <MudTextField @bind-Value="_newComment"
+                                  Label="Your Comment"
+                                  Variant="Variant.Outlined"
+                                  Lines="3" />
+                    <div class="d-flex align-center mt-2">
+                        <MudCheckBox @bind-Value="_isInternalComment" Label="Internal Note (not visible to requester)" Color="Color.Warning" />
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="AddComment" Disabled="@(string.IsNullOrWhiteSpace(_newComment))">
+                            Add Comment
+                        </MudButton>
+                    </div>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        @* Right Panel - Actions *@
+        <MudItem xs="12" md="4">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Actions</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSelect @bind-Value="_selectedStatus" Label="Update Status" Variant="Variant.Outlined" Class="mb-3">
+                        @foreach (TicketStatus status in Enum.GetValues(typeof(TicketStatus)))
+                        {
+                            <MudSelectItem Value="@status">@status.ToString()</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" OnClick="UpdateStatus" Class="mb-3">
+                        Update Status
+                    </MudButton>
+                    
+                    <MudDivider Class="my-3" />
+                    
+                    <MudSelect @bind-Value="_selectedAssignee" Label="Assign To" Variant="Variant.Outlined" Class="mb-3">
+                        <MudSelectItem Value="@((string?)null)">-- Unassigned --</MudSelectItem>
+                        @foreach (var user in _agents)
+                        {
+                            <MudSelectItem Value="@user.Id">@user.FirstName @user.LastName</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" OnClick="AssignTicket" Class="mb-3">
+                        Assign Ticket
+                    </MudButton>
+                    
+                    <MudDivider Class="my-3" />
+                    
+                    <MudSelect @bind-Value="_selectedPriority" Label="Change Priority" Variant="Variant.Outlined" Class="mb-3">
+                        @foreach (TicketPriority priority in Enum.GetValues(typeof(TicketPriority)))
+                        {
+                            <MudSelectItem Value="@priority">@priority.ToString()</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Warning" FullWidth="true" OnClick="UpdatePriority" Class="mb-3">
+                        Update Priority
+                    </MudButton>
+                </MudCardContent>
+            </MudCard>
+            
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Send Email</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSelect @bind-Value="_selectedTemplate" Label="Email Template" Variant="Variant.Outlined" Class="mb-3">
+                        @foreach (var template in _templates)
+                        {
+                            <MudSelectItem Value="@template">@template.Name</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudTextField @bind-Value="_customEmailMessage"
+                                  Label="Custom Message (optional)"
+                                  Variant="Variant.Outlined"
+                                  Lines="3"
+                                  Class="mb-3" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" FullWidth="true" OnClick="SendTemplateEmail">
+                        Send Template Email
+                    </MudButton>
+                    
+                    <MudDivider Class="my-3" />
+                    
+                    <MudTextField @bind-Value="_customEmailSubject"
+                                  Label="Subject"
+                                  Variant="Variant.Outlined"
+                                  Class="mb-3" />
+                    <MudTextField @bind-Value="_customEmailBody"
+                                  Label="Email Body"
+                                  Variant="Variant.Outlined"
+                                  Lines="4"
+                                  Class="mb-3" />
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" FullWidth="true" OnClick="SendCustomEmail">
+                        Send Custom Email
+                    </MudButton>
+                </MudCardContent>
+            </MudCard>
+            
+            <MudCard Elevation="2" Class="mt-4">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Audit Log</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent Style="max-height: 300px; overflow-y: auto;">
+                    @if (_auditLogs.Any())
+                    {
+                        @foreach (var log in _auditLogs.Take(10))
+                        {
+                            <MudPaper Class="pa-2 mb-2" Elevation="0" Style="background-color: #f5f5f5;">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">@log.CreatedAt.ToString("g")</MudText>
+                                <MudText Typo="Typo.body2"><strong>@log.Action:</strong> @log.Details</MudText>
+                            </MudPaper>
+                        }
+                    }
+                    else
+                    {
+                        <MudText Color="Color.Secondary">No activity yet.</MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+}
+else if (_isLoading)
+{
+    <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudAlert Severity="Severity.Error">Ticket not found.</MudAlert>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Ticket? _ticket;
+    private bool _isLoading = true;
+    private List<ApplicationUser> _agents = new();
+    private List<EmailTemplate> _templates = new();
+    private List<AuditLog> _auditLogs = new();
+    private List<BreadcrumbItem> _breadcrumbs = new();
+
+    // Form values
+    private TicketStatus _selectedStatus;
+    private TicketPriority _selectedPriority;
+    private string? _selectedAssignee;
+    private string _newComment = string.Empty;
+    private bool _isInternalComment;
+    private EmailTemplate? _selectedTemplate;
+    private string _customEmailMessage = string.Empty;
+    private string _customEmailSubject = string.Empty;
+    private string _customEmailBody = string.Empty;
+    private string? _currentUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        try
+        {
+            _ticket = await TicketService.GetTicketByIdAsync(Id);
+            if (_ticket != null)
+            {
+                _selectedStatus = _ticket.Status;
+                _selectedPriority = _ticket.Priority;
+                _selectedAssignee = _ticket.AssignedToId;
+                
+                _breadcrumbs = new List<BreadcrumbItem>
+                {
+                    new("Dashboard", "/admin/dashboard"),
+                    new("Tickets", "/admin/tickets"),
+                    new(_ticket.TicketNumber, null, disabled: true)
+                };
+            }
+
+            _agents = (await UserService.GetActiveAgentsAsync()).ToList();
+            _templates = await DbContext.EmailTemplates.Where(t => t.IsActive).ToListAsync();
+            _auditLogs = (await AuditLogService.GetLogsForTicketAsync(Id)).ToList();
+
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = await UserService.GetUserByEmailAsync(authState.User.Identity?.Name ?? "");
+            _currentUserId = user?.Id;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error loading ticket", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task UpdateStatus()
+    {
+        try
+        {
+            await TicketService.UpdateStatusAsync(Id, _selectedStatus, _currentUserId);
+            await LoadData();
+            Snackbar.Add("Status updated successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error updating status", Severity.Error);
+        }
+    }
+
+    private async Task AssignTicket()
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(_selectedAssignee))
+            {
+                await TicketService.UpdateTicketAsync(Id, new UpdateTicketRequest { AssignedToId = null, UpdatedBy = _currentUserId });
+            }
+            else
+            {
+                await TicketService.AssignTicketAsync(Id, _selectedAssignee, _currentUserId);
+            }
+            await LoadData();
+            Snackbar.Add("Ticket assigned successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error assigning ticket", Severity.Error);
+        }
+    }
+
+    private async Task UpdatePriority()
+    {
+        try
+        {
+            await TicketService.UpdateTicketAsync(Id, new UpdateTicketRequest { Priority = _selectedPriority, UpdatedBy = _currentUserId });
+            await LoadData();
+            Snackbar.Add("Priority updated successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error updating priority", Severity.Error);
+        }
+    }
+
+    private async Task AddComment()
+    {
+        try
+        {
+            await TicketService.AddCommentAsync(Id, new AddCommentRequest
+            {
+                Comment = _newComment,
+                IsInternal = _isInternalComment,
+                IsFromRequester = false,
+                CreatedById = _currentUserId
+            });
+            _newComment = string.Empty;
+            _isInternalComment = false;
+            await LoadData();
+            Snackbar.Add("Comment added successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error adding comment", Severity.Error);
+        }
+    }
+
+    private async Task SendTemplateEmail()
+    {
+        if (_selectedTemplate == null || _ticket == null) return;
+
+        try
+        {
+            await EmailService.SendTemplateEmailAsync(_ticket, _selectedTemplate.Action, _customEmailMessage);
+            _customEmailMessage = string.Empty;
+            Snackbar.Add("Email sent successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error sending email", Severity.Error);
+        }
+    }
+
+    private async Task SendCustomEmail()
+    {
+        if (string.IsNullOrEmpty(_customEmailSubject) || string.IsNullOrEmpty(_customEmailBody) || _ticket == null) return;
+
+        try
+        {
+            await EmailService.SendCustomEmailAsync(_ticket.RequesterEmail, _customEmailSubject, _customEmailBody);
+            _customEmailSubject = string.Empty;
+            _customEmailBody = string.Empty;
+            Snackbar.Add("Email sent successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error sending email", Severity.Error);
+        }
+    }
+
+    private static string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB" };
+        int order = 0;
+        double size = bytes;
+        while (size >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            size /= 1024;
+        }
+        return $"{size:0.##} {sizes[order]}";
+    }
+
+    private Color GetStatusColor(TicketStatus status) => status switch
+    {
+        TicketStatus.Created => Color.Default,
+        TicketStatus.Open => Color.Info,
+        TicketStatus.InProgress => Color.Primary,
+        TicketStatus.PendingUserInput => Color.Warning,
+        TicketStatus.Resolved => Color.Success,
+        TicketStatus.Closed => Color.Dark,
+        TicketStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private Color GetPriorityColor(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Low => Color.Success,
+        TicketPriority.Medium => Color.Info,
+        TicketPriority.High => Color.Warning,
+        TicketPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+}

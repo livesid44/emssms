@@ -1,0 +1,100 @@
+@page "/admin/audit-logs"
+@attribute [Authorize(Roles = "Admin")]
+@inject IAuditLogService AuditLogService
+@inject ISnackbar Snackbar
+
+<PageTitle>Audit Logs - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Audit Logs</MudText>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Activity Log</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_logs" Hover="true" Striped="true" Loading="_isLoading" Dense="true">
+            <HeaderContent>
+                <MudTh>Date/Time</MudTh>
+                <MudTh>Ticket</MudTh>
+                <MudTh>Action</MudTh>
+                <MudTh>Details</MudTh>
+                <MudTh>Performed By</MudTh>
+                <MudTh>IP Address</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Date/Time">@context.CreatedAt.ToString("g")</MudTd>
+                <MudTd DataLabel="Ticket">
+                    @if (context.TicketId.HasValue)
+                    {
+                        <MudLink Href="@($"/admin/tickets/{context.TicketId}")">View Ticket</MudLink>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Action">
+                    <MudChip T="string" Size="Size.Small" Color="@GetActionColor(context.Action)">@context.Action</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Details">@TruncateText(context.Details, 60)</MudTd>
+                <MudTd DataLabel="Performed By">
+                    @if (context.PerformedBy != null)
+                    {
+                        @($"{context.PerformedBy.FirstName} {context.PerformedBy.LastName}")
+                    }
+                    else
+                    {
+                        @(context.PerformedByEmail ?? "System")
+                    }
+                </MudTd>
+                <MudTd DataLabel="IP Address">@context.IpAddress</MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new int[] { 25, 50, 100 }" />
+            </PagerContent>
+            <NoRecordsContent>
+                <MudText>No audit logs found.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<AuditLog> _logs = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var logs = await AuditLogService.GetLogsAsync(take: 500);
+            _logs = logs.ToList();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error loading audit logs", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private string TruncateText(string text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= maxLength)
+            return text;
+        return text.Substring(0, maxLength) + "...";
+    }
+
+    private Color GetActionColor(string action)
+    {
+        if (action.Contains("Created", StringComparison.OrdinalIgnoreCase))
+            return Color.Success;
+        if (action.Contains("Deleted", StringComparison.OrdinalIgnoreCase))
+            return Color.Error;
+        if (action.Contains("Updated", StringComparison.OrdinalIgnoreCase) || action.Contains("Changed", StringComparison.OrdinalIgnoreCase))
+            return Color.Warning;
+        if (action.Contains("Assigned", StringComparison.OrdinalIgnoreCase))
+            return Color.Info;
+        return Color.Default;
+    }
+}

@@ -8,5 +8,6 @@ publish/
 logs/
 *.db
 *.sqlite
-appsettings.json
 secrets.json
+# Exclude main appsettings but include helpdesk system's
+/appsettings.json

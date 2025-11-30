@@ -1,0 +1,23 @@
+@page "/logout"
+@inject NavigationManager Navigation
+
+<PageTitle>Logout</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-8">
+    <MudPaper Class="pa-6 text-center" Elevation="2">
+        <MudText Typo="Typo.h6" Class="mb-4">Are you sure you want to log out?</MudText>
+        <form method="post" action="/api/account/logout">
+            <MudButton ButtonType="ButtonType.Submit" 
+                       Variant="Variant.Filled" 
+                       Color="Color.Primary">
+                Logout
+            </MudButton>
+            <MudButton Href="/admin/dashboard" 
+                       Variant="Variant.Outlined" 
+                       Color="Color.Default"
+                       Class="ml-2">
+                Cancel
+            </MudButton>
+        </form>
+    </MudPaper>
+</MudContainer>

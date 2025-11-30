@@ -1,0 +1,233 @@
+@page "/admin/tickets"
+@attribute [Authorize(Roles = "Admin,Agent")]
+@inject ITicketService TicketService
+@inject IUserService UserService
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>All Tickets - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">All Tickets</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardContent>
+        <MudGrid>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_searchRequest.TicketNumber" 
+                              Label="Ticket Number" 
+                              Variant="Variant.Outlined"
+                              Immediate="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudTextField @bind-Value="_searchRequest.RequesterEmail" 
+                              Label="Requester Email" 
+                              Variant="Variant.Outlined"
+                              Immediate="true" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect @bind-Value="_searchRequest.Status" 
+                           Label="Status" 
+                           Variant="Variant.Outlined"
+                           Clearable="true">
+                    @foreach (TicketStatus status in Enum.GetValues(typeof(TicketStatus)))
+                    {
+                        <MudSelectItem Value="@((TicketStatus?)status)">@status.ToString()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudSelect @bind-Value="_searchRequest.Priority" 
+                           Label="Priority" 
+                           Variant="Variant.Outlined"
+                           Clearable="true">
+                    @foreach (TicketPriority priority in Enum.GetValues(typeof(TicketPriority)))
+                    {
+                        <MudSelectItem Value="@((TicketPriority?)priority)">@priority.ToString()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudCheckBox @bind-Value="_searchRequest.SlaBreached" Label="SLA Breached Only" Color="Color.Error" />
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SearchTickets" FullWidth="true">
+                    <MudIcon Icon="@Icons.Material.Filled.Search" Class="mr-2" />
+                    Search
+                </MudButton>
+            </MudItem>
+            <MudItem xs="12" md="3">
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="ClearFilters" FullWidth="true">
+                    Clear Filters
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Elevation="2">
+    <MudCardContent>
+        <MudTable Items="_tickets" Hover="true" Striped="true" Loading="_isLoading" LoadingProgressColor="Color.Primary">
+            <HeaderContent>
+                <MudTh>Ticket #</MudTh>
+                <MudTh>Subject</MudTh>
+                <MudTh>Requester</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Priority</MudTh>
+                <MudTh>Assigned To</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh>SLA</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Ticket #">
+                    <MudLink Href="@($"/admin/tickets/{context.Id}")">@context.TicketNumber</MudLink>
+                </MudTd>
+                <MudTd DataLabel="Subject">@TruncateText(context.Subject, 40)</MudTd>
+                <MudTd DataLabel="Requester">@context.RequesterEmail</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">
+                        @context.Status.ToString()
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Priority">
+                    <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(context.Priority)">
+                        @context.Priority.ToString()
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Assigned To">
+                    @if (context.AssignedTo != null)
+                    {
+                        @($"{context.AssignedTo.FirstName} {context.AssignedTo.LastName}")
+                    }
+                    else
+                    {
+                        <MudText Color="Color.Warning">Unassigned</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Created">@context.CreatedAt.ToString("g")</MudTd>
+                <MudTd DataLabel="SLA">
+                    @if (context.SlaBreached)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">Breached</MudChip>
+                    }
+                    else if (context.SlaDeadline.HasValue)
+                    {
+                        var remaining = context.SlaDeadline.Value - DateTime.UtcNow;
+                        if (remaining.TotalHours > 0)
+                        {
+                            <MudText Color="@(remaining.TotalHours < 4 ? Color.Warning : Color.Success)">
+                                @FormatTimeRemaining(remaining)
+                            </MudText>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error">Overdue</MudChip>
+                        }
+                    }
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Visibility" 
+                                   Size="Size.Small" 
+                                   Color="Color.Primary"
+                                   Href="@($"/admin/tickets/{context.Id}")" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+            <NoRecordsContent>
+                <MudText>No tickets found.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private List<Ticket> _tickets = new();
+    private TicketSearchRequest _searchRequest = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTickets();
+    }
+
+    private async Task LoadTickets()
+    {
+        _isLoading = true;
+        try
+        {
+            var tickets = await TicketService.GetAllTicketsAsync();
+            _tickets = tickets.ToList();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error loading tickets", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SearchTickets()
+    {
+        _isLoading = true;
+        try
+        {
+            var tickets = await TicketService.SearchTicketsAsync(_searchRequest);
+            _tickets = tickets.ToList();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error searching tickets", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task ClearFilters()
+    {
+        _searchRequest = new TicketSearchRequest();
+        await LoadTickets();
+    }
+
+    private string TruncateText(string text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= maxLength)
+            return text;
+        return text.Substring(0, maxLength) + "...";
+    }
+
+    private string FormatTimeRemaining(TimeSpan remaining)
+    {
+        if (remaining.TotalDays >= 1)
+            return $"{(int)remaining.TotalDays}d {remaining.Hours}h";
+        if (remaining.TotalHours >= 1)
+            return $"{(int)remaining.TotalHours}h {remaining.Minutes}m";
+        return $"{remaining.Minutes}m";
+    }
+
+    private Color GetStatusColor(TicketStatus status) => status switch
+    {
+        TicketStatus.Created => Color.Default,
+        TicketStatus.Open => Color.Info,
+        TicketStatus.InProgress => Color.Primary,
+        TicketStatus.PendingUserInput => Color.Warning,
+        TicketStatus.Resolved => Color.Success,
+        TicketStatus.Closed => Color.Dark,
+        TicketStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private Color GetPriorityColor(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Low => Color.Success,
+        TicketPriority.Medium => Color.Info,
+        TicketPriority.High => Color.Warning,
+        TicketPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+}

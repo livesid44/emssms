@@ -1,0 +1,238 @@
+@page "/admin/reports"
+@attribute [Authorize(Roles = "Admin")]
+@inject ITicketService TicketService
+@inject ISnackbar Snackbar
+
+<PageTitle>Reports - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Reports & Analytics</MudText>
+
+<MudGrid>
+    <MudItem xs="12">
+        <MudCard Elevation="2" Class="mb-4">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Report Parameters</MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudGrid>
+                    <MudItem xs="12" md="4">
+                        <MudDatePicker @bind-Date="_fromDate" Label="From Date" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudDatePicker @bind-Date="_toDate" Label="To Date" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="4" Class="d-flex align-end">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GenerateReport" FullWidth="true">
+                            Generate Report
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    @if (_reportGenerated)
+    {
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent Class="text-center">
+                    <MudText Typo="Typo.h3" Color="Color.Primary">@_stats.TotalTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Total Tickets</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent Class="text-center">
+                    <MudText Typo="Typo.h3" Color="Color.Success">@_stats.ResolvedTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Resolved</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent Class="text-center">
+                    <MudText Typo="Typo.h3" Color="Color.Info">@_stats.OpenTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Open</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2">
+                <MudCardContent Class="text-center">
+                    <MudText Typo="Typo.h3" Color="Color.Error">@_stats.SlaBreachedTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">SLA Breached</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Status</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>Status</th>
+                                <th>Count</th>
+                                <th>Percentage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Created</td><td>@(_stats.TotalTickets - _stats.OpenTickets - _stats.InProgressTickets - _stats.ResolvedTickets - _stats.ClosedTickets - _stats.PendingUserInputTickets)</td><td>@GetPercentage(_stats.TotalTickets - _stats.OpenTickets - _stats.InProgressTickets - _stats.ResolvedTickets - _stats.ClosedTickets - _stats.PendingUserInputTickets)</td></tr>
+                            <tr><td>Open</td><td>@_stats.OpenTickets</td><td>@GetPercentage(_stats.OpenTickets)</td></tr>
+                            <tr><td>In Progress</td><td>@_stats.InProgressTickets</td><td>@GetPercentage(_stats.InProgressTickets)</td></tr>
+                            <tr><td>Pending User Input</td><td>@_stats.PendingUserInputTickets</td><td>@GetPercentage(_stats.PendingUserInputTickets)</td></tr>
+                            <tr><td>Resolved</td><td>@_stats.ResolvedTickets</td><td>@GetPercentage(_stats.ResolvedTickets)</td></tr>
+                            <tr><td>Closed</td><td>@_stats.ClosedTickets</td><td>@GetPercentage(_stats.ClosedTickets)</td></tr>
+                        </tbody>
+                    </MudSimpleTable>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Priority</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>Priority</th>
+                                <th>Count</th>
+                                <th>Percentage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _stats.TicketsByPriority)
+                            {
+                                <tr>
+                                    <td>
+                                        <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(item.Key)">@item.Key</MudChip>
+                                    </td>
+                                    <td>@item.Value</td>
+                                    <td>@GetPercentage(item.Value)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Category</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Count</th>
+                                <th>Percentage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _stats.TicketsByCategory.OrderByDescending(x => x.Value))
+                            {
+                                <tr>
+                                    <td>@item.Key</td>
+                                    <td>@item.Value</td>
+                                    <td>@GetPercentage(item.Value)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Application</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>Application</th>
+                                <th>Count</th>
+                                <th>Percentage</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in _stats.TicketsByApplication.OrderByDescending(x => x.Value))
+                            {
+                                <tr>
+                                    <td>@item.Key</td>
+                                    <td>@item.Value</td>
+                                    <td>@GetPercentage(item.Value)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    private DateTime? _fromDate = DateTime.Today.AddMonths(-1);
+    private DateTime? _toDate = DateTime.Today;
+    private DashboardStats _stats = new();
+    private bool _reportGenerated;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await GenerateReport();
+    }
+
+    private async Task GenerateReport()
+    {
+        try
+        {
+            _stats = await TicketService.GetDashboardStatsAsync();
+            _reportGenerated = true;
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error generating report", Severity.Error);
+        }
+    }
+
+    private string GetPercentage(int value)
+    {
+        if (_stats.TotalTickets == 0) return "0%";
+        return $"{(double)value / _stats.TotalTickets * 100:F1}%";
+    }
+
+    private Color GetPriorityColor(string priority) => priority switch
+    {
+        "Low" => Color.Success,
+        "Medium" => Color.Info,
+        "High" => Color.Warning,
+        "Critical" => Color.Error,
+        _ => Color.Default
+    };
+}

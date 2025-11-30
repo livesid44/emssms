@@ -1,0 +1,247 @@
+@using System.ComponentModel.DataAnnotations
+
+<MudGrid>
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Ticket Number</MudText>
+        <MudText Typo="Typo.h6">@Ticket.TicketNumber</MudText>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Status</MudText>
+        <MudChip T="string" Color="@GetStatusColor(Ticket.Status)">@Ticket.Status.ToString()</MudChip>
+        @if (Ticket.SlaBreached)
+        {
+            <MudChip T="string" Color="Color.Error" Size="Size.Small">SLA Breached</MudChip>
+        }
+    </MudItem>
+    
+    <MudItem xs="12">
+        <MudDivider Class="my-2" />
+    </MudItem>
+    
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Application</MudText>
+        <MudText>@(Ticket.Application?.Name ?? "N/A")</MudText>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Category</MudText>
+        <MudText>@(Ticket.Category?.Name ?? "N/A") @(Ticket.SubCategory != null ? $" / {Ticket.SubCategory.Name}" : "")</MudText>
+    </MudItem>
+    
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Priority</MudText>
+        <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(Ticket.Priority)">@Ticket.Priority.ToString()</MudChip>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Created</MudText>
+        <MudText>@Ticket.CreatedAt.ToString("g")</MudText>
+    </MudItem>
+    
+    <MudItem xs="12">
+        <MudDivider Class="my-2" />
+    </MudItem>
+    
+    <MudItem xs="12">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Subject</MudText>
+        <MudText Typo="Typo.h6">@Ticket.Subject</MudText>
+    </MudItem>
+    
+    <MudItem xs="12">
+        <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Description</MudText>
+        <MudPaper Class="pa-3" Elevation="0" Style="background-color: #f5f5f5;">
+            <MudText Style="white-space: pre-wrap;">@Ticket.Description</MudText>
+        </MudPaper>
+    </MudItem>
+    
+    @if (Ticket.Attachments?.Any() == true)
+    {
+        <MudItem xs="12">
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary">Attachments</MudText>
+            <MudList T="string" Dense="true">
+                @foreach (var attachment in Ticket.Attachments)
+                {
+                    <MudListItem Icon="@Icons.Material.Filled.AttachFile">
+                        @attachment.FileName (@FormatFileSize(attachment.FileSize))
+                    </MudListItem>
+                }
+            </MudList>
+        </MudItem>
+    }
+    
+    @if (Ticket.Comments?.Any() == true)
+    {
+        <MudItem xs="12">
+            <MudDivider Class="my-2" />
+            <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-2">Comments</MudText>
+            @foreach (var comment in Ticket.Comments.OrderBy(c => c.CreatedAt))
+            {
+                <MudPaper Class="pa-3 mb-2" Elevation="1" 
+                          Style="@($"background-color: {(comment.IsFromRequester ? "#e3f2fd" : "#f5f5f5")};")">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                        @(comment.IsFromRequester ? "You" : "Support Team") - @comment.CreatedAt.ToString("g")
+                    </MudText>
+                    <MudText Style="white-space: pre-wrap;">@comment.Comment</MudText>
+                </MudPaper>
+            }
+        </MudItem>
+    }
+    
+    @* Show input section if status is PendingUserInput *@
+    @if (Ticket.Status == TicketStatus.PendingUserInput)
+    {
+        <MudItem xs="12">
+            <MudDivider Class="my-4" />
+            <MudAlert Severity="Severity.Warning" Class="mb-4">
+                Additional information is required for this ticket. Please provide the requested details below.
+            </MudAlert>
+            
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_newComment"
+                                  Label="Your Response"
+                                  Variant="Variant.Outlined"
+                                  Lines="4"
+                                  Required="true" />
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudFileUpload T="IReadOnlyList<IBrowserFile>"
+                                   FilesChanged="OnFilesSelected"
+                                   Accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.AttachFile">
+                                Attach Files
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                    @if (_selectedFiles.Any())
+                    {
+                        <MudList T="string" Dense="true" Class="mt-2">
+                            @foreach (var file in _selectedFiles)
+                            {
+                                <MudListItem Icon="@Icons.Material.Filled.InsertDriveFile">
+                                    @file.Name (@FormatFileSize(file.Size))
+                                    <MudIconButton Icon="@Icons.Material.Filled.Close"
+                                                   Size="Size.Small"
+                                                   OnClick="@(() => RemoveFile(file))" />
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                </MudItem>
+                
+                <MudItem xs="12">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               OnClick="SubmitResponse"
+                               Disabled="@(string.IsNullOrWhiteSpace(_newComment) || _isSubmitting)">
+                        @if (_isSubmitting)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                        }
+                        Submit Response
+                    </MudButton>
+                </MudItem>
+            </MudGrid>
+        </MudItem>
+    }
+</MudGrid>
+
+@code {
+    [Parameter]
+    public Ticket Ticket { get; set; } = null!;
+
+    [Parameter]
+    public EventCallback<string> OnAddComment { get; set; }
+
+    [Parameter]
+    public EventCallback<(string FileName, string ContentType, byte[] Content)> OnAddAttachment { get; set; }
+
+    private string _newComment = string.Empty;
+    private List<IBrowserFile> _selectedFiles = new();
+    private bool _isSubmitting;
+
+    private void OnFilesSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        const long maxFileSize = 10 * 1024 * 1024; // 10MB
+
+        foreach (var file in files)
+        {
+            if (file.Size > maxFileSize) continue;
+            if (!_selectedFiles.Any(f => f.Name == file.Name))
+            {
+                _selectedFiles.Add(file);
+            }
+        }
+    }
+
+    private void RemoveFile(IBrowserFile file)
+    {
+        _selectedFiles.Remove(file);
+    }
+
+    private async Task SubmitResponse()
+    {
+        if (string.IsNullOrWhiteSpace(_newComment)) return;
+
+        _isSubmitting = true;
+
+        try
+        {
+            // Add comment
+            await OnAddComment.InvokeAsync(_newComment);
+
+            // Add attachments
+            foreach (var file in _selectedFiles)
+            {
+                using var stream = file.OpenReadStream(10 * 1024 * 1024);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+
+                await OnAddAttachment.InvokeAsync((file.Name, file.ContentType, ms.ToArray()));
+            }
+
+            _newComment = string.Empty;
+            _selectedFiles.Clear();
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private static string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB" };
+        int order = 0;
+        double size = bytes;
+        while (size >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            size /= 1024;
+        }
+        return $"{size:0.##} {sizes[order]}";
+    }
+
+    private Color GetStatusColor(TicketStatus status) => status switch
+    {
+        TicketStatus.Created => Color.Default,
+        TicketStatus.Open => Color.Info,
+        TicketStatus.InProgress => Color.Primary,
+        TicketStatus.PendingUserInput => Color.Warning,
+        TicketStatus.Resolved => Color.Success,
+        TicketStatus.Closed => Color.Dark,
+        TicketStatus.Cancelled => Color.Error,
+        _ => Color.Default
+    };
+
+    private Color GetPriorityColor(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Low => Color.Success,
+        TicketPriority.Medium => Color.Info,
+        TicketPriority.High => Color.Warning,
+        TicketPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+}

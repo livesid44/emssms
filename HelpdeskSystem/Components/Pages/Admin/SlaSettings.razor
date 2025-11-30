@@ -1,0 +1,244 @@
+@page "/admin/sla"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>SLA Configuration - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">SLA Configuration</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">SLA Rules</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                Add SLA Rule
+            </MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_slaConfigs" Hover="true" Striped="true" Loading="_isLoading">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Priority</MudTh>
+                <MudTh>Category</MudTh>
+                <MudTh>Response Time</MudTh>
+                <MudTh>Resolution Time</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Priority">
+                    <MudChip T="string" Size="Size.Small" Color="@GetPriorityColor(context.Priority)">@context.Priority.ToString()</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Category">@(context.Category?.Name ?? "All")</MudTd>
+                <MudTd DataLabel="Response Time">@FormatHours(context.ResponseTimeHours)</MudTd>
+                <MudTd DataLabel="Resolution Time">@FormatHours(context.ResolutionTimeHours)</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteSla(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">About SLA</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudText>
+            <strong>Service Level Agreement (SLA)</strong> defines the expected response and resolution times for tickets.
+        </MudText>
+        <MudList T="string" Dense="true" Class="mt-2">
+            <MudListItem Icon="@Icons.Material.Filled.Timer">
+                <strong>Response Time:</strong> Maximum time to provide the first response to the requester.
+            </MudListItem>
+            <MudListItem Icon="@Icons.Material.Filled.CheckCircle">
+                <strong>Resolution Time:</strong> Maximum time to resolve the ticket completely.
+            </MudListItem>
+        </MudList>
+        <MudText Class="mt-2" Color="Color.Secondary">
+            SLA rules are matched by priority and optionally by category. The most specific matching rule is used.
+            If a ticket exceeds its SLA deadline, it will be marked as "SLA Breached".
+        </MudText>
+    </MudCardContent>
+</MudCard>
+
+@* Create/Edit SLA Dialog *@
+<MudDialog @bind-Visible="_showDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditing ? "Edit SLA Rule" : "Create SLA Rule")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_model.Name" Label="Name" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.Priority" Label="Priority" Required="true">
+                    @foreach (TicketPriority priority in Enum.GetValues(typeof(TicketPriority)))
+                    {
+                        <MudSelectItem Value="@priority">@priority.ToString()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.CategoryId" Label="Category (Optional)">
+                    <MudSelectItem Value="@((int?)null)">All Categories</MudSelectItem>
+                    @foreach (var category in _categories)
+                    {
+                        <MudSelectItem Value="@((int?)category.Id)">@category.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="_model.ResponseTimeHours" Label="Response Time (hours)" Required="true" Min="1" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="_model.ResolutionTimeHours" Label="Resolution Time (hours)" Required="true" Min="1" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudCheckBox @bind-Value="_model.IsActive" Label="Active" Color="Color.Success" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveSla">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<SlaConfiguration> _slaConfigs = new();
+    private List<Category> _categories = new();
+    private bool _isLoading = true;
+    private bool _showDialog;
+    private bool _isEditing;
+    private SlaConfiguration _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        try
+        {
+            _slaConfigs = await DbContext.SlaConfigurations.Include(s => s.Category).OrderBy(s => s.Priority).ToListAsync();
+            _categories = await DbContext.Categories.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _isEditing = false;
+        _model = new SlaConfiguration { IsActive = true, ResponseTimeHours = 8, ResolutionTimeHours = 24 };
+        _showDialog = true;
+    }
+
+    private void OpenEditDialog(SlaConfiguration sla)
+    {
+        _isEditing = true;
+        _model = new SlaConfiguration
+        {
+            Id = sla.Id,
+            Name = sla.Name,
+            Priority = sla.Priority,
+            CategoryId = sla.CategoryId,
+            ResponseTimeHours = sla.ResponseTimeHours,
+            ResolutionTimeHours = sla.ResolutionTimeHours,
+            IsActive = sla.IsActive
+        };
+        _showDialog = true;
+    }
+
+    private void CloseDialog()
+    {
+        _showDialog = false;
+    }
+
+    private async Task SaveSla()
+    {
+        try
+        {
+            if (_isEditing)
+            {
+                var existing = await DbContext.SlaConfigurations.FindAsync(_model.Id);
+                if (existing != null)
+                {
+                    existing.Name = _model.Name;
+                    existing.Priority = _model.Priority;
+                    existing.CategoryId = _model.CategoryId;
+                    existing.ResponseTimeHours = _model.ResponseTimeHours;
+                    existing.ResolutionTimeHours = _model.ResolutionTimeHours;
+                    existing.IsActive = _model.IsActive;
+                    existing.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+            else
+            {
+                _model.CreatedAt = DateTime.UtcNow;
+                DbContext.SlaConfigurations.Add(_model);
+            }
+
+            await DbContext.SaveChangesAsync();
+            Snackbar.Add("SLA configuration saved successfully", Severity.Success);
+            _showDialog = false;
+            await LoadData();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error saving SLA configuration", Severity.Error);
+        }
+    }
+
+    private async Task DeleteSla(SlaConfiguration sla)
+    {
+        DbContext.SlaConfigurations.Remove(sla);
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("SLA rule deleted", Severity.Success);
+        await LoadData();
+    }
+
+    private string FormatHours(int hours)
+    {
+        if (hours >= 24)
+        {
+            var days = hours / 24;
+            var remainingHours = hours % 24;
+            return remainingHours > 0 ? $"{days}d {remainingHours}h" : $"{days}d";
+        }
+        return $"{hours}h";
+    }
+
+    private Color GetPriorityColor(TicketPriority priority) => priority switch
+    {
+        TicketPriority.Low => Color.Success,
+        TicketPriority.Medium => Color.Info,
+        TicketPriority.High => Color.Warning,
+        TicketPriority.Critical => Color.Error,
+        _ => Color.Default
+    };
+}

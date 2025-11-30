@@ -1,0 +1,417 @@
+@page "/create-ticket"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.EntityFrameworkCore
+@inject ITicketService TicketService
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+@inject NavigationManager Navigation
+
+<PageTitle>Create Ticket - Helpdesk</PageTitle>
+
+<MudGrid Justify="Justify.Center">
+    <MudItem xs="12" md="10" lg="8">
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h5">
+                        <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" />
+                        Create Support Ticket
+                    </MudText>
+                </CardHeaderContent>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_ticketCreated)
+                {
+                    <MudAlert Severity="Severity.Success" Class="mb-4">
+                        <MudText Typo="Typo.h6">Ticket Created Successfully!</MudText>
+                        <MudText>Your ticket number is: <strong>@_createdTicketNumber</strong></MudText>
+                        <MudText Class="mt-2">Please save this number to check your ticket status.</MudText>
+                    </MudAlert>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ResetForm">
+                        Create Another Ticket
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Href="/check-status" Class="ml-2">
+                        Check Status
+                    </MudButton>
+                }
+                else
+                {
+                    <EditForm Model="@_model" OnValidSubmit="HandleSubmit" FormName="createTicket">
+                        <DataAnnotationsValidator />
+                        
+                        <MudGrid>
+                            <MudItem xs="12" md="6">
+                                <MudTextField @bind-Value="_model.RequesterName" 
+                                              Label="Your Name" 
+                                              Variant="Variant.Outlined"
+                                              For="@(() => _model.RequesterName)" />
+                            </MudItem>
+                            
+                            <MudItem xs="12" md="6">
+                                <MudTextField @bind-Value="_model.RequesterEmail" 
+                                              Label="Email Address" 
+                                              Variant="Variant.Outlined"
+                                              InputType="InputType.Email"
+                                              Required="true"
+                                              For="@(() => _model.RequesterEmail)" />
+                            </MudItem>
+                            
+                            <MudItem xs="12" md="6">
+                                <MudSelect @bind-Value="_model.ApplicationId" 
+                                           Label="Application" 
+                                           Variant="Variant.Outlined"
+                                           Required="true"
+                                           For="@(() => _model.ApplicationId)">
+                                    <MudSelectItem Value="0" Disabled="true">-- Select Application --</MudSelectItem>
+                                    @foreach (var app in _applications)
+                                    {
+                                        <MudSelectItem Value="@app.Id">@app.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            
+                            <MudItem xs="12" md="6">
+                                <MudSelect T="int"
+                                           Value="_model.CategoryId" 
+                                           Label="Category" 
+                                           Variant="Variant.Outlined"
+                                           Required="true"
+                                           For="@(() => _model.CategoryId)"
+                                           ValueChanged="@((int val) => OnCategoryChanged(val))">
+                                    <MudSelectItem Value="0" Disabled="true">-- Select Category --</MudSelectItem>
+                                    @foreach (var cat in _categories)
+                                    {
+                                        <MudSelectItem Value="@cat.Id">@cat.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            
+                            <MudItem xs="12" md="6">
+                                <MudSelect @bind-Value="_model.SubCategoryId" 
+                                           Label="Sub-Category" 
+                                           Variant="Variant.Outlined"
+                                           Disabled="@(!_subCategories.Any())"
+                                           For="@(() => _model.SubCategoryId)">
+                                    <MudSelectItem Value="@((int?)null)">-- Select Sub-Category --</MudSelectItem>
+                                    @foreach (var subCat in _subCategories)
+                                    {
+                                        <MudSelectItem Value="@((int?)subCat.Id)">@subCat.Name</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            
+                            <MudItem xs="12" md="6">
+                                <MudSelect @bind-Value="_model.Priority" 
+                                           Label="Priority" 
+                                           Variant="Variant.Outlined"
+                                           For="@(() => _model.Priority)">
+                                    @foreach (TicketPriority priority in Enum.GetValues(typeof(TicketPriority)))
+                                    {
+                                        <MudSelectItem Value="@priority">@priority.ToString()</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudItem>
+                            
+                            <MudItem xs="12">
+                                <MudTextField @bind-Value="_model.Subject" 
+                                              Label="Subject" 
+                                              Variant="Variant.Outlined"
+                                              Required="true"
+                                              For="@(() => _model.Subject)" />
+                            </MudItem>
+                            
+                            <MudItem xs="12">
+                                <MudTextField @bind-Value="_model.Description" 
+                                              Label="Description" 
+                                              Variant="Variant.Outlined"
+                                              Lines="5"
+                                              Required="true"
+                                              For="@(() => _model.Description)" />
+                            </MudItem>
+                            
+                            <MudItem xs="12">
+                                <MudFileUpload T="IReadOnlyList<IBrowserFile>" 
+                                               FilesChanged="OnFilesSelected"
+                                               Accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.txt,.zip">
+                                    <ActivatorContent>
+                                        <MudButton Variant="Variant.Outlined" 
+                                                   Color="Color.Primary" 
+                                                   StartIcon="@Icons.Material.Filled.AttachFile">
+                                            Attach Files
+                                        </MudButton>
+                                    </ActivatorContent>
+                                </MudFileUpload>
+                                @if (_selectedFiles.Any())
+                                {
+                                    <MudList T="string" Dense="true" Class="mt-2">
+                                        @foreach (var file in _selectedFiles)
+                                        {
+                                            <MudListItem Icon="@Icons.Material.Filled.InsertDriveFile">
+                                                @file.Name (@FormatFileSize(file.Size))
+                                                <MudIconButton Icon="@Icons.Material.Filled.Close" 
+                                                               Size="Size.Small" 
+                                                               OnClick="@(() => RemoveFile(file))" />
+                                            </MudListItem>
+                                        }
+                                    </MudList>
+                                }
+                            </MudItem>
+                            
+                            <MudItem xs="12">
+                                <MudDivider Class="my-4" />
+                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-2">
+                                    Verification (Enter the characters shown)
+                                </MudText>
+                                <MudGrid>
+                                    <MudItem xs="6" md="4">
+                                        <MudPaper Class="pa-3 text-center" Style="@($"background-color: #f5f5f5; letter-spacing: 8px; font-size: 24px; font-family: monospace; user-select: none;")">
+                                            @_captchaCode
+                                        </MudPaper>
+                                        <MudButton Variant="Variant.Text" 
+                                                   Size="Size.Small" 
+                                                   OnClick="GenerateCaptcha"
+                                                   StartIcon="@Icons.Material.Filled.Refresh">
+                                            Refresh
+                                        </MudButton>
+                                    </MudItem>
+                                    <MudItem xs="6" md="4">
+                                        <MudTextField @bind-Value="_model.CaptchaInput" 
+                                                      Label="Enter Code" 
+                                                      Variant="Variant.Outlined"
+                                                      Required="true"
+                                                      For="@(() => _model.CaptchaInput)" />
+                                    </MudItem>
+                                </MudGrid>
+                            </MudItem>
+                            
+                            @if (!string.IsNullOrEmpty(_errorMessage))
+                            {
+                                <MudItem xs="12">
+                                    <MudAlert Severity="Severity.Error">@_errorMessage</MudAlert>
+                                </MudItem>
+                            }
+                            
+                            <MudItem xs="12">
+                                <MudButton ButtonType="ButtonType.Submit" 
+                                           Variant="Variant.Filled" 
+                                           Color="Color.Primary"
+                                           Disabled="@_isSubmitting"
+                                           Size="Size.Large">
+                                    @if (_isSubmitting)
+                                    {
+                                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    }
+                                    Submit Ticket
+                                </MudButton>
+                            </MudItem>
+                        </MudGrid>
+                    </EditForm>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private CreateTicketModel _model = new();
+    private List<Application> _applications = new();
+    private List<Category> _categories = new();
+    private List<SubCategory> _subCategories = new();
+    private List<IBrowserFile> _selectedFiles = new();
+    private string _captchaCode = "";
+    private bool _isSubmitting;
+    private bool _ticketCreated;
+    private string? _createdTicketNumber;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _applications = await DbContext.Applications.Where(a => a.IsActive).OrderBy(a => a.Name).ToListAsync();
+        _categories = await DbContext.Categories.Where(c => c.IsActive).OrderBy(c => c.Name).ToListAsync();
+        GenerateCaptcha();
+    }
+
+    private void GenerateCaptcha()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
+        var result = new char[6];
+        for (int i = 0; i < 6; i++)
+        {
+            result[i] = chars[bytes[i] % chars.Length];
+        }
+        _captchaCode = new string(result);
+    }
+
+    private async Task OnCategoryChanged(int categoryId)
+    {
+        _model.CategoryId = categoryId;
+        _model.SubCategoryId = null;
+        
+        if (categoryId > 0)
+        {
+            _subCategories = await DbContext.SubCategories
+                .Where(s => s.CategoryId == categoryId && s.IsActive)
+                .OrderBy(s => s.Name)
+                .ToListAsync();
+        }
+        else
+        {
+            _subCategories.Clear();
+        }
+        
+        StateHasChanged();
+    }
+
+    private void OnFilesSelected(IReadOnlyList<IBrowserFile> files)
+    {
+        const long maxFileSize = 10 * 1024 * 1024; // 10MB
+        
+        foreach (var file in files)
+        {
+            if (file.Size > maxFileSize)
+            {
+                Snackbar.Add($"File {file.Name} is too large (max 10MB)", Severity.Warning);
+                continue;
+            }
+            
+            if (!_selectedFiles.Any(f => f.Name == file.Name))
+            {
+                _selectedFiles.Add(file);
+            }
+        }
+    }
+
+    private void RemoveFile(IBrowserFile file)
+    {
+        _selectedFiles.Remove(file);
+    }
+
+    private string FormatFileSize(long bytes)
+    {
+        string[] sizes = { "B", "KB", "MB", "GB" };
+        int order = 0;
+        double size = bytes;
+        while (size >= 1024 && order < sizes.Length - 1)
+        {
+            order++;
+            size /= 1024;
+        }
+        return $"{size:0.##} {sizes[order]}";
+    }
+
+    private async Task HandleSubmit()
+    {
+        _errorMessage = null;
+
+        // Validate CAPTCHA
+        if (!_model.CaptchaInput.Equals(_captchaCode, StringComparison.OrdinalIgnoreCase))
+        {
+            _errorMessage = "Invalid verification code. Please try again.";
+            GenerateCaptcha();
+            _model.CaptchaInput = "";
+            return;
+        }
+
+        if (_model.ApplicationId == 0)
+        {
+            _errorMessage = "Please select an application.";
+            return;
+        }
+
+        if (_model.CategoryId == 0)
+        {
+            _errorMessage = "Please select a category.";
+            return;
+        }
+
+        _isSubmitting = true;
+
+        try
+        {
+            var attachments = new List<AttachmentData>();
+            foreach (var file in _selectedFiles)
+            {
+                using var stream = file.OpenReadStream(10 * 1024 * 1024);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                
+                attachments.Add(new AttachmentData
+                {
+                    FileName = file.Name,
+                    ContentType = file.ContentType,
+                    Content = ms.ToArray()
+                });
+            }
+
+            var request = new CreateTicketRequest
+            {
+                Subject = _model.Subject,
+                Description = _model.Description,
+                ApplicationId = _model.ApplicationId,
+                CategoryId = _model.CategoryId,
+                SubCategoryId = _model.SubCategoryId,
+                RequesterEmail = _model.RequesterEmail,
+                RequesterName = _model.RequesterName,
+                Priority = _model.Priority,
+                Attachments = attachments
+            };
+
+            var ticket = await TicketService.CreateTicketAsync(request);
+            _createdTicketNumber = ticket.TicketNumber;
+            _ticketCreated = true;
+            
+            Snackbar.Add($"Ticket {ticket.TicketNumber} created successfully!", Severity.Success);
+        }
+        catch (Exception)
+        {
+            _errorMessage = "An error occurred while creating the ticket. Please try again.";
+            Snackbar.Add("Error creating ticket", Severity.Error);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void ResetForm()
+    {
+        _model = new CreateTicketModel();
+        _selectedFiles.Clear();
+        _ticketCreated = false;
+        _createdTicketNumber = null;
+        _errorMessage = null;
+        GenerateCaptcha();
+    }
+
+    public class CreateTicketModel
+    {
+        [Required(ErrorMessage = "Email is required")]
+        [EmailAddress(ErrorMessage = "Invalid email address")]
+        public string RequesterEmail { get; set; } = string.Empty;
+
+        public string? RequesterName { get; set; }
+
+        [Required(ErrorMessage = "Please select an application")]
+        [Range(1, int.MaxValue, ErrorMessage = "Please select an application")]
+        public int ApplicationId { get; set; }
+
+        [Required(ErrorMessage = "Please select a category")]
+        [Range(1, int.MaxValue, ErrorMessage = "Please select a category")]
+        public int CategoryId { get; set; }
+
+        public int? SubCategoryId { get; set; }
+
+        [Required(ErrorMessage = "Subject is required")]
+        [StringLength(500, ErrorMessage = "Subject cannot exceed 500 characters")]
+        public string Subject { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Description is required")]
+        public string Description { get; set; } = string.Empty;
+
+        public TicketPriority Priority { get; set; } = TicketPriority.Medium;
+
+        [Required(ErrorMessage = "Please enter the verification code")]
+        public string CaptchaInput { get; set; } = string.Empty;
+    }
+}

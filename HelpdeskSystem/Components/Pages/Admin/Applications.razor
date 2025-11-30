@@ -1,0 +1,130 @@
+@page "/admin/applications"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Applications - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Applications</MudText>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Manage Applications</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                Add Application
+            </MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_applications" Hover="true" Striped="true" Loading="_isLoading">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Description</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Created</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Description">@context.Description</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Created">@context.CreatedAt.ToString("d")</MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@(context.IsActive ? Icons.Material.Filled.Block : Icons.Material.Filled.Check)"
+                                   Size="Size.Small"
+                                   Color="@(context.IsActive ? Color.Error : Color.Success)"
+                                   OnClick="@(() => ToggleStatus(context))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_showDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditing ? "Edit Application" : "Create Application")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_model.Name" Label="Name" Required="true" Class="mb-3" />
+        <MudTextField @bind-Value="_model.Description" Label="Description" Lines="3" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Application> _applications = new();
+    private bool _isLoading = true;
+    private bool _showDialog;
+    private bool _isEditing;
+    private Application _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        _applications = await DbContext.Applications.OrderBy(a => a.Name).ToListAsync();
+        _isLoading = false;
+    }
+
+    private void OpenCreateDialog()
+    {
+        _isEditing = false;
+        _model = new Application { IsActive = true };
+        _showDialog = true;
+    }
+
+    private void OpenEditDialog(Application app)
+    {
+        _isEditing = true;
+        _model = new Application { Id = app.Id, Name = app.Name, Description = app.Description, IsActive = app.IsActive };
+        _showDialog = true;
+    }
+
+    private void CloseDialog() => _showDialog = false;
+
+    private async Task Save()
+    {
+        if (_isEditing)
+        {
+            var existing = await DbContext.Applications.FindAsync(_model.Id);
+            if (existing != null)
+            {
+                existing.Name = _model.Name;
+                existing.Description = _model.Description;
+            }
+        }
+        else
+        {
+            _model.CreatedAt = DateTime.UtcNow;
+            DbContext.Applications.Add(_model);
+        }
+
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Application saved successfully", Severity.Success);
+        _showDialog = false;
+        await LoadData();
+    }
+
+    private async Task ToggleStatus(Application app)
+    {
+        app.IsActive = !app.IsActive;
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add($"Application {(app.IsActive ? "activated" : "deactivated")}", Severity.Success);
+    }
+}
