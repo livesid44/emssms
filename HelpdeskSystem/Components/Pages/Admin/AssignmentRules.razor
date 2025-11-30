@@ -28,7 +28,7 @@
                 <MudTh>Application</MudTh>
                 <MudTh>Category</MudTh>
                 <MudTh>Sub-Category</MudTh>
-                <MudTh>Assign To</MudTh>
+                <MudTh>Assigned Agents</MudTh>
                 <MudTh>Status</MudTh>
                 <MudTh>Actions</MudTh>
             </HeaderContent>
@@ -38,7 +38,15 @@
                 <MudTd DataLabel="Application">@(context.Application?.Name ?? "Any")</MudTd>
                 <MudTd DataLabel="Category">@(context.Category?.Name ?? "Any")</MudTd>
                 <MudTd DataLabel="Sub-Category">@(context.SubCategory?.Name ?? "Any")</MudTd>
-                <MudTd DataLabel="Assign To">@context.AssignToUser?.Email</MudTd>
+                <MudTd DataLabel="Assigned Agents">
+                    @{
+                        var userIds = context.AssignToUserIds.Split(',', StringSplitOptions.RemoveEmptyEntries);
+                        var userNames = userIds.Select(id => _agentDict.TryGetValue(id.Trim(), out var user) ? $"{user.FirstName} {user.LastName}" : id).ToList();
+                    }
+                    <MudTooltip Text="@string.Join(", ", userNames)">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">@userIds.Length agent(s) - Round Robin</MudChip>
+                    </MudTooltip>
+                </MudTd>
                 <MudTd DataLabel="Status">
                     <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
                         @(context.IsActive ? "Active" : "Inactive")
@@ -70,8 +78,8 @@
             <MudListItem Icon="@Icons.Material.Filled.FilterAlt">
                 <strong>Matching:</strong> Rules match from most specific to least specific (all criteria matched).
             </MudListItem>
-            <MudListItem Icon="@Icons.Material.Filled.Person">
-                <strong>Assignment:</strong> When a rule matches, the ticket is assigned to the specified agent.
+            <MudListItem Icon="@Icons.Material.Filled.Group">
+                <strong>Round-Robin:</strong> When multiple agents are selected, tickets are distributed evenly among them in rotation.
             </MudListItem>
         </MudList>
     </MudCardContent>
@@ -116,13 +124,19 @@
                     }
                 </MudSelect>
             </MudItem>
-            <MudItem xs="12" md="6">
-                <MudSelect @bind-Value="_model.AssignToUserId" Label="Assign To" Required="true">
+            <MudItem xs="12">
+                <MudSelect T="string" Label="Assign To (Select Multiple for Round-Robin)" MultiSelection="true" 
+                           @bind-SelectedValues="_selectedAgentIds" Required="true"
+                           MultiSelectionTextFunc="@(new Func<List<string>, string>(GetMultiSelectionText))">
                     @foreach (var agent in _agents)
                     {
-                        <MudSelectItem Value="@agent.Id">@agent.FirstName @agent.LastName (@agent.Email)</MudSelectItem>
+                        <MudSelectItem T="string" Value="@agent.Id">@agent.FirstName @agent.LastName (@agent.Email)</MudSelectItem>
                     }
                 </MudSelect>
+                <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">
+                    <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /> 
+                    Select multiple agents to distribute tickets evenly using round-robin assignment.
+                </MudText>
             </MudItem>
             <MudItem xs="12">
                 <MudCheckBox @bind-Value="_model.IsActive" Label="Active" Color="Color.Success" />
@@ -141,10 +155,12 @@
     private List<Category> _categories = new();
     private List<SubCategory> _subCategories = new();
     private List<ApplicationUser> _agents = new();
+    private Dictionary<string, ApplicationUser> _agentDict = new();
     private bool _isLoading = true;
     private bool _showDialog;
     private bool _isEditing;
     private AutoAssignmentRule _model = new();
+    private IEnumerable<string> _selectedAgentIds = new HashSet<string>();
 
     protected override async Task OnInitializedAsync()
     {
@@ -158,13 +174,32 @@
             .Include(r => r.Application)
             .Include(r => r.Category)
             .Include(r => r.SubCategory)
-            .Include(r => r.AssignToUser)
             .OrderByDescending(r => r.Priority)
             .ToListAsync();
         _applications = await DbContext.Applications.Where(a => a.IsActive).ToListAsync();
         _categories = await DbContext.Categories.Where(c => c.IsActive).ToListAsync();
         _agents = (await UserService.GetActiveAgentsAsync()).ToList();
+        _agentDict = _agents.ToDictionary(a => a.Id);
         _isLoading = false;
+    }
+
+    private string GetMultiSelectionText(List<string> selectedValues)
+    {
+        if (selectedValues == null || !selectedValues.Any())
+            return "Select agents...";
+        
+        var names = selectedValues
+            .Where(id => _agentDict.ContainsKey(id))
+            .Select(id => $"{_agentDict[id].FirstName} {_agentDict[id].LastName}")
+            .ToList();
+        
+        return names.Count switch
+        {
+            0 => "Select agents...",
+            1 => names[0],
+            2 => $"{names[0]}, {names[1]}",
+            _ => $"{names[0]}, {names[1]} (+{names.Count - 2} more)"
+        };
     }
 
     private async Task OnCategoryChanged(int? categoryId)
@@ -188,6 +223,7 @@
     {
         _isEditing = false;
         _model = new AutoAssignmentRule { IsActive = true };
+        _selectedAgentIds = new HashSet<string>();
         _subCategories.Clear();
         _showDialog = true;
     }
@@ -203,9 +239,14 @@
             ApplicationId = rule.ApplicationId,
             CategoryId = rule.CategoryId,
             SubCategoryId = rule.SubCategoryId,
-            AssignToUserId = rule.AssignToUserId,
+            AssignToUserIds = rule.AssignToUserIds,
             IsActive = rule.IsActive
         };
+        
+        // Parse existing user IDs for multi-select
+        _selectedAgentIds = rule.AssignToUserIds
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet();
         
         if (rule.CategoryId.HasValue)
         {
@@ -221,6 +262,15 @@
 
     private async Task Save()
     {
+        if (!_selectedAgentIds.Any())
+        {
+            Snackbar.Add("Please select at least one agent", Severity.Warning);
+            return;
+        }
+
+        // Convert selected agent IDs to comma-separated string
+        _model.AssignToUserIds = string.Join(",", _selectedAgentIds);
+
         if (_isEditing)
         {
             var existing = await DbContext.AutoAssignmentRules.FindAsync(_model.Id);
@@ -231,7 +281,7 @@
                 existing.ApplicationId = _model.ApplicationId;
                 existing.CategoryId = _model.CategoryId;
                 existing.SubCategoryId = _model.SubCategoryId;
-                existing.AssignToUserId = _model.AssignToUserId;
+                existing.AssignToUserIds = _model.AssignToUserIds;
                 existing.IsActive = _model.IsActive;
                 existing.UpdatedAt = DateTime.UtcNow;
             }
@@ -239,6 +289,7 @@
         else
         {
             _model.CreatedAt = DateTime.UtcNow;
+            _model.LastAssignedIndex = -1; // Start at -1 so first assignment goes to index 0
             DbContext.AutoAssignmentRules.Add(_model);
         }
 

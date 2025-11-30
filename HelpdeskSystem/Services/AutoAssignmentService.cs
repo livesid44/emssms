@@ -40,9 +40,25 @@ public class AutoAssignmentService : IAutoAssignmentService
 
             if (matches)
             {
-                _logger.LogInformation("Auto-assignment rule '{RuleName}' matched. Assigning to {UserId}", 
-                    rule.Name, rule.AssignToUserId);
-                return rule.AssignToUserId;
+                // Get next user from round-robin list
+                var userIds = rule.AssignToUserIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (userIds.Length == 0)
+                {
+                    _logger.LogWarning("Auto-assignment rule '{RuleName}' has no users assigned", rule.Name);
+                    continue;
+                }
+
+                // Round-robin: get next user index
+                var nextIndex = (rule.LastAssignedIndex + 1) % userIds.Length;
+                var assignedUserId = userIds[nextIndex];
+
+                // Update the rule with the new index
+                rule.LastAssignedIndex = nextIndex;
+                await _context.SaveChangesAsync();
+
+                _logger.LogInformation("Auto-assignment rule '{RuleName}' matched. Round-robin assigning to user {UserId} (index {Index} of {Total})", 
+                    rule.Name, assignedUserId, nextIndex + 1, userIds.Length);
+                return assignedUserId;
             }
         }
 

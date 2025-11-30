@@ -124,11 +124,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany()
                 .HasForeignKey(e => e.SubCategoryId)
                 .OnDelete(DeleteBehavior.SetNull);
-
-            entity.HasOne(e => e.AssignToUser)
-                .WithMany()
-                .HasForeignKey(e => e.AssignToUserId)
-                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // SlaConfiguration
