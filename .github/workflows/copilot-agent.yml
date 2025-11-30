@@ -1,0 +1,61 @@
+# Copilot SWE Agent Workflow
+#
+# This workflow runs the Copilot software engineering agent.
+# 
+# IMPORTANT: The Copilot agent step requires the COPILOT_TOKEN secret.
+# Without this secret, the step will be skipped to prevent 429 rate-limit
+# failures and wasted CI minutes on authentication errors.
+#
+# To enable the Copilot agent:
+# 1. Go to repository Settings → Secrets and variables → Actions
+# 2. Add a new secret named COPILOT_TOKEN
+# 3. Use a personal Copilot token or PAT from an upgraded Copilot account
+#
+# For more details, see: dynamic/copilot-swe-agent/copilot/README.md
+
+name: Copilot SWE Agent
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  copilot-agent:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # NOTE: This step only runs if the COPILOT_TOKEN secret is configured.
+      # Without the token, the Copilot agent cannot authenticate with the
+      # Copilot API and would fail with 429 rate-limit errors or
+      # authentication failures.
+      #
+      # The condition below checks if COPILOT_TOKEN exists and is non-empty.
+      # If the secret is not configured, this step is skipped gracefully.
+      #
+      # To enable this step, add the COPILOT_TOKEN secret to your repository:
+      # Settings → Secrets and variables → Actions → New repository secret
+      - name: Run Copilot SWE Agent
+        if: ${{ secrets.COPILOT_TOKEN != '' }}
+        uses: ./dynamic/copilot-swe-agent/copilot
+        with:
+          copilot-token: ${{ secrets.COPILOT_TOKEN }}
+          max-attempts: '4'
+          base-delay-ms: '1000'
+          max-delay-ms: '60000'
+        env:
+          # Pass the token as an environment variable as well
+          # for compatibility with scripts that read from env
+          COPILOT_TOKEN: ${{ secrets.COPILOT_TOKEN }}
+
+      - name: Report Copilot agent skipped
+        if: ${{ secrets.COPILOT_TOKEN == '' }}
+        run: |
+          echo "::warning::Copilot SWE Agent step was skipped because COPILOT_TOKEN secret is not configured."
+          echo "To enable the Copilot agent, add the COPILOT_TOKEN secret to your repository settings."
+          echo "See dynamic/copilot-swe-agent/copilot/README.md for instructions."

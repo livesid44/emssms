@@ -1,0 +1,28 @@
+name: 'Copilot SWE Agent'
+description: 'Runs the Copilot software engineering agent with rate-limit handling'
+author: 'livesid44'
+
+inputs:
+  copilot-token:
+    description: 'Copilot API token for authentication'
+    required: true
+  max-attempts:
+    description: 'Maximum retry attempts for rate-limited requests'
+    required: false
+    default: '4'
+  base-delay-ms:
+    description: 'Base delay in milliseconds for exponential backoff'
+    required: false
+    default: '1000'
+  max-delay-ms:
+    description: 'Maximum delay in milliseconds between retries'
+    required: false
+    default: '60000'
+
+outputs:
+  result:
+    description: 'Result of the agent execution'
+
+runs:
+  using: 'node20'
+  main: 'index.js'
