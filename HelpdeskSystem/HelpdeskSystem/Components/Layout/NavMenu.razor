@@ -8,7 +8,7 @@
     <MudNavLink Href="/check-status" Icon="@Icons.Material.Filled.Search">Check Status</MudNavLink>
     
     <AuthorizeView>
-        <Authorized>
+        <Authorized Context="outerAuth">
             <MudDivider Class="my-2" />
             <MudText Typo="Typo.subtitle2" Class="px-4 py-2" Color="Color.Secondary">Agent Portal</MudText>
             
@@ -16,23 +16,25 @@
             <MudNavLink Href="/admin/tickets" Icon="@Icons.Material.Filled.List">All Tickets</MudNavLink>
             <MudNavLink Href="/admin/my-tickets" Icon="@Icons.Material.Filled.Assignment">My Tickets</MudNavLink>
             
-            <AuthorizeView Roles="Admin">
-                <MudDivider Class="my-2" />
-                <MudText Typo="Typo.subtitle2" Class="px-4 py-2" Color="Color.Secondary">Administration</MudText>
-                
-                <MudNavGroup Title="Configuration" Icon="@Icons.Material.Filled.Settings" Expanded="false">
-                    <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">Users</MudNavLink>
-                    <MudNavLink Href="/admin/applications" Icon="@Icons.Material.Filled.Apps">Applications</MudNavLink>
-                    <MudNavLink Href="/admin/categories" Icon="@Icons.Material.Filled.Category">Categories</MudNavLink>
-                    <MudNavLink Href="/admin/templates" Icon="@Icons.Material.Filled.Email">Email Templates</MudNavLink>
-                    <MudNavLink Href="/admin/sla" Icon="@Icons.Material.Filled.Timer">SLA Configuration</MudNavLink>
-                    <MudNavLink Href="/admin/assignment-rules" Icon="@Icons.Material.Filled.Rule">Assignment Rules</MudNavLink>
-                    <MudNavLink Href="/admin/smtp" Icon="@Icons.Material.Filled.Send">SMTP Settings</MudNavLink>
-                    <MudNavLink Href="/admin/ldap" Icon="@Icons.Material.Filled.VpnKey">LDAP Settings</MudNavLink>
-                </MudNavGroup>
-                
-                <MudNavLink Href="/admin/audit-logs" Icon="@Icons.Material.Filled.History">Audit Logs</MudNavLink>
-                <MudNavLink Href="/admin/reports" Icon="@Icons.Material.Filled.Assessment">Reports</MudNavLink>
+            <AuthorizeView Roles="Admin" Context="innerAuth">
+                <Authorized>
+                    <MudDivider Class="my-2" />
+                    <MudText Typo="Typo.subtitle2" Class="px-4 py-2" Color="Color.Secondary">Administration</MudText>
+                    
+                    <MudNavGroup Title="Configuration" Icon="@Icons.Material.Filled.Settings" Expanded="false">
+                        <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">Users</MudNavLink>
+                        <MudNavLink Href="/admin/applications" Icon="@Icons.Material.Filled.Apps">Applications</MudNavLink>
+                        <MudNavLink Href="/admin/categories" Icon="@Icons.Material.Filled.Category">Categories</MudNavLink>
+                        <MudNavLink Href="/admin/templates" Icon="@Icons.Material.Filled.Email">Email Templates</MudNavLink>
+                        <MudNavLink Href="/admin/sla" Icon="@Icons.Material.Filled.Timer">SLA Configuration</MudNavLink>
+                        <MudNavLink Href="/admin/assignment-rules" Icon="@Icons.Material.Filled.Rule">Assignment Rules</MudNavLink>
+                        <MudNavLink Href="/admin/smtp" Icon="@Icons.Material.Filled.Send">SMTP Settings</MudNavLink>
+                        <MudNavLink Href="/admin/ldap" Icon="@Icons.Material.Filled.VpnKey">LDAP Settings</MudNavLink>
+                    </MudNavGroup>
+                    
+                    <MudNavLink Href="/admin/audit-logs" Icon="@Icons.Material.Filled.History">Audit Logs</MudNavLink>
+                    <MudNavLink Href="/admin/reports" Icon="@Icons.Material.Filled.Assessment">Reports</MudNavLink>
+                </Authorized>
             </AuthorizeView>
         </Authorized>
     </AuthorizeView>

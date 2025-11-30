@@ -1,0 +1,268 @@
+@page "/admin/users"
+@attribute [Authorize(Roles = "Admin")]
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@inject IUserService UserService
+@inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole> RoleManager
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>User Management - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">User Management</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Users</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                Add User
+            </MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_users" Hover="true" Striped="true" Loading="_isLoading">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Email</MudTh>
+                <MudTh>Department</MudTh>
+                <MudTh>Role</MudTh>
+                <MudTh>Auth Type</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.FirstName @context.LastName</MudTd>
+                <MudTd DataLabel="Email">@context.Email</MudTd>
+                <MudTd DataLabel="Department">@context.Department</MudTd>
+                <MudTd DataLabel="Role">
+                    @if (_userRoles.TryGetValue(context.Id, out var role))
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="@GetRoleColor(role)">@role</MudChip>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Auth Type">
+                    <MudChip T="string" Size="Size.Small">@(context.IsLdapUser ? "LDAP" : "Local")</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@(context.IsActive ? Icons.Material.Filled.Block : Icons.Material.Filled.Check)" 
+                                   Size="Size.Small" 
+                                   Color="@(context.IsActive ? Color.Error : Color.Success)"
+                                   OnClick="@(() => ToggleUserStatus(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+@* Create/Edit User Dialog *@
+<MudDialog @bind-Visible="_showDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditing ? "Edit User" : "Create User")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <EditForm Model="_userModel" OnValidSubmit="SaveUser">
+            <DataAnnotationsValidator />
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_userModel.FirstName" Label="First Name" Required="true" For="@(() => _userModel.FirstName)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_userModel.LastName" Label="Last Name" Required="true" For="@(() => _userModel.LastName)" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="_userModel.Email" Label="Email" Required="true" Disabled="_isEditing" For="@(() => _userModel.Email)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_userModel.Department" Label="Department" For="@(() => _userModel.Department)" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudSelect @bind-Value="_userModel.Role" Label="Role" Required="true">
+                        <MudSelectItem Value="@("Admin")">Admin</MudSelectItem>
+                        <MudSelectItem Value="@("Agent")">Agent</MudSelectItem>
+                        <MudSelectItem Value="@("User")">User</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12">
+                    <MudCheckBox @bind-Value="_userModel.IsLdapUser" Label="LDAP User (authenticate via LDAP)" />
+                </MudItem>
+                @if (!_userModel.IsLdapUser && !_isEditing)
+                {
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="_userModel.Password" 
+                                      Label="Password" 
+                                      InputType="InputType.Password" 
+                                      Required="true" 
+                                      For="@(() => _userModel.Password)" />
+                    </MudItem>
+                }
+            </MudGrid>
+        </EditForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveUser">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<ApplicationUser> _users = new();
+    private Dictionary<string, string> _userRoles = new();
+    private bool _isLoading = true;
+    private bool _showDialog;
+    private bool _isEditing;
+    private UserFormModel _userModel = new();
+    private string? _editingUserId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        _isLoading = true;
+        try
+        {
+            _users = (await UserService.GetAllUsersAsync()).ToList();
+            _userRoles.Clear();
+            foreach (var user in _users)
+            {
+                var roles = await UserManager.GetRolesAsync(user);
+                _userRoles[user.Id] = roles.FirstOrDefault() ?? "None";
+            }
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error loading users", Severity.Error);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _isEditing = false;
+        _userModel = new UserFormModel();
+        _editingUserId = null;
+        _showDialog = true;
+    }
+
+    private void OpenEditDialog(ApplicationUser user)
+    {
+        _isEditing = true;
+        _editingUserId = user.Id;
+        _userModel = new UserFormModel
+        {
+            FirstName = user.FirstName,
+            LastName = user.LastName,
+            Email = user.Email ?? "",
+            Department = user.Department,
+            IsLdapUser = user.IsLdapUser,
+            Role = _userRoles.TryGetValue(user.Id, out var role) ? role : "Agent"
+        };
+        _showDialog = true;
+    }
+
+    private void CloseDialog()
+    {
+        _showDialog = false;
+    }
+
+    private async Task SaveUser()
+    {
+        try
+        {
+            if (_isEditing && !string.IsNullOrEmpty(_editingUserId))
+            {
+                await UserService.UpdateUserAsync(_editingUserId, new UpdateUserRequest
+                {
+                    FirstName = _userModel.FirstName,
+                    LastName = _userModel.LastName,
+                    Department = _userModel.Department,
+                    Role = _userModel.Role
+                });
+                Snackbar.Add("User updated successfully", Severity.Success);
+            }
+            else
+            {
+                await UserService.CreateUserAsync(new CreateUserRequest
+                {
+                    Email = _userModel.Email,
+                    FirstName = _userModel.FirstName,
+                    LastName = _userModel.LastName,
+                    Department = _userModel.Department,
+                    Password = _userModel.Password,
+                    IsLdapUser = _userModel.IsLdapUser,
+                    Role = _userModel.Role
+                });
+                Snackbar.Add("User created successfully", Severity.Success);
+            }
+
+            _showDialog = false;
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ToggleUserStatus(ApplicationUser user)
+    {
+        try
+        {
+            await UserService.SetUserActiveStatusAsync(user.Id, !user.IsActive);
+            Snackbar.Add($"User {(user.IsActive ? "deactivated" : "activated")} successfully", Severity.Success);
+            await LoadUsers();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error updating user status", Severity.Error);
+        }
+    }
+
+    private Color GetRoleColor(string role) => role switch
+    {
+        "Admin" => Color.Error,
+        "Agent" => Color.Primary,
+        "User" => Color.Default,
+        _ => Color.Default
+    };
+
+    public class UserFormModel
+    {
+        [Required]
+        public string FirstName { get; set; } = string.Empty;
+        
+        [Required]
+        public string LastName { get; set; } = string.Empty;
+        
+        [Required]
+        [EmailAddress]
+        public string Email { get; set; } = string.Empty;
+        
+        public string? Department { get; set; }
+        
+        public string? Password { get; set; }
+        
+        public bool IsLdapUser { get; set; }
+        
+        [Required]
+        public string Role { get; set; } = "Agent";
+    }
+}

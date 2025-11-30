@@ -1,0 +1,250 @@
+@page "/admin/categories"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Categories - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Categories</MudText>
+
+<MudGrid>
+    <MudItem xs="12" md="6">
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Categories</MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" OnClick="OpenCategoryDialog">
+                        Add
+                    </MudButton>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                <MudList T="Category" Dense="true" @bind-SelectedValue="_selectedCategory">
+                    @foreach (var category in _categories)
+                    {
+                        <MudListItem Value="@category" OnClick="@(() => SelectCategory(category))">
+                            <div class="d-flex justify-space-between align-center w-100">
+                                <span>@category.Name</span>
+                                <div>
+                                    <MudChip T="string" Size="Size.Small" Color="@(category.IsActive ? Color.Success : Color.Error)">
+                                        @(category.IsActive ? "Active" : "Inactive")
+                                    </MudChip>
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditCategory(category))" />
+                                </div>
+                            </div>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    
+    <MudItem xs="12" md="6">
+        <MudCard Elevation="2">
+            <MudCardHeader>
+                <CardHeaderContent>
+                    <MudText Typo="Typo.h6">Sub-Categories @(_selectedCategory != null ? $"for {_selectedCategory.Name}" : "")</MudText>
+                </CardHeaderContent>
+                <CardHeaderActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small" 
+                               Disabled="@(_selectedCategory == null)" OnClick="OpenSubCategoryDialog">
+                        Add
+                    </MudButton>
+                </CardHeaderActions>
+            </MudCardHeader>
+            <MudCardContent>
+                @if (_selectedCategory != null)
+                {
+                    <MudList T="string" Dense="true">
+                        @foreach (var subCategory in _subCategories)
+                        {
+                            <MudListItem>
+                                <div class="d-flex justify-space-between align-center w-100">
+                                    <span>@subCategory.Name</span>
+                                    <div>
+                                        <MudChip T="string" Size="Size.Small" Color="@(subCategory.IsActive ? Color.Success : Color.Error)">
+                                            @(subCategory.IsActive ? "Active" : "Inactive")
+                                        </MudChip>
+                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => EditSubCategory(subCategory))" />
+                                    </div>
+                                </div>
+                            </MudListItem>
+                        }
+                    </MudList>
+                    @if (!_subCategories.Any())
+                    {
+                        <MudText Color="Color.Secondary">No sub-categories. Click "Add" to create one.</MudText>
+                    }
+                }
+                else
+                {
+                    <MudText Color="Color.Secondary">Select a category to view sub-categories.</MudText>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@* Category Dialog *@
+<MudDialog @bind-Visible="_showCategoryDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditingCategory ? "Edit Category" : "Create Category")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_categoryModel.Name" Label="Name" Required="true" Class="mb-3" />
+        <MudTextField @bind-Value="_categoryModel.Description" Label="Description" Lines="2" Class="mb-3" />
+        <MudCheckBox @bind-Value="_categoryModel.IsActive" Label="Active" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseCategoryDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveCategory">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@* Sub-Category Dialog *@
+<MudDialog @bind-Visible="_showSubCategoryDialog">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditingSubCategory ? "Edit Sub-Category" : "Create Sub-Category")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_subCategoryModel.Name" Label="Name" Required="true" Class="mb-3" />
+        <MudTextField @bind-Value="_subCategoryModel.Description" Label="Description" Lines="2" Class="mb-3" />
+        <MudCheckBox @bind-Value="_subCategoryModel.IsActive" Label="Active" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseSubCategoryDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveSubCategory">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<Category> _categories = new();
+    private List<SubCategory> _subCategories = new();
+    private Category? _selectedCategory;
+    
+    private bool _showCategoryDialog;
+    private bool _isEditingCategory;
+    private Category _categoryModel = new();
+    
+    private bool _showSubCategoryDialog;
+    private bool _isEditingSubCategory;
+    private SubCategory _subCategoryModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        _categories = await DbContext.Categories.OrderBy(c => c.Name).ToListAsync();
+    }
+
+    private async Task SelectCategory(Category category)
+    {
+        _selectedCategory = category;
+        _subCategories = await DbContext.SubCategories
+            .Where(s => s.CategoryId == category.Id)
+            .OrderBy(s => s.Name)
+            .ToListAsync();
+    }
+
+    private void OpenCategoryDialog()
+    {
+        _isEditingCategory = false;
+        _categoryModel = new Category { IsActive = true };
+        _showCategoryDialog = true;
+    }
+
+    private void EditCategory(Category category)
+    {
+        _isEditingCategory = true;
+        _categoryModel = new Category
+        {
+            Id = category.Id,
+            Name = category.Name,
+            Description = category.Description,
+            IsActive = category.IsActive
+        };
+        _showCategoryDialog = true;
+    }
+
+    private void CloseCategoryDialog() => _showCategoryDialog = false;
+
+    private async Task SaveCategory()
+    {
+        if (_isEditingCategory)
+        {
+            var existing = await DbContext.Categories.FindAsync(_categoryModel.Id);
+            if (existing != null)
+            {
+                existing.Name = _categoryModel.Name;
+                existing.Description = _categoryModel.Description;
+                existing.IsActive = _categoryModel.IsActive;
+            }
+        }
+        else
+        {
+            _categoryModel.CreatedAt = DateTime.UtcNow;
+            DbContext.Categories.Add(_categoryModel);
+        }
+
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Category saved", Severity.Success);
+        _showCategoryDialog = false;
+        await LoadCategories();
+    }
+
+    private void OpenSubCategoryDialog()
+    {
+        if (_selectedCategory == null) return;
+        _isEditingSubCategory = false;
+        _subCategoryModel = new SubCategory { CategoryId = _selectedCategory.Id, IsActive = true };
+        _showSubCategoryDialog = true;
+    }
+
+    private void EditSubCategory(SubCategory subCategory)
+    {
+        _isEditingSubCategory = true;
+        _subCategoryModel = new SubCategory
+        {
+            Id = subCategory.Id,
+            CategoryId = subCategory.CategoryId,
+            Name = subCategory.Name,
+            Description = subCategory.Description,
+            IsActive = subCategory.IsActive
+        };
+        _showSubCategoryDialog = true;
+    }
+
+    private void CloseSubCategoryDialog() => _showSubCategoryDialog = false;
+
+    private async Task SaveSubCategory()
+    {
+        if (_isEditingSubCategory)
+        {
+            var existing = await DbContext.SubCategories.FindAsync(_subCategoryModel.Id);
+            if (existing != null)
+            {
+                existing.Name = _subCategoryModel.Name;
+                existing.Description = _subCategoryModel.Description;
+                existing.IsActive = _subCategoryModel.IsActive;
+            }
+        }
+        else
+        {
+            _subCategoryModel.CreatedAt = DateTime.UtcNow;
+            DbContext.SubCategories.Add(_subCategoryModel);
+        }
+
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Sub-category saved", Severity.Success);
+        _showSubCategoryDialog = false;
+        
+        if (_selectedCategory != null)
+            await SelectCategory(_selectedCategory);
+    }
+}

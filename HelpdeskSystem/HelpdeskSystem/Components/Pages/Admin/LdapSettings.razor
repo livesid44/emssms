@@ -1,0 +1,174 @@
+@page "/admin/ldap"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>LDAP Settings - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">LDAP Configuration</MudText>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">LDAP / Active Directory Settings</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.Server" Label="LDAP Server" Required="true" Variant="Variant.Outlined" 
+                              HelperText="e.g., ldap.company.com or dc.company.local" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="_config.Port" Label="Port" Required="true" Variant="Variant.Outlined"
+                                 HelperText="389 for LDAP, 636 for LDAPS" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_config.BaseDn" Label="Base DN" Required="true" Variant="Variant.Outlined"
+                              HelperText="e.g., DC=company,DC=local" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.BindDn" Label="Bind DN (Optional)" Variant="Variant.Outlined"
+                              HelperText="e.g., CN=ServiceAccount,OU=Users,DC=company,DC=local" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_config.BindPassword" Label="Bind Password" InputType="InputType.Password" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_config.UserSearchFilter" Label="User Search Filter" Variant="Variant.Outlined"
+                              HelperText="Use {0} as placeholder for username. e.g., (sAMAccountName={0})" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudCheckBox @bind-Value="_config.UseSsl" Label="Use SSL/TLS" Color="Color.Primary" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudCheckBox @bind-Value="_config.IsActive" Label="Enable LDAP Authentication" Color="Color.Success" />
+            </MudItem>
+        </MudGrid>
+    </MudCardContent>
+    <MudCardActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveConfiguration" Disabled="_isSaving">
+            @if (_isSaving)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Save Configuration
+        </MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="TestConnection" Disabled="_isTesting" Class="ml-2">
+            @if (_isTesting)
+            {
+                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+            }
+            Test Connection
+        </MudButton>
+    </MudCardActions>
+</MudCard>
+
+<MudCard Elevation="2" Class="mt-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Common LDAP Configurations</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudSimpleTable Dense="true">
+            <thead>
+                <tr>
+                    <th>Setting</th>
+                    <th>Active Directory</th>
+                    <th>OpenLDAP</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td>Port (LDAP)</td><td>389</td><td>389</td></tr>
+                <tr><td>Port (LDAPS)</td><td>636</td><td>636</td></tr>
+                <tr><td>User Filter</td><td>(sAMAccountName={0})</td><td>(uid={0})</td></tr>
+                <tr><td>Base DN</td><td>DC=company,DC=local</td><td>dc=company,dc=local</td></tr>
+            </tbody>
+        </MudSimpleTable>
+        <MudAlert Severity="Severity.Info" Class="mt-4">
+            <strong>Note:</strong> When LDAP is enabled, users marked as "LDAP User" will authenticate against the LDAP server instead of using local passwords.
+        </MudAlert>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private LdapConfiguration _config = new() { Port = 389, UserSearchFilter = "(sAMAccountName={0})" };
+    private bool _isSaving;
+    private bool _isTesting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var existing = await DbContext.LdapConfigurations.FirstOrDefaultAsync();
+        if (existing != null)
+        {
+            _config = existing;
+        }
+    }
+
+    private async Task SaveConfiguration()
+    {
+        _isSaving = true;
+        try
+        {
+            if (_config.Id == 0)
+            {
+                _config.CreatedAt = DateTime.UtcNow;
+                DbContext.LdapConfigurations.Add(_config);
+            }
+            else
+            {
+                _config.UpdatedAt = DateTime.UtcNow;
+                DbContext.LdapConfigurations.Update(_config);
+            }
+
+            await DbContext.SaveChangesAsync();
+            Snackbar.Add("LDAP configuration saved successfully", Severity.Success);
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error saving configuration", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task TestConnection()
+    {
+        _isTesting = true;
+        try
+        {
+            // Test LDAP connection
+            var identifier = new System.DirectoryServices.Protocols.LdapDirectoryIdentifier(_config.Server, _config.Port);
+            
+            using var connection = new System.DirectoryServices.Protocols.LdapConnection(identifier);
+            connection.SessionOptions.ProtocolVersion = 3;
+            
+            if (_config.UseSsl)
+            {
+                connection.SessionOptions.SecureSocketLayer = true;
+            }
+
+            if (!string.IsNullOrEmpty(_config.BindDn))
+            {
+                var credential = new System.Net.NetworkCredential(_config.BindDn, _config.BindPassword);
+                connection.Credential = credential;
+            }
+
+            connection.Bind();
+            
+            Snackbar.Add("LDAP connection successful!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Connection failed: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isTesting = false;
+        }
+    }
+}

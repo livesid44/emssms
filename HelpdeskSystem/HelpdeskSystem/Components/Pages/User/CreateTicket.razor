@@ -71,7 +71,8 @@
                             </MudItem>
                             
                             <MudItem xs="12" md="6">
-                                <MudSelect @bind-Value="_model.CategoryId" 
+                                <MudSelect T="int"
+                                           Value="_model.CategoryId" 
                                            Label="Category" 
                                            Variant="Variant.Outlined"
                                            Required="true"

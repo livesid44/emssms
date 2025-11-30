@@ -1,0 +1,258 @@
+@page "/admin/assignment-rules"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject IUserService UserService
+@inject ISnackbar Snackbar
+
+<PageTitle>Assignment Rules - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Auto-Assignment Rules</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Rules</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                Add Rule
+            </MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_rules" Hover="true" Striped="true" Loading="_isLoading">
+            <HeaderContent>
+                <MudTh>Priority</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>Application</MudTh>
+                <MudTh>Category</MudTh>
+                <MudTh>Sub-Category</MudTh>
+                <MudTh>Assign To</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Priority">@context.Priority</MudTd>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Application">@(context.Application?.Name ?? "Any")</MudTd>
+                <MudTd DataLabel="Category">@(context.Category?.Name ?? "Any")</MudTd>
+                <MudTd DataLabel="Sub-Category">@(context.SubCategory?.Name ?? "Any")</MudTd>
+                <MudTd DataLabel="Assign To">@context.AssignToUser?.Email</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteRule(context))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Elevation="2">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">About Auto-Assignment</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudText>
+            Auto-assignment rules automatically assign new tickets to agents based on matching criteria.
+        </MudText>
+        <MudList T="string" Dense="true" Class="mt-2">
+            <MudListItem Icon="@Icons.Material.Filled.ArrowUpward">
+                <strong>Priority:</strong> Higher priority rules are checked first (0 = lowest).
+            </MudListItem>
+            <MudListItem Icon="@Icons.Material.Filled.FilterAlt">
+                <strong>Matching:</strong> Rules match from most specific to least specific (all criteria matched).
+            </MudListItem>
+            <MudListItem Icon="@Icons.Material.Filled.Person">
+                <strong>Assignment:</strong> When a rule matches, the ticket is assigned to the specified agent.
+            </MudListItem>
+        </MudList>
+    </MudCardContent>
+</MudCard>
+
+<MudDialog @bind-Visible="_showDialog" Options="new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditing ? "Edit Rule" : "Create Rule")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_model.Name" Label="Rule Name" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudNumericField @bind-Value="_model.Priority" Label="Priority" Min="0" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.ApplicationId" Label="Application">
+                    <MudSelectItem Value="@((int?)null)">Any</MudSelectItem>
+                    @foreach (var app in _applications)
+                    {
+                        <MudSelectItem Value="@((int?)app.Id)">@app.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect T="int?" Value="_model.CategoryId" Label="Category" ValueChanged="@((int? val) => OnCategoryChanged(val))">
+                    <MudSelectItem Value="@((int?)null)">Any</MudSelectItem>
+                    @foreach (var cat in _categories)
+                    {
+                        <MudSelectItem Value="@((int?)cat.Id)">@cat.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.SubCategoryId" Label="Sub-Category" Disabled="@(_model.CategoryId == null)">
+                    <MudSelectItem Value="@((int?)null)">Any</MudSelectItem>
+                    @foreach (var subCat in _subCategories)
+                    {
+                        <MudSelectItem Value="@((int?)subCat.Id)">@subCat.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.AssignToUserId" Label="Assign To" Required="true">
+                    @foreach (var agent in _agents)
+                    {
+                        <MudSelectItem Value="@agent.Id">@agent.FirstName @agent.LastName (@agent.Email)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudCheckBox @bind-Value="_model.IsActive" Label="Active" Color="Color.Success" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="Save">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<AutoAssignmentRule> _rules = new();
+    private List<Application> _applications = new();
+    private List<Category> _categories = new();
+    private List<SubCategory> _subCategories = new();
+    private List<ApplicationUser> _agents = new();
+    private bool _isLoading = true;
+    private bool _showDialog;
+    private bool _isEditing;
+    private AutoAssignmentRule _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _isLoading = true;
+        _rules = await DbContext.AutoAssignmentRules
+            .Include(r => r.Application)
+            .Include(r => r.Category)
+            .Include(r => r.SubCategory)
+            .Include(r => r.AssignToUser)
+            .OrderByDescending(r => r.Priority)
+            .ToListAsync();
+        _applications = await DbContext.Applications.Where(a => a.IsActive).ToListAsync();
+        _categories = await DbContext.Categories.Where(c => c.IsActive).ToListAsync();
+        _agents = (await UserService.GetActiveAgentsAsync()).ToList();
+        _isLoading = false;
+    }
+
+    private async Task OnCategoryChanged(int? categoryId)
+    {
+        _model.CategoryId = categoryId;
+        _model.SubCategoryId = null;
+        
+        if (categoryId.HasValue)
+        {
+            _subCategories = await DbContext.SubCategories
+                .Where(s => s.CategoryId == categoryId.Value && s.IsActive)
+                .ToListAsync();
+        }
+        else
+        {
+            _subCategories.Clear();
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _isEditing = false;
+        _model = new AutoAssignmentRule { IsActive = true };
+        _subCategories.Clear();
+        _showDialog = true;
+    }
+
+    private async Task OpenEditDialog(AutoAssignmentRule rule)
+    {
+        _isEditing = true;
+        _model = new AutoAssignmentRule
+        {
+            Id = rule.Id,
+            Name = rule.Name,
+            Priority = rule.Priority,
+            ApplicationId = rule.ApplicationId,
+            CategoryId = rule.CategoryId,
+            SubCategoryId = rule.SubCategoryId,
+            AssignToUserId = rule.AssignToUserId,
+            IsActive = rule.IsActive
+        };
+        
+        if (rule.CategoryId.HasValue)
+        {
+            _subCategories = await DbContext.SubCategories
+                .Where(s => s.CategoryId == rule.CategoryId.Value && s.IsActive)
+                .ToListAsync();
+        }
+        
+        _showDialog = true;
+    }
+
+    private void CloseDialog() => _showDialog = false;
+
+    private async Task Save()
+    {
+        if (_isEditing)
+        {
+            var existing = await DbContext.AutoAssignmentRules.FindAsync(_model.Id);
+            if (existing != null)
+            {
+                existing.Name = _model.Name;
+                existing.Priority = _model.Priority;
+                existing.ApplicationId = _model.ApplicationId;
+                existing.CategoryId = _model.CategoryId;
+                existing.SubCategoryId = _model.SubCategoryId;
+                existing.AssignToUserId = _model.AssignToUserId;
+                existing.IsActive = _model.IsActive;
+                existing.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+        else
+        {
+            _model.CreatedAt = DateTime.UtcNow;
+            DbContext.AutoAssignmentRules.Add(_model);
+        }
+
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Rule saved successfully", Severity.Success);
+        _showDialog = false;
+        await LoadData();
+    }
+
+    private async Task DeleteRule(AutoAssignmentRule rule)
+    {
+        DbContext.AutoAssignmentRules.Remove(rule);
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Rule deleted", Severity.Success);
+        await LoadData();
+    }
+}

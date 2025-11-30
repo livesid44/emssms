@@ -1,0 +1,262 @@
+@page "/admin/templates"
+@attribute [Authorize(Roles = "Admin")]
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext DbContext
+@inject ISnackbar Snackbar
+
+<PageTitle>Email Templates - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Email Templates</MudText>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Templates</MudText>
+        </CardHeaderContent>
+        <CardHeaderActions>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenCreateDialog">
+                Add Template
+            </MudButton>
+        </CardHeaderActions>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudTable Items="_templates" Hover="true" Striped="true" Loading="_isLoading">
+            <HeaderContent>
+                <MudTh>Name</MudTh>
+                <MudTh>Action</MudTh>
+                <MudTh>Subject</MudTh>
+                <MudTh>Default</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Action">
+                    <MudChip T="string" Size="Size.Small" Color="@GetActionColor(context.Action)">@context.Action.ToString()</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Subject">@TruncateText(context.Subject, 40)</MudTd>
+                <MudTd DataLabel="Default">
+                    @if (context.IsDefault)
+                    {
+                        <MudIcon Icon="@Icons.Material.Filled.Check" Color="Color.Success" />
+                    }
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Error)">
+                        @(context.IsActive ? "Active" : "Inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="@(() => OpenEditDialog(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="@(() => DeleteTemplate(context))" />
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Elevation="2" Class="mb-4">
+    <MudCardHeader>
+        <CardHeaderContent>
+            <MudText Typo="Typo.h6">Available Placeholders</MudText>
+        </CardHeaderContent>
+    </MudCardHeader>
+    <MudCardContent>
+        <MudText Typo="Typo.body2">Use these placeholders in your email templates. They will be replaced with actual values when the email is sent.</MudText>
+        <MudSimpleTable Dense="true" Class="mt-2">
+            <thead>
+                <tr>
+                    <th>Placeholder</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr><td><code>{TicketNumber}</code></td><td>Ticket number (e.g., TKT202401150001)</td></tr>
+                <tr><td><code>{Subject}</code></td><td>Ticket subject</td></tr>
+                <tr><td><code>{Description}</code></td><td>Ticket description</td></tr>
+                <tr><td><code>{RequesterName}</code></td><td>Name of the requester</td></tr>
+                <tr><td><code>{RequesterEmail}</code></td><td>Email of the requester</td></tr>
+                <tr><td><code>{Status}</code></td><td>Current ticket status</td></tr>
+                <tr><td><code>{Priority}</code></td><td>Ticket priority</td></tr>
+                <tr><td><code>{ApplicationName}</code></td><td>Application name</td></tr>
+                <tr><td><code>{CategoryName}</code></td><td>Category name</td></tr>
+                <tr><td><code>{SubCategoryName}</code></td><td>Sub-category name</td></tr>
+                <tr><td><code>{CreatedAt}</code></td><td>Ticket creation date/time</td></tr>
+                <tr><td><code>{CustomMessage}</code></td><td>Custom message (for updates)</td></tr>
+            </tbody>
+        </MudSimpleTable>
+    </MudCardContent>
+</MudCard>
+
+@* Create/Edit Template Dialog *@
+<MudDialog @bind-Visible="_showDialog" Options="new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true }">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(_isEditing ? "Edit Template" : "Create Template")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudTextField @bind-Value="_model.Name" Label="Template Name" Required="true" />
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudSelect @bind-Value="_model.Action" Label="Action" Required="true">
+                    @foreach (TemplateAction action in Enum.GetValues(typeof(TemplateAction)))
+                    {
+                        <MudSelectItem Value="@action">@action.ToString()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_model.Subject" Label="Email Subject" Required="true" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="_model.Body" Label="Email Body (HTML)" Required="true" Lines="10" />
+            </MudItem>
+            <MudItem xs="6">
+                <MudCheckBox @bind-Value="_model.IsDefault" Label="Set as default for this action" />
+            </MudItem>
+            <MudItem xs="6">
+                <MudCheckBox @bind-Value="_model.IsActive" Label="Active" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="CloseDialog">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveTemplate">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private List<EmailTemplate> _templates = new();
+    private bool _isLoading = true;
+    private bool _showDialog;
+    private bool _isEditing;
+    private EmailTemplate _model = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTemplates();
+    }
+
+    private async Task LoadTemplates()
+    {
+        _isLoading = true;
+        try
+        {
+            _templates = await DbContext.EmailTemplates.OrderBy(t => t.Action).ThenBy(t => t.Name).ToListAsync();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateDialog()
+    {
+        _isEditing = false;
+        _model = new EmailTemplate { IsActive = true };
+        _showDialog = true;
+    }
+
+    private void OpenEditDialog(EmailTemplate template)
+    {
+        _isEditing = true;
+        _model = new EmailTemplate
+        {
+            Id = template.Id,
+            Name = template.Name,
+            Subject = template.Subject,
+            Body = template.Body,
+            Action = template.Action,
+            IsDefault = template.IsDefault,
+            IsActive = template.IsActive
+        };
+        _showDialog = true;
+    }
+
+    private void CloseDialog()
+    {
+        _showDialog = false;
+    }
+
+    private async Task SaveTemplate()
+    {
+        try
+        {
+            if (_model.IsDefault)
+            {
+                var existingDefaults = await DbContext.EmailTemplates
+                    .Where(t => t.Action == _model.Action && t.IsDefault && t.Id != _model.Id)
+                    .ToListAsync();
+                foreach (var template in existingDefaults)
+                {
+                    template.IsDefault = false;
+                }
+            }
+
+            if (_isEditing)
+            {
+                var existing = await DbContext.EmailTemplates.FindAsync(_model.Id);
+                if (existing != null)
+                {
+                    existing.Name = _model.Name;
+                    existing.Subject = _model.Subject;
+                    existing.Body = _model.Body;
+                    existing.Action = _model.Action;
+                    existing.IsDefault = _model.IsDefault;
+                    existing.IsActive = _model.IsActive;
+                    existing.UpdatedAt = DateTime.UtcNow;
+                }
+            }
+            else
+            {
+                _model.CreatedAt = DateTime.UtcNow;
+                DbContext.EmailTemplates.Add(_model);
+            }
+
+            await DbContext.SaveChangesAsync();
+            Snackbar.Add("Template saved successfully", Severity.Success);
+            _showDialog = false;
+            await LoadTemplates();
+        }
+        catch (Exception)
+        {
+            Snackbar.Add("Error saving template", Severity.Error);
+        }
+    }
+
+    private async Task DeleteTemplate(EmailTemplate template)
+    {
+        if (template.IsDefault)
+        {
+            Snackbar.Add("Cannot delete a default template", Severity.Warning);
+            return;
+        }
+
+        DbContext.EmailTemplates.Remove(template);
+        await DbContext.SaveChangesAsync();
+        Snackbar.Add("Template deleted", Severity.Success);
+        await LoadTemplates();
+    }
+
+    private string TruncateText(string text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text) || text.Length <= maxLength)
+            return text;
+        return text.Substring(0, maxLength) + "...";
+    }
+
+    private Color GetActionColor(TemplateAction action) => action switch
+    {
+        TemplateAction.Created => Color.Success,
+        TemplateAction.MoreInformationRequired => Color.Warning,
+        TemplateAction.InProgress => Color.Info,
+        TemplateAction.Resolved => Color.Primary,
+        TemplateAction.Closed => Color.Dark,
+        TemplateAction.Custom => Color.Default,
+        _ => Color.Default
+    };
+}
