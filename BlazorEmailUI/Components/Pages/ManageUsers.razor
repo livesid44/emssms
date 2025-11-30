@@ -472,7 +472,7 @@ else
             if (isEditMode)
             {
                 var request = new { Email = editUser.Email, FullName = editUser.FullName, Role = editUser.Role };
-                await ApiService.PostAsync($"Users/{editUser.Id}", request);
+                await ApiService.PutAsync($"Users/{editUser.Id}", request);
                 ShowSuccess("User updated successfully!");
             }
             else
