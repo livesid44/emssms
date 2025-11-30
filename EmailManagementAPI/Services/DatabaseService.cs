@@ -249,9 +249,13 @@ namespace EmailManagementAPI.Services
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
+                // Handle both INT and NVARCHAR Id types for compatibility
+                var idValue = reader.GetValue(0);
+                var idStr = idValue?.ToString() ?? "";
+                
                 attachments.Add(new AttachmentDto
                 {
-                    Id = reader.GetInt32(0).ToString(),
+                    Id = idStr,
                     FileName = reader.GetString(1),
                     FileSize = reader.IsDBNull(2) ? 0 : reader.GetInt64(2),
                     ContentType = reader.IsDBNull(3) ? "" : reader.GetString(3),
@@ -262,7 +266,7 @@ namespace EmailManagementAPI.Services
             return attachments;
         }
 
-        public async Task<AttachmentDto?> GetAttachmentByIdAsync(int attachmentId)
+        public async Task<AttachmentDto?> GetAttachmentByIdAsync(string attachmentId)
         {
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
@@ -272,9 +276,13 @@ namespace EmailManagementAPI.Services
             using var reader = await cmd.ExecuteReaderAsync();
             if (await reader.ReadAsync())
             {
+                // Handle both INT and NVARCHAR Id types for compatibility
+                var idValue = reader.GetValue(0);
+                var idStr = idValue?.ToString() ?? "";
+                
                 return new AttachmentDto
                 {
-                    Id = reader.GetInt32(0).ToString(),
+                    Id = idStr,
                     FileName = reader.GetString(1),
                     FileSize = reader.IsDBNull(2) ? 0 : reader.GetInt64(2),
                     ContentType = reader.IsDBNull(3) ? "" : reader.GetString(3),

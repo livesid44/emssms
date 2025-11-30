@@ -21,7 +21,7 @@ namespace EmailManagementAPI.Controllers
         }
 
         [HttpGet("{id}/download")]
-        public async Task<IActionResult> DownloadAttachment(int id)
+        public async Task<IActionResult> DownloadAttachment(string id)
         {
             try
             {
@@ -53,7 +53,7 @@ namespace EmailManagementAPI.Controllers
         }
 
         [HttpGet("{id}")]
-        public async Task<IActionResult> GetAttachment(int id)
+        public async Task<IActionResult> GetAttachment(string id)
         {
             try
             {
