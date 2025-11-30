@@ -628,9 +628,10 @@ namespace EmailManagementAPI.Services
                         await StoreAttachments(connectionString, email.MessageId, emailId, config);
                     }
 
-                    // Create interaction from the email using a NEW connection
-                    var interactionCreated = await CreateInteractionFromEmailWithRetry(connectionString, emailId, email, configId);
-                    result.InteractionCreated = interactionCreated;
+                    // NOTE: Interaction creation is DISABLED here
+                    // Interactions should be created via SQL Job (sp_CreateInteractionsFromEmails)
+                    // This prevents race conditions and duplicate interactions
+                    // result.InteractionCreated = false; // Not creating interactions here anymore
                     
                     return result;
                 }
