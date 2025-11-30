@@ -85,13 +85,25 @@ namespace MailGraphSqlite.Services
             try
             {
                 // CRITICAL: Re-check if email still has no interaction (race condition prevention)
-                // The GraphHelper now creates interactions immediately when emails are inserted
-                // This check prevents duplicate interaction creation
                 var currentInteractionId = db.GetEmailInteractionId(email.Id);
                 if (currentInteractionId != null)
                 {
                     _logger.LogDebug("Skipping email {EmailId} - already has interaction {InteractionId}", email.Id, currentInteractionId);
                     return;
+                }
+                
+                // EMAIL THREADING: Check if this email belongs to an existing conversation
+                // If so, link to existing Interaction instead of creating a new one
+                if (!string.IsNullOrEmpty(email.ConversationId))
+                {
+                    var existingInteractionId = db.FindInteractionByConversationId(email.ConversationId);
+                    if (existingInteractionId != null)
+                    {
+                        // Thread this email under existing interaction
+                        db.LinkEmailToInteraction(email.Id, existingInteractionId);
+                        _logger.LogInformation("Threaded email {EmailId} to existing interaction {InteractionId}", email.Id, existingInteractionId);
+                        return;
+                    }
                 }
                 
                 // Generate ticket ID

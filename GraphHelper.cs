@@ -202,58 +202,10 @@ public class GraphHelper
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
                             emailDump.ReceivedDateTimeUtc);
 
-                        // EMAIL THREADING: Check if this email belongs to an existing conversation
-                        // If yes, link to existing Interaction. If no, create new Interaction.
-                        // CRITICAL: Retry up to 3 times to ensure email is linked to interaction
-                        bool interactionLinked = false;
-                        string? linkedInteractionId = null;
-                        
-                        for (int interactionRetry = 0; interactionRetry < 3 && !interactionLinked; interactionRetry++)
-                        {
-                            try
-                            {
-                                var existingInteractionId = !string.IsNullOrEmpty(conversationId) 
-                                    ? _db.FindInteractionByConversationId(conversationId) 
-                                    : null;
-                                
-                                if (existingInteractionId != null)
-                                {
-                                    // Thread this email under existing interaction
-                                    _db.LinkEmailToInteraction(emailDump.Id, existingInteractionId);
-                                    linkedInteractionId = existingInteractionId;
-                                    interactionLinked = true;
-                                    _logger.LogInformation("Threaded email to existing interaction {InteractionId}", existingInteractionId);
-                                }
-                                else
-                                {
-                                    // Create new interaction and link email immediately
-                                    var newInteractionId = _db.CreateInteractionAndLinkEmail(
-                                        emailDump.Id, 
-                                        emailDump.FromEmailId, 
-                                        emailDump.Subject, 
-                                        configId > 0 ? configId : null);
-                                    linkedInteractionId = newInteractionId;
-                                    interactionLinked = true;
-                                    _logger.LogInformation("Created new interaction {InteractionId} for email", newInteractionId);
-                                }
-                            }
-                            catch (Exception interactionEx)
-                            {
-                                _logger.LogWarning(interactionEx, "Attempt {Attempt} failed to create/link interaction for email {EmailDumpId}", 
-                                    interactionRetry + 1, emailDump.Id);
-                                
-                                if (interactionRetry < 2)
-                                {
-                                    Thread.Sleep(500); // Brief pause before retry
-                                }
-                            }
-                        }
-                        
-                        if (!interactionLinked)
-                        {
-                            _logger.LogError("CRITICAL: Failed to link email {EmailDumpId} to any interaction after 3 attempts. Subject: {Subject}", 
-                                emailDump.Id, emailDump.Subject);
-                        }
+                        // NOTE: Interaction creation is handled by InteractionCreationService
+                        // This prevents race conditions when both services run in parallel
+                        // The InteractionCreationService will pick up emails without interactions
+                        // and create them with proper threading based on ConversationId
 
                         // ONLY download attachments AFTER email is successfully inserted
                         // This prevents FK constraint violation when EmailDumpId doesn't exist
