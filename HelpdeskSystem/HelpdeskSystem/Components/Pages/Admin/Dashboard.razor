@@ -1,0 +1,212 @@
+@page "/admin/dashboard"
+@attribute [Authorize(Roles = "Admin,Agent")]
+@inject ITicketService TicketService
+@inject NavigationManager Navigation
+
+<PageTitle>Dashboard - Helpdesk</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Dashboard</MudText>
+
+@if (_stats != null)
+{
+    <MudGrid>
+        @* Quick Stats Cards *@
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Style="cursor: pointer" @onclick="@(() => Navigation.NavigateTo("/admin/tickets"))">
+                <MudCardContent Class="text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.ConfirmationNumber" Size="Size.Large" Color="Color.Primary" />
+                    <MudText Typo="Typo.h3" Color="Color.Primary">@_stats.TotalTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Total Tickets</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Style="cursor: pointer; background-color: #e3f2fd;">
+                <MudCardContent Class="text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Large" Color="Color.Info" />
+                    <MudText Typo="Typo.h3" Color="Color.Info">@_stats.OpenTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Open Tickets</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Style="cursor: pointer; background-color: #fff3e0;">
+                <MudCardContent Class="text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.Pending" Size="Size.Large" Color="Color.Warning" />
+                    <MudText Typo="Typo.h3" Color="Color.Warning">@_stats.PendingUserInputTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">Pending Input</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" sm="6" md="3">
+            <MudCard Elevation="2" Style="cursor: pointer; background-color: #ffebee;">
+                <MudCardContent Class="text-center">
+                    <MudIcon Icon="@Icons.Material.Filled.Warning" Size="Size.Large" Color="Color.Error" />
+                    <MudText Typo="Typo.h3" Color="Color.Error">@_stats.SlaBreachedTickets</MudText>
+                    <MudText Typo="Typo.subtitle1">SLA Breached</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        @* Today's Stats *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Today's Activity</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudGrid>
+                        <MudItem xs="6">
+                            <MudText Typo="Typo.h4" Color="Color.Primary" Align="Align.Center">@_stats.TicketsCreatedToday</MudText>
+                            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">Tickets Created</MudText>
+                        </MudItem>
+                        <MudItem xs="6">
+                            <MudText Typo="Typo.h4" Color="Color.Success" Align="Align.Center">@_stats.TicketsResolvedToday</MudText>
+                            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">Tickets Resolved</MudText>
+                        </MudItem>
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Status Overview</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudGrid>
+                        <MudItem xs="4">
+                            <MudText Typo="Typo.h5" Color="Color.Info" Align="Align.Center">@_stats.InProgressTickets</MudText>
+                            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">In Progress</MudText>
+                        </MudItem>
+                        <MudItem xs="4">
+                            <MudText Typo="Typo.h5" Color="Color.Success" Align="Align.Center">@_stats.ResolvedTickets</MudText>
+                            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">Resolved</MudText>
+                        </MudItem>
+                        <MudItem xs="4">
+                            <MudText Typo="Typo.h5" Color="Color.Dark" Align="Align.Center">@_stats.ClosedTickets</MudText>
+                            <MudText Typo="Typo.body2" Align="Align.Center" Color="Color.Secondary">Closed</MudText>
+                        </MudItem>
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        @* Charts *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Category</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_stats.TicketsByCategory.Any())
+                    {
+                        @foreach (var item in _stats.TicketsByCategory.OrderByDescending(x => x.Value).Take(5))
+                        {
+                            <div class="d-flex justify-space-between align-center mb-2">
+                                <MudText>@item.Key</MudText>
+                                <MudChip T="string" Size="Size.Small" Color="Color.Primary">@item.Value</MudChip>
+                            </div>
+                            <MudProgressLinear Value="@GetPercentage(item.Value, _stats.TotalTickets)" 
+                                               Color="Color.Primary" 
+                                               Class="mb-3" />
+                        }
+                    }
+                    else
+                    {
+                        <MudText Color="Color.Secondary">No data available</MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Priority</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    @if (_stats.TicketsByPriority.Any())
+                    {
+                        @foreach (var item in _stats.TicketsByPriority)
+                        {
+                            var color = item.Key switch
+                            {
+                                "Critical" => Color.Error,
+                                "High" => Color.Warning,
+                                "Medium" => Color.Info,
+                                "Low" => Color.Success,
+                                _ => Color.Default
+                            };
+                            <div class="d-flex justify-space-between align-center mb-2">
+                                <MudText>@item.Key</MudText>
+                                <MudChip T="string" Size="Size.Small" Color="@color">@item.Value</MudChip>
+                            </div>
+                            <MudProgressLinear Value="@GetPercentage(item.Value, _stats.TotalTickets)" 
+                                               Color="@color" 
+                                               Class="mb-3" />
+                        }
+                    }
+                    else
+                    {
+                        <MudText Color="Color.Secondary">No data available</MudText>
+                    }
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+        
+        <MudItem xs="12">
+            <MudCard Elevation="2">
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Tickets by Application</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudGrid>
+                        @foreach (var item in _stats.TicketsByApplication.OrderByDescending(x => x.Value))
+                        {
+                            <MudItem xs="12" sm="6" md="4" lg="3">
+                                <MudPaper Class="pa-3 text-center" Elevation="1">
+                                    <MudText Typo="Typo.h5" Color="Color.Primary">@item.Value</MudText>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@item.Key</MudText>
+                                </MudPaper>
+                            </MudItem>
+                        }
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+}
+else
+{
+    <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+}
+
+@code {
+    private DashboardStats? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _stats = await TicketService.GetDashboardStatsAsync();
+    }
+
+    private double GetPercentage(int value, int total)
+    {
+        if (total == 0) return 0;
+        return (double)value / total * 100;
+    }
+}
