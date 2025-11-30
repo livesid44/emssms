@@ -44,15 +44,32 @@ A comprehensive enterprise-class helpdesk ticket management system built with Mi
 
 ## Quick Start
 
-### 1. Navigate to the Helpdesk System
+### Option 1: Using Visual Studio
+
+1. Open the solution file: `HelpdeskSystem/HelpdeskSystem.sln`
+2. Set `HelpdeskSystem` as the startup project
+3. Press F5 to build and run
+
+### Option 2: Using Command Line
 
 ```bash
-cd HelpdeskSystem/HelpdeskSystem
+# Navigate to the solution folder
+cd HelpdeskSystem
+
+# Restore packages
+dotnet restore
+
+# Build the solution
+dotnet build
+
+# Run the application
+cd HelpdeskSystem
+dotnet run
 ```
 
-### 2. Configure the Database Connection
+### Configure the Database Connection
 
-Edit `appsettings.json` and update the connection string:
+Edit `HelpdeskSystem/HelpdeskSystem/appsettings.json` and update the connection string:
 
 ```json
 {
@@ -71,26 +88,13 @@ Edit `appsettings.json` and update the connection string:
 }
 ```
 
-### 3. Build and Run
-
-```bash
-# Restore packages
-dotnet restore
-
-# Build
-dotnet build
-
-# Run
-dotnet run
-```
-
-### 4. Access the Application
+### Access the Application
 
 Open your browser and navigate to:
 - **HTTP**: http://localhost:5000
 - **HTTPS**: https://localhost:5001
 
-### 5. Default Admin Credentials
+### Default Admin Credentials
 
 On first run, the system creates a default administrator account:
 
