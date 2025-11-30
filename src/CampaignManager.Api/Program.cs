@@ -139,10 +139,18 @@ using (var scope = app.Services.CreateScope())
             logger.LogInformation("Database already exists.");
         }
         
-        // Verify the schema by performing a simple query
+        // Verify the schema by performing simple queries on multiple tables
         // This will throw an exception if columns are missing
-        var testQuery = await dbContext.Users.Take(1).Select(u => new { u.Id, u.FirstName, u.LastName, u.Email }).ToListAsync();
-        logger.LogInformation("Database schema verified successfully. Found {Count} users in database.", testQuery.Count);
+        var userQuery = await dbContext.Users.Take(1).Select(u => new { u.Id, u.FirstName, u.LastName, u.Email }).ToListAsync();
+        
+        // Also verify Campaign table schema for new scheduler columns
+        var campaignQuery = await dbContext.Campaigns.Take(1).Select(c => new { c.Id, c.IsSchedulerEnabled, c.LastProcessedAt, c.NextScheduledAt, c.Channels }).ToListAsync();
+        
+        // Verify CampaignLead table schema for new status columns
+        var leadQuery = await dbContext.CampaignLeads.Take(1).Select(l => new { l.Id, l.EmailStatus, l.CallStatus, l.EmailAttempts, l.CallAttempts }).ToListAsync();
+        
+        logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads.", 
+            userQuery.Count, campaignQuery.Count, leadQuery.Count);
     }
     catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Message.Contains("Invalid column name") || ex.Message.Contains("Invalid object name"))
     {
