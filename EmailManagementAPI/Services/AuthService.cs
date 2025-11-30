@@ -2,6 +2,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using System.DirectoryServices.AccountManagement;
 using MailGraphSqlite.Models;
 
 namespace EmailManagementAPI.Services
@@ -29,9 +30,23 @@ namespace EmailManagementAPI.Services
                     return (false, null, "");
                 }
 
-                // In production, use proper password hashing (bcrypt, PBKDF2, etc.)
-                // For demo purposes, we're using a simple check
-                if (VerifyPassword(password, user.PasswordHash))
+                bool authenticated = false;
+
+                // Check auth type (Password or LDAP)
+                var authType = user.AuthType ?? "Password";
+                
+                if (authType.Equals("LDAP", StringComparison.OrdinalIgnoreCase))
+                {
+                    // LDAP/Domain authentication
+                    authenticated = AuthenticateWithLdap(username, password, user.LdapDomain);
+                }
+                else
+                {
+                    // Password-based authentication
+                    authenticated = VerifyPassword(password, user.PasswordHash);
+                }
+
+                if (authenticated)
                 {
                     var token = GenerateJwtToken(user);
                     await _databaseService.UpdateUserLastLoginAsync(user.Id);
@@ -44,6 +59,55 @@ namespace EmailManagementAPI.Services
             {
                 _logger.LogError(ex, "Error during authentication for user {Username}", username);
                 return (false, null, "");
+            }
+        }
+
+        /// <summary>
+        /// Authenticate user against Active Directory/LDAP using Domain Principal
+        /// </summary>
+        private bool AuthenticateWithLdap(string username, string password, string? domain)
+        {
+            try
+            {
+                // Use configured domain or machine domain
+                var ldapDomain = domain;
+                if (string.IsNullOrEmpty(ldapDomain))
+                {
+                    // Try to get domain from configuration
+                    ldapDomain = _configuration.GetValue<string>("Ldap:Domain");
+                }
+                if (string.IsNullOrEmpty(ldapDomain))
+                {
+                    // Use machine's domain
+                    ldapDomain = Environment.UserDomainName;
+                }
+
+                _logger.LogInformation("Attempting LDAP authentication for {Username} against domain {Domain}", username, ldapDomain);
+
+                // Use PrincipalContext for Windows domain authentication
+                using var context = new PrincipalContext(ContextType.Domain, ldapDomain);
+                var isValid = context.ValidateCredentials(username, password);
+                
+                if (isValid)
+                {
+                    _logger.LogInformation("LDAP authentication successful for {Username}", username);
+                }
+                else
+                {
+                    _logger.LogWarning("LDAP authentication failed for {Username}", username);
+                }
+
+                return isValid;
+            }
+            catch (PrincipalServerDownException ex)
+            {
+                _logger.LogError(ex, "LDAP server is not available for user {Username}", username);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "LDAP authentication error for user {Username}", username);
+                return false;
             }
         }
 

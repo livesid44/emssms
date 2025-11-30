@@ -29,7 +29,9 @@ namespace EmailManagementAPI.Services
         {
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, Username, PasswordHash, Email, FullName, Role, IsActive, CreatedAt, LastLoginAt FROM dbo.Users WHERE Username = @Username";
+            cmd.CommandText = @"SELECT Id, Username, PasswordHash, Email, FullName, Role, IsActive, CreatedAt, LastLoginAt,
+                               ISNULL(AuthType, 'Password') as AuthType, LdapDomain
+                               FROM dbo.Users WHERE Username = @Username";
             cmd.Parameters.AddWithValue("@Username", username);
 
             using var reader = await cmd.ExecuteReaderAsync();
@@ -45,7 +47,9 @@ namespace EmailManagementAPI.Services
                     Role = reader.GetString(5),
                     IsActive = reader.GetBoolean(6),
                     CreatedAt = reader.GetDateTime(7),
-                    LastLoginAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8)
+                    LastLoginAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8),
+                    AuthType = reader.IsDBNull(9) ? "Password" : reader.GetString(9),
+                    LdapDomain = reader.IsDBNull(10) ? null : reader.GetString(10)
                 };
             }
 
