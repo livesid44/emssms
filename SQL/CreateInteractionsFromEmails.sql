@@ -27,23 +27,28 @@ BEGIN
             Id NVARCHAR(450),
             MessageId NVARCHAR(450),
             FromEmailId NVARCHAR(500),
+            ToEmailId NVARCHAR(MAX),
             Subject NVARCHAR(MAX),
-            CreatedAt DATETIME
+            CreatedAt DATETIME,
+            EmailConfigId INT NULL
         );
         
-        -- Get unassigned incoming emails
-        INSERT INTO #EmailsToProcess (Id, MessageId, FromEmailId, Subject, CreatedAt)
+        -- Get unassigned incoming emails with EmailConfigId lookup
+        INSERT INTO #EmailsToProcess (Id, MessageId, FromEmailId, ToEmailId, Subject, CreatedAt, EmailConfigId)
         SELECT TOP (@BatchSize) 
-            Id, 
-            MessageId, 
-            FromEmailId, 
-            Subject, 
-            CreatedAt
-        FROM dbo.EmailDump
-        WHERE InteractionId IS NULL 
-            AND Direction = 'Incoming'
-            AND FromEmailId IS NOT NULL
-        ORDER BY CreatedAt DESC;
+            e.Id, 
+            e.MessageId, 
+            e.FromEmailId, 
+            e.ToEmailId,
+            e.Subject, 
+            e.CreatedAt,
+            ec.Id AS EmailConfigId
+        FROM dbo.EmailDump e
+        LEFT JOIN dbo.EmailConfiguration ec ON LOWER(e.ToEmailId) LIKE '%' + LOWER(ec.MailboxUserPrincipalName) + '%'
+        WHERE e.InteractionId IS NULL 
+            AND e.Direction = 'Incoming'
+            AND e.FromEmailId IS NOT NULL
+        ORDER BY e.CreatedAt DESC;
         
         PRINT 'Found ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' emails to process';
         
@@ -51,16 +56,18 @@ BEGIN
         DECLARE @EmailId NVARCHAR(450);
         DECLARE @MessageId NVARCHAR(450);
         DECLARE @FromEmail NVARCHAR(500);
+        DECLARE @ToEmail NVARCHAR(MAX);
         DECLARE @Subject NVARCHAR(MAX);
         DECLARE @EmailCreatedAt DATETIME;
+        DECLARE @EmailConfigId INT;
         
         DECLARE email_cursor CURSOR FOR
-        SELECT Id, MessageId, FromEmailId, Subject, CreatedAt
+        SELECT Id, MessageId, FromEmailId, ToEmailId, Subject, CreatedAt, EmailConfigId
         FROM #EmailsToProcess;
         
         OPEN email_cursor;
         
-        FETCH NEXT FROM email_cursor INTO @EmailId, @MessageId, @FromEmail, @Subject, @EmailCreatedAt;
+        FETCH NEXT FROM email_cursor INTO @EmailId, @MessageId, @FromEmail, @ToEmail, @Subject, @EmailCreatedAt, @EmailConfigId;
         
         WHILE @@FETCH_STATUS = 0
         BEGIN
@@ -80,7 +87,7 @@ BEGIN
                     SET @Name = UPPER(LEFT(@Name, 1)) + SUBSTRING(@Name, 2, LEN(@Name) - 1);
                 END
                 
-                -- Create interaction
+                -- Create interaction with EmailConfigId
                 DECLARE @InteractionId NVARCHAR(450) = CONVERT(NVARCHAR(450), NEWID());
                 
                 INSERT INTO dbo.Interactions (
@@ -90,7 +97,8 @@ BEGIN
                     EmailId, 
                     Status, 
                     Subject, 
-                    AssignedToUserId, 
+                    AssignedToUserId,
+                    EmailConfigId,
                     CreatedAt, 
                     CreatedBy, 
                     UpdatedAt, 
@@ -105,6 +113,7 @@ BEGIN
                     'Open',
                     ISNULL(@Subject, 'No Subject'),
                     NULL,  -- Not assigned yet
+                    @EmailConfigId,  -- Set EmailConfigId for filtering
                     GETUTCDATE(),
                     'SQL_Job',
                     NULL,
@@ -119,14 +128,14 @@ BEGIN
                 
                 SET @ProcessedCount = @ProcessedCount + 1;
                 
-                PRINT 'Created interaction ' + @TicketId + ' for email from ' + @FromEmail;
+                PRINT 'Created interaction ' + @TicketId + ' for email from ' + @FromEmail + ' (ConfigId: ' + ISNULL(CAST(@EmailConfigId AS VARCHAR(10)), 'NULL') + ')';
             END TRY
             BEGIN CATCH
                 SET @ErrorCount = @ErrorCount + 1;
                 PRINT 'Error processing email ' + @MessageId + ': ' + ERROR_MESSAGE();
             END CATCH
             
-            FETCH NEXT FROM email_cursor INTO @EmailId, @MessageId, @FromEmail, @Subject, @EmailCreatedAt;
+            FETCH NEXT FROM email_cursor INTO @EmailId, @MessageId, @FromEmail, @ToEmail, @Subject, @EmailCreatedAt, @EmailConfigId;
         END
         
         CLOSE email_cursor;
@@ -171,3 +180,11 @@ GO
 
 -- Example usage:
 -- EXEC dbo.CreateInteractionsFromEmails @BatchSize = 100;
+
+-- To backfill EmailConfigId for existing interactions:
+-- UPDATE i 
+-- SET i.EmailConfigId = ec.Id
+-- FROM dbo.Interactions i
+-- INNER JOIN dbo.EmailDump e ON e.InteractionId = i.Id
+-- INNER JOIN dbo.EmailConfiguration ec ON LOWER(e.ToEmailId) LIKE '%' + LOWER(ec.MailboxUserPrincipalName) + '%'
+-- WHERE i.EmailConfigId IS NULL;

@@ -826,24 +826,29 @@ namespace EmailManagementAPI.Services
             var configs = new List<EmailConfigDto>();
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT Id, EmailAddress, DisplayName FROM dbo.EmailConfiguration WHERE IsActive = 1 ORDER BY DisplayName";
+            // Use correct column names: EmailId and MailboxUserPrincipalName
+            cmd.CommandText = "SELECT Id, MailboxUserPrincipalName, EmailId FROM dbo.EmailConfiguration WHERE IsActive = 1 ORDER BY MailboxUserPrincipalName";
 
             try
             {
                 using var reader = await cmd.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
                 {
+                    var mailbox = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                    var emailId = reader.IsDBNull(2) ? mailbox : reader.GetString(2);
+                    
                     configs.Add(new EmailConfigDto
                     {
                         Id = reader.GetInt32(0),
-                        EmailAddress = reader.GetString(1),
-                        DisplayName = reader.IsDBNull(2) ? reader.GetString(1) : reader.GetString(2)
+                        EmailAddress = mailbox,
+                        DisplayName = string.IsNullOrEmpty(emailId) ? mailbox : emailId
                     });
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Table may not exist, return empty list
+                _logger.LogError(ex, "Error fetching email configurations");
+                // Table may not exist or have different schema, return empty list
             }
 
             return configs;
