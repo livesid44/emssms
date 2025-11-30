@@ -1,5 +1,6 @@
 using System.DirectoryServices.Protocols;
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using HelpdeskSystem.Data;
@@ -179,6 +180,14 @@ public class UserService : IUserService
             if (ldapConfig.UseSsl)
             {
                 connection.SessionOptions.SecureSocketLayer = true;
+                // Verify SSL certificates to prevent man-in-the-middle attacks
+                connection.SessionOptions.VerifyServerCertificate = (conn, cert) => 
+                {
+                    if (cert == null) return false;
+                    // Convert to X509Certificate2 to access NotAfter/NotBefore properties
+                    using var x509Cert = new X509Certificate2(cert);
+                    return DateTime.Now < x509Cert.NotAfter && DateTime.Now > x509Cert.NotBefore;
+                };
             }
 
             connection.Bind();

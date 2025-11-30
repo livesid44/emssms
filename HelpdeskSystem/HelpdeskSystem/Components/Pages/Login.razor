@@ -99,7 +99,7 @@
                 _loginModel.Email, 
                 _loginModel.Password, 
                 _loginModel.RememberMe, 
-                lockoutOnFailure: false);
+                lockoutOnFailure: true);
 
             if (result.Succeeded)
             {
@@ -108,14 +108,14 @@
             }
             else if (result.IsLockedOut)
             {
-                _errorMessage = "Your account has been locked out. Please try again later.";
+                _errorMessage = "Your account has been locked out due to multiple failed login attempts. Please try again later.";
             }
             else
             {
                 _errorMessage = "Invalid email or password.";
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             _errorMessage = "An error occurred during login. Please try again.";
         }

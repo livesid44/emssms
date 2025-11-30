@@ -234,8 +234,13 @@
     private void GenerateCaptcha()
     {
         const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        var random = new Random();
-        _captchaCode = new string(Enumerable.Repeat(chars, 6).Select(s => s[random.Next(s.Length)]).ToArray());
+        var bytes = System.Security.Cryptography.RandomNumberGenerator.GetBytes(6);
+        var result = new char[6];
+        for (int i = 0; i < 6; i++)
+        {
+            result[i] = chars[bytes[i] % chars.Length];
+        }
+        _captchaCode = new string(result);
     }
 
     private async Task OnCategoryChanged(int categoryId)
@@ -358,7 +363,7 @@
             
             Snackbar.Add($"Ticket {ticket.TicketNumber} created successfully!", Severity.Success);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
             _errorMessage = "An error occurred while creating the ticket. Please try again.";
             Snackbar.Add("Error creating ticket", Severity.Error);

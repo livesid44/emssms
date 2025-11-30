@@ -44,11 +44,10 @@ A comprehensive enterprise-class helpdesk ticket management system built with Mi
 
 ## Quick Start
 
-### 1. Clone the Repository
+### 1. Navigate to the Helpdesk System
 
 ```bash
-git clone https://github.com/your-repo/mail-graph-sqlite.git
-cd mail-graph-sqlite/HelpdeskSystem/HelpdeskSystem
+cd HelpdeskSystem/HelpdeskSystem
 ```
 
 ### 2. Configure the Database Connection
