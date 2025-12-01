@@ -216,6 +216,86 @@ public class CampaignsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// Upload leads from Excel file
+    /// </summary>
+    [HttpPost("{id:guid}/leads/upload")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<BulkLeadUploadResult>> UploadExcel(Guid id, IFormFile file)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new BulkLeadUploadResult { Errors = new List<string> { "No file uploaded" } });
+        }
+
+        var campaign = await _campaignService.GetByIdAsync(id);
+        if (campaign == null)
+        {
+            return NotFound(new BulkLeadUploadResult { Errors = new List<string> { "Campaign not found" } });
+        }
+
+        var leads = new List<Dictionary<string, object?>>();
+
+        try
+        {
+            using var stream = file.OpenReadStream();
+            using var workbook = new XLWorkbook(stream);
+            var worksheet = workbook.Worksheet(1);
+
+            // Get headers from first row
+            var headers = new List<string>();
+            var headerRow = worksheet.Row(1);
+            var lastColumn = headerRow.LastCellUsed()?.Address.ColumnNumber ?? 0;
+            
+            for (int col = 1; col <= lastColumn; col++)
+            {
+                var headerValue = headerRow.Cell(col).GetValue<string>();
+                headers.Add(headerValue?.Trim() ?? $"Column{col}");
+            }
+
+            // Read data rows
+            var lastRow = worksheet.LastRowUsed()?.RowNumber() ?? 1;
+            for (int row = 2; row <= lastRow; row++)
+            {
+                var currentRow = worksheet.Row(row);
+                var lead = new Dictionary<string, object?>();
+                bool hasData = false;
+
+                for (int col = 0; col < headers.Count; col++)
+                {
+                    var cell = currentRow.Cell(col + 1);
+                    var value = cell.GetValue<string>();
+                    if (!string.IsNullOrWhiteSpace(value))
+                    {
+                        hasData = true;
+                        lead[headers[col]] = value;
+                    }
+                }
+
+                if (hasData)
+                {
+                    leads.Add(lead);
+                }
+            }
+
+            if (leads.Count == 0)
+            {
+                return BadRequest(new BulkLeadUploadResult { Errors = new List<string> { "No data rows found in Excel file" } });
+            }
+
+            var request = new BulkLeadUploadRequest { Leads = leads };
+            var result = await _leadService.BulkUploadLeadsAsync(id, request);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new BulkLeadUploadResult 
+            { 
+                Errors = new List<string> { $"Error parsing Excel file: {ex.Message}" } 
+            });
+        }
+    }
+
     // Stats
     [HttpGet("{id:guid}/stats")]
     public async Task<ActionResult<CampaignStatsDto>> GetStats(Guid id)

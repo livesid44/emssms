@@ -10,6 +10,7 @@ public interface IApiService
 {
     Task<T?> GetAsync<T>(string endpoint);
     Task<T?> PostAsync<T>(string endpoint, object? data = null);
+    Task<T?> PostFormAsync<T>(string endpoint, MultipartFormDataContent content);
     Task<T?> PutAsync<T>(string endpoint, object? data = null);
     Task<bool> DeleteAsync(string endpoint);
     Task<(T? Result, string? ErrorMessage)> PostWithErrorAsync<T>(string endpoint, object? data = null);
@@ -204,6 +205,26 @@ public class ApiService : IApiService
         catch (Exception)
         {
             return false;
+        }
+    }
+
+    public async Task<T?> PostFormAsync<T>(string endpoint, MultipartFormDataContent content)
+    {
+        await SetHeadersAsync();
+        try
+        {
+            var response = await _httpClient.PostAsync($"api/{endpoint}", content);
+            var responseContent = await response.Content.ReadAsStringAsync();
+            
+            if (!string.IsNullOrEmpty(responseContent) && (responseContent.TrimStart().StartsWith("{") || responseContent.TrimStart().StartsWith("[")))
+            {
+                return JsonSerializer.Deserialize<T>(responseContent, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            }
+            return default;
+        }
+        catch (Exception)
+        {
+            return default;
         }
     }
 }

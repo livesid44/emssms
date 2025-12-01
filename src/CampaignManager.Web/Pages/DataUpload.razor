@@ -212,48 +212,20 @@ else
 
         try
         {
-            // Read Excel file and parse data
+            // Upload the file to the server for processing
+            using var content = new MultipartFormDataContent();
             using var stream = selectedFile.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB max
             using var memoryStream = new MemoryStream();
             await stream.CopyToAsync(memoryStream);
             memoryStream.Position = 0;
             
-            var leads = new List<Dictionary<string, object?>>();
-            
-            // For now, using a simple approach - in production you'd parse the Excel
-            // This simulates reading from the uploaded file
-            if (selectedFile.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-            {
-                // Placeholder - in a real implementation, parse Excel here
-                // For demo, create sample leads
-                for (int i = 0; i < 5; i++)
-                {
-                    var lead = new Dictionary<string, object?>();
-                    foreach (var field in campaign!.Fields)
-                    {
-                        lead[field.FieldName] = $"Value {i + 1}";
-                    }
-                    leads.Add(lead);
-                }
-            }
-            else
-            {
-                // CSV parsing would go here
-                for (int i = 0; i < 5; i++)
-                {
-                    var lead = new Dictionary<string, object?>();
-                    foreach (var field in campaign!.Fields)
-                    {
-                        lead[field.FieldName] = $"Value {i + 1}";
-                    }
-                    leads.Add(lead);
-                }
-            }
+            var fileContent = new ByteArrayContent(memoryStream.ToArray());
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "file", selectedFile.Name);
 
-            var request = new BulkLeadUploadRequest { Leads = leads };
-            var result = await ApiService.PostAsync<BulkLeadUploadResult>($"campaigns/{CampaignId}/leads/bulk", request);
+            var result = await ApiService.PostFormAsync<BulkLeadUploadResult>($"campaigns/{CampaignId}/leads/upload", content);
 
-            if (result != null)
+            if (result != null && result.SuccessCount > 0)
             {
                 uploadSuccess = true;
                 uploadMessage = $"Successfully uploaded {result.SuccessCount} of {result.TotalCount} leads.";
@@ -261,6 +233,11 @@ else
                 {
                     uploadMessage += $" Errors: {string.Join(", ", result.Errors)}";
                 }
+            }
+            else if (result != null && result.Errors.Any())
+            {
+                uploadSuccess = false;
+                uploadMessage = $"Upload failed: {string.Join(", ", result.Errors)}";
             }
             else
             {
