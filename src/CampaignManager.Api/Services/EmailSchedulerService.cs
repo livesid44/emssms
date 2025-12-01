@@ -128,7 +128,7 @@ public class EmailSchedulerService : BackgroundService
 
             try
             {
-                var success = await SendEmailAsync(client, apiConfig, lead, fieldList);
+                var (success, errorMessage) = await SendEmailAsync(client, apiConfig, lead, fieldList);
 
                 lead.EmailAttempts++;
                 lead.LastEmailAttemptAt = DateTime.UtcNow;
@@ -157,10 +157,10 @@ public class EmailSchedulerService : BackgroundService
                     {
                         lead.EmailStatus = LeadEmailStatus.Failed;
                     }
-                    _logger.LogWarning("Email failed for lead {LeadId}, attempt {Attempt}/{MaxAttempts}", 
-                        lead.Id, lead.EmailAttempts, maxAttempts);
+                    _logger.LogWarning("Email failed for lead {LeadId}, attempt {Attempt}/{MaxAttempts}: {Error}", 
+                        lead.Id, lead.EmailAttempts, maxAttempts, errorMessage);
                     
-                    // Log failure
+                    // Log failure with detailed error
                     var failLog = new SchedulerLog
                     {
                         CampaignId = campaign.Id,
@@ -168,7 +168,8 @@ public class EmailSchedulerService : BackgroundService
                         LogType = SchedulerLogType.EmailFailed,
                         Channel = "Email",
                         Status = "Failed",
-                        Message = $"Email failed, attempt {lead.EmailAttempts}/{maxAttempts}"
+                        Message = $"Email failed, attempt {lead.EmailAttempts}/{maxAttempts}",
+                        Details = errorMessage
                     };
                     await unitOfWork.Repository<SchedulerLog>().AddAsync(failLog);
                 }
@@ -212,7 +213,7 @@ public class EmailSchedulerService : BackgroundService
         await unitOfWork.SaveChangesAsync();
     }
 
-    private async Task<bool> SendEmailAsync(SendGridClient client, CampaignApiConfig config, 
+    private async Task<(bool Success, string? ErrorMessage)> SendEmailAsync(SendGridClient client, CampaignApiConfig config, 
         CampaignLead lead, List<CampaignField> fields)
     {
         // Parse lead data
@@ -244,7 +245,7 @@ public class EmailSchedulerService : BackgroundService
         if (string.IsNullOrEmpty(toEmail))
         {
             _logger.LogWarning("No email address found for lead {LeadId}", lead.Id);
-            return false;
+            return (false, "No email address found in lead data");
         }
 
         // Prepare email content
@@ -262,16 +263,30 @@ public class EmailSchedulerService : BackgroundService
             }
         }
 
-        var from = new EmailAddress(
-            config.SendGridFromEmail ?? "noreply@example.com",
-            config.SendGridFromName ?? "Campaign Manager");
+        // Check if from email is configured
+        if (string.IsNullOrEmpty(config.SendGridFromEmail))
+        {
+            return (false, "SendGrid From Email not configured");
+        }
+
+        var from = new EmailAddress(config.SendGridFromEmail, config.SendGridFromName ?? "Campaign Manager");
         var to = new EmailAddress(toEmail, toName);
 
         var msg = MailHelper.CreateSingleEmail(from, to, subject, null, htmlContent);
 
         var response = await client.SendEmailAsync(msg);
 
-        return response.IsSuccessStatusCode;
+        if (response.IsSuccessStatusCode)
+        {
+            return (true, null);
+        }
+        else
+        {
+            var body = await response.Body.ReadAsStringAsync();
+            var errorMsg = $"SendGrid error: {response.StatusCode} - {body}";
+            _logger.LogError("SendGrid API error for lead {LeadId}: {Error}", lead.Id, errorMsg);
+            return (false, errorMsg);
+        }
     }
 
     private string SubstituteFields(string template, Dictionary<string, string> data)
