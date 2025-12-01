@@ -126,3 +126,31 @@ public class UpdateStrategyRequest
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
 }
+
+// Scheduler Log DTOs
+public class SchedulerLogDto
+{
+    public Guid Id { get; set; }
+    public Guid CampaignId { get; set; }
+    public string? CampaignName { get; set; }
+    public Guid? LeadId { get; set; }
+    public string LogType { get; set; } = string.Empty;
+    public string Channel { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string? Message { get; set; }
+    public string? Details { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+// Test API Request/Response
+public class TestApiRequest
+{
+    public string? TestEmail { get; set; }
+}
+
+public class TestApiResponse
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string? Details { get; set; }
+}

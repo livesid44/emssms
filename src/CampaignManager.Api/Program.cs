@@ -152,6 +152,9 @@ using (var scope = app.Services.CreateScope())
         // Verify Project table schema for new authentication columns
         var projectQuery = await dbContext.Projects.Take(1).Select(p => new { p.Id, p.AuthenticationType, p.LdapServer, p.SamlEntityId }).ToListAsync();
         
+        // Verify SchedulerLog table exists
+        var logQuery = await dbContext.SchedulerLogs.Take(1).Select(l => new { l.Id, l.CampaignId, l.LogType, l.Channel, l.Status }).ToListAsync();
+        
         logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads, {ProjectCount} projects.", 
             userQuery.Count, campaignQuery.Count, leadQuery.Count, projectQuery.Count);
     }

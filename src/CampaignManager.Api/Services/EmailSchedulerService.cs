@@ -61,6 +61,23 @@ public class EmailSchedulerService : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing emails for campaign {CampaignId}", campaign.Id);
+                
+                // Log error to SchedulerLogs
+                try
+                {
+                    var errorLog = new SchedulerLog
+                    {
+                        CampaignId = campaign.Id,
+                        LogType = SchedulerLogType.Error,
+                        Channel = "Email",
+                        Status = "Error",
+                        Message = "Error processing campaign emails",
+                        Details = ex.Message
+                    };
+                    await unitOfWork.Repository<SchedulerLog>().AddAsync(errorLog);
+                    await unitOfWork.SaveChangesAsync();
+                }
+                catch { }
             }
         }
     }
@@ -121,6 +138,18 @@ public class EmailSchedulerService : BackgroundService
                     lead.EmailStatus = LeadEmailStatus.Sent;
                     lead.EmailSentAt = DateTime.UtcNow;
                     _logger.LogInformation("Email sent successfully for lead {LeadId}", lead.Id);
+                    
+                    // Log success
+                    var successLog = new SchedulerLog
+                    {
+                        CampaignId = campaign.Id,
+                        LeadId = lead.Id,
+                        LogType = SchedulerLogType.EmailSent,
+                        Channel = "Email",
+                        Status = "Success",
+                        Message = "Email sent successfully"
+                    };
+                    await unitOfWork.Repository<SchedulerLog>().AddAsync(successLog);
                 }
                 else
                 {
@@ -130,6 +159,18 @@ public class EmailSchedulerService : BackgroundService
                     }
                     _logger.LogWarning("Email failed for lead {LeadId}, attempt {Attempt}/{MaxAttempts}", 
                         lead.Id, lead.EmailAttempts, maxAttempts);
+                    
+                    // Log failure
+                    var failLog = new SchedulerLog
+                    {
+                        CampaignId = campaign.Id,
+                        LeadId = lead.Id,
+                        LogType = SchedulerLogType.EmailFailed,
+                        Channel = "Email",
+                        Status = "Failed",
+                        Message = $"Email failed, attempt {lead.EmailAttempts}/{maxAttempts}"
+                    };
+                    await unitOfWork.Repository<SchedulerLog>().AddAsync(failLog);
                 }
 
                 unitOfWork.Repository<CampaignLead>().Update(lead);
@@ -145,6 +186,19 @@ public class EmailSchedulerService : BackgroundService
                     lead.EmailStatus = LeadEmailStatus.Failed;
                 }
                 unitOfWork.Repository<CampaignLead>().Update(lead);
+                
+                // Log exception
+                var exLog = new SchedulerLog
+                {
+                    CampaignId = campaign.Id,
+                    LeadId = lead.Id,
+                    LogType = SchedulerLogType.EmailFailed,
+                    Channel = "Email",
+                    Status = "Error",
+                    Message = "Exception sending email",
+                    Details = ex.Message
+                };
+                await unitOfWork.Repository<SchedulerLog>().AddAsync(exLog);
                 await unitOfWork.SaveChangesAsync();
             }
 

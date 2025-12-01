@@ -10,8 +10,11 @@
         <div class="dashboard">
             <!-- SIDEBAR -->
             <div class="sidebar">
-                <div class="logo-area">
+                <div class="logo-area d-flex align-items-center justify-content-between">
                     <img src="images/protonect_logo_white.png" alt="logo" class="logo">
+                    <button class="btn btn-link text-white d-md-none" @onclick="ToggleSidebar">
+                        <i class="bi bi-list fs-4"></i>
+                    </button>
                 </div>
                 <NavMenu />
             </div>
@@ -20,6 +23,9 @@
             <div class="main">
                 <div class="dashboard_header d-flex justify-content-between align-items-center px-4">
                     <div class="d-flex align-items-center">
+                        <button class="btn btn-link text-dark me-3 d-md-none" @onclick="ToggleSidebar">
+                            <i class="bi bi-list fs-4"></i>
+                        </button>
                         @if (_isSuperAdmin)
                         {
                             <div class="tenant-selector d-flex align-items-center">
@@ -44,7 +50,53 @@
                         }
                     </div>
                     <div class="d-flex align-items-center">
-                        <span class="me-3 secondarytextcolor">Welcome, @context.User.Identity?.Name</span>
+                        @* Notification Bell *@
+                        <div class="dropdown me-3">
+                            <button class="btn btn-link text-dark position-relative" type="button" 
+                                    data-bs-toggle="dropdown" @onclick="LoadNotifications">
+                                <i class="bi bi-bell fs-5"></i>
+                                @if (_notificationCount > 0)
+                                {
+                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                        @(_notificationCount > 9 ? "9+" : _notificationCount.ToString())
+                                    </span>
+                                }
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end notification-dropdown" style="width: 320px; max-height: 400px; overflow-y: auto;">
+                                <div class="dropdown-header d-flex justify-content-between align-items-center">
+                                    <strong>Notifications</strong>
+                                    @if (_notifications.Any())
+                                    {
+                                        <button class="btn btn-link btn-sm p-0" @onclick="ClearNotifications">Clear All</button>
+                                    }
+                                </div>
+                                <div class="dropdown-divider"></div>
+                                @if (_notifications.Any())
+                                {
+                                    @foreach (var notif in _notifications.Take(10))
+                                    {
+                                        <div class="dropdown-item notification-item @(notif.IsRead ? "" : "bg-light")">
+                                            <div class="d-flex align-items-start">
+                                                <i class="bi @GetNotificationIcon(notif.Type) me-2 mt-1 @GetNotificationIconColor(notif.Type)"></i>
+                                                <div class="flex-grow-1">
+                                                    <div class="small fw-semibold">@notif.Title</div>
+                                                    <div class="small text-muted">@notif.Message</div>
+                                                    <div class="small text-muted">@notif.CreatedAt.ToString("MMM dd, HH:mm")</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="dropdown-item text-center text-muted py-3">
+                                        <i class="bi bi-bell-slash fs-4 d-block mb-2"></i>
+                                        No notifications
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <span class="me-3 secondarytextcolor d-none d-md-inline">Welcome, @context.User.Identity?.Name</span>
                         <button class="btn btn-primary btn-sm" @onclick="Logout">Logout</button>
                     </div>
                 </div>
@@ -72,10 +124,14 @@
     private string _selectedProjectId = "";
     private string? _selectedProjectName;
     private bool _isSuperAdmin = false;
+    private bool _sidebarCollapsed = false;
+    private int _notificationCount = 0;
+    private List<NotificationItem> _notifications = new();
 
     protected override async Task OnInitializedAsync()
     {
         await LoadUserContext();
+        await LoadNotifications();
     }
 
     private async Task LoadUserContext()
@@ -140,9 +196,91 @@
         }
     }
 
+    private void ToggleSidebar()
+    {
+        _sidebarCollapsed = !_sidebarCollapsed;
+    }
+
+    private async Task LoadNotifications()
+    {
+        try
+        {
+            // Get recent scheduler logs as notifications (for demo purposes)
+            // In production, this would be a dedicated notifications endpoint
+            var campaigns = await ApiService.GetAsync<PagedResult<CampaignDto>>("campaigns?pageSize=5");
+            _notifications.Clear();
+            
+            if (campaigns?.Items != null)
+            {
+                foreach (var campaign in campaigns.Items.Where(c => c.IsSchedulerEnabled))
+                {
+                    // Check for scheduler logs
+                    var logs = await ApiService.GetAsync<PagedResult<SchedulerLogDto>>($"campaigns/{campaign.Id}/logs?pageSize=5");
+                    if (logs?.Items != null)
+                    {
+                        foreach (var log in logs.Items)
+                        {
+                            _notifications.Add(new NotificationItem
+                            {
+                                Title = campaign.Name,
+                                Message = log.Message ?? $"{log.LogType}: {log.Status}",
+                                Type = log.Status == "Success" ? "success" : log.Status == "Failed" ? "error" : "info",
+                                CreatedAt = log.CreatedAt,
+                                IsRead = false
+                            });
+                        }
+                    }
+                }
+            }
+
+            _notificationCount = _notifications.Count(n => !n.IsRead);
+        }
+        catch
+        {
+            _notifications = new List<NotificationItem>();
+            _notificationCount = 0;
+        }
+        StateHasChanged();
+    }
+
+    private void ClearNotifications()
+    {
+        foreach (var n in _notifications)
+        {
+            n.IsRead = true;
+        }
+        _notificationCount = 0;
+        StateHasChanged();
+    }
+
+    private string GetNotificationIcon(string type) => type switch
+    {
+        "success" => "bi-check-circle-fill",
+        "error" => "bi-x-circle-fill",
+        "warning" => "bi-exclamation-triangle-fill",
+        _ => "bi-info-circle-fill"
+    };
+
+    private string GetNotificationIconColor(string type) => type switch
+    {
+        "success" => "text-success",
+        "error" => "text-danger",
+        "warning" => "text-warning",
+        _ => "text-info"
+    };
+
     private async Task Logout()
     {
         await AuthService.LogoutAsync();
         Navigation.NavigateTo("login");
+    }
+
+    private class NotificationItem
+    {
+        public string Title { get; set; } = "";
+        public string Message { get; set; } = "";
+        public string Type { get; set; } = "info";
+        public DateTime CreatedAt { get; set; }
+        public bool IsRead { get; set; }
     }
 }

@@ -207,7 +207,15 @@ else if (campaign != null)
                                     <small class="text-muted">Use {{FieldName}} syntax to insert dynamic lead data. Example: Hello {{FirstName}}, your account {{AccountNumber}} is ready.</small>
                                 </div>
 
-                                <button type="submit" class="btn btn-success">Save Email Configuration</button>
+                                <div class="d-flex gap-2">
+                                    <button type="submit" class="btn btn-success">Save Email Configuration</button>
+                                    <button type="button" class="btn btn-outline-primary" @onclick="ShowTestEmailModal">
+                                        <i class="bi bi-send-check me-1"></i>Test SendGrid API
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowSchedulerLogs()">
+                                        <i class="bi bi-journal-text me-1"></i>View Logs
+                                    </button>
+                                </div>
                             </EditForm>
                         </div>
                     }
@@ -345,6 +353,110 @@ else if (campaign != null)
     </div>
 }
 
+@* Test Email Modal *@
+@if (showTestEmailModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Test SendGrid API</h5>
+                    <button type="button" class="btn-close" @onclick="CloseTestEmailModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Send a test email to verify your SendGrid configuration.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Test Email Address</label>
+                        <input type="email" class="form-control" @bind="testEmailAddress" placeholder="your@email.com" />
+                    </div>
+                    @if (isTestingApi)
+                    {
+                        <div class="d-flex align-items-center">
+                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                            <span>Sending test email...</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(testApiResult))
+                    {
+                        <div class="alert @(testApiSuccess ? "alert-success" : "alert-danger") mt-3">
+                            @testApiResult
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseTestEmailModal">Close</button>
+                    <button type="button" class="btn btn-primary" @onclick="SendTestEmail" disabled="@isTestingApi">
+                        <i class="bi bi-send me-1"></i>Send Test Email
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Scheduler Logs Modal *@
+@if (showLogsModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Scheduler Logs</h5>
+                    <button type="button" class="btn-close" @onclick="CloseLogsModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (isLoadingLogs)
+                    {
+                        <div class="d-flex justify-content-center">
+                            <div class="spinner-border" role="status"></div>
+                        </div>
+                    }
+                    else if (schedulerLogs != null && schedulerLogs.Any())
+                    {
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Type</th>
+                                    <th>Channel</th>
+                                    <th>Status</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var log in schedulerLogs)
+                                {
+                                    <tr>
+                                        <td><small>@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</small></td>
+                                        <td><span class="badge @GetLogTypeBadge(log.LogType)">@log.LogType</span></td>
+                                        <td>@log.Channel</td>
+                                        <td>
+                                            <span class="badge @(log.Status == "Success" ? "bg-success" : log.Status == "Failed" ? "bg-danger" : "bg-secondary")">
+                                                @log.Status
+                                            </span>
+                                        </td>
+                                        <td><small>@log.Message</small></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <p class="text-muted text-center">No scheduler logs found for this campaign.</p>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-primary" @onclick="LoadSchedulerLogs">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CloseLogsModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     [Parameter]
     public Guid CampaignId { get; set; }
@@ -358,6 +470,18 @@ else if (campaign != null)
     private bool showHtmlEditor = true;
     private string? successMessage;
     private string? errorMessage;
+    
+    // Test Email Modal
+    private bool showTestEmailModal = false;
+    private string testEmailAddress = "";
+    private bool isTestingApi = false;
+    private string? testApiResult;
+    private bool testApiSuccess = false;
+    
+    // Scheduler Logs Modal
+    private bool showLogsModal = false;
+    private bool isLoadingLogs = false;
+    private List<SchedulerLogDto>? schedulerLogs;
 
     protected override async Task OnInitializedAsync()
     {
@@ -575,6 +699,108 @@ else if (campaign != null)
         CampaignStatus.Paused => "bg-warning",
         CampaignStatus.Completed => "bg-info",
         CampaignStatus.Archived => "bg-dark",
+        _ => "bg-secondary"
+    };
+
+    // Test Email Modal Methods
+    private void ShowTestEmailModal()
+    {
+        testEmailAddress = "";
+        testApiResult = null;
+        testApiSuccess = false;
+        showTestEmailModal = true;
+    }
+
+    private void CloseTestEmailModal()
+    {
+        showTestEmailModal = false;
+    }
+
+    private async Task SendTestEmail()
+    {
+        if (string.IsNullOrWhiteSpace(testEmailAddress))
+        {
+            testApiResult = "Please enter a test email address";
+            testApiSuccess = false;
+            return;
+        }
+
+        isTestingApi = true;
+        testApiResult = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new TestApiRequest { TestEmail = testEmailAddress };
+            var (result, error) = await ApiService.PostWithErrorAsync<TestApiResponse>($"campaigns/{CampaignId}/test-email", request);
+            
+            if (result != null)
+            {
+                testApiSuccess = result.Success;
+                testApiResult = result.Message;
+            }
+            else
+            {
+                testApiSuccess = false;
+                testApiResult = error ?? "Failed to send test email";
+            }
+        }
+        catch (Exception ex)
+        {
+            testApiSuccess = false;
+            testApiResult = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isTestingApi = false;
+        }
+    }
+
+    // Scheduler Logs Modal Methods
+    private void ShowSchedulerLogs()
+    {
+        schedulerLogs = null;
+        showLogsModal = true;
+        _ = LoadSchedulerLogs();
+    }
+
+    private void CloseLogsModal()
+    {
+        showLogsModal = false;
+    }
+
+    private async Task LoadSchedulerLogs()
+    {
+        isLoadingLogs = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ApiService.GetAsync<PagedResult<SchedulerLogDto>>($"campaigns/{CampaignId}/logs?pageSize=100");
+            schedulerLogs = result?.Items ?? new List<SchedulerLogDto>();
+        }
+        catch
+        {
+            schedulerLogs = new List<SchedulerLogDto>();
+        }
+        finally
+        {
+            isLoadingLogs = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetLogTypeBadge(string logType) => logType switch
+    {
+        "EmailSent" => "bg-success",
+        "EmailFailed" => "bg-danger",
+        "CallInitiated" => "bg-info",
+        "CallFailed" => "bg-danger",
+        "ApiTestSuccess" => "bg-success",
+        "ApiTestFailed" => "bg-warning",
+        "SchedulerStarted" => "bg-primary",
+        "SchedulerStopped" => "bg-secondary",
+        "Error" => "bg-danger",
         _ => "bg-secondary"
     };
 }

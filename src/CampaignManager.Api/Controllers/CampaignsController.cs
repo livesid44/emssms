@@ -286,6 +286,151 @@ public class CampaignsController : ControllerBase
         return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
+    /// <summary>
+    /// Test SendGrid API configuration by sending a test email
+    /// </summary>
+    [HttpPost("{id:guid}/test-email")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<TestApiResponse>> TestEmailApi(Guid id, [FromBody] TestApiRequest request)
+    {
+        try
+        {
+            var campaign = await _campaignService.GetByIdAsync(id);
+            if (campaign == null)
+            {
+                return NotFound(new TestApiResponse { Success = false, Message = "Campaign not found" });
+            }
+
+            var apiConfig = campaign.ApiConfig;
+            if (apiConfig == null || string.IsNullOrEmpty(apiConfig.SendGridApiKey))
+            {
+                return BadRequest(new TestApiResponse { Success = false, Message = "SendGrid API key not configured" });
+            }
+
+            if (string.IsNullOrEmpty(request.TestEmail))
+            {
+                return BadRequest(new TestApiResponse { Success = false, Message = "Test email address required" });
+            }
+
+            // Send test email using SendGrid
+            var client = new SendGrid.SendGridClient(apiConfig.SendGridApiKey);
+            var from = new SendGrid.Helpers.Mail.EmailAddress(
+                apiConfig.SendGridFromEmail ?? "noreply@example.com",
+                apiConfig.SendGridFromName ?? "Campaign Manager");
+            var to = new SendGrid.Helpers.Mail.EmailAddress(request.TestEmail);
+            var subject = apiConfig.EmailSubject ?? "Test Email from Campaign Manager";
+            var htmlContent = apiConfig.EmailTemplateHtml ?? "<p>This is a test email to verify your SendGrid configuration.</p>";
+
+            // Replace any field placeholders with sample values
+            foreach (var field in campaign.Fields)
+            {
+                htmlContent = htmlContent.Replace("{{" + field.FieldName + "}}", $"[Sample {field.DisplayName}]");
+                subject = subject.Replace("{{" + field.FieldName + "}}", $"[Sample {field.DisplayName}]");
+            }
+
+            var msg = SendGrid.Helpers.Mail.MailHelper.CreateSingleEmail(from, to, subject, null, htmlContent);
+            var response = await client.SendEmailAsync(msg);
+
+            // Log the test
+            var log = new SchedulerLog
+            {
+                CampaignId = id,
+                LogType = response.IsSuccessStatusCode ? SchedulerLogType.ApiTestSuccess : SchedulerLogType.ApiTestFailed,
+                Channel = "Email",
+                Status = response.IsSuccessStatusCode ? "Success" : "Failed",
+                Message = response.IsSuccessStatusCode ? $"Test email sent to {request.TestEmail}" : $"Failed to send test email",
+                Details = $"HTTP Status: {(int)response.StatusCode} {response.StatusCode}"
+            };
+            await _unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await _unitOfWork.SaveChangesAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return Ok(new TestApiResponse 
+                { 
+                    Success = true, 
+                    Message = $"Test email sent successfully to {request.TestEmail}",
+                    Details = $"HTTP Status: {(int)response.StatusCode}"
+                });
+            }
+            else
+            {
+                var body = await response.Body.ReadAsStringAsync();
+                return BadRequest(new TestApiResponse 
+                { 
+                    Success = false, 
+                    Message = $"SendGrid API returned error: {response.StatusCode}",
+                    Details = body
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log the error
+            var log = new SchedulerLog
+            {
+                CampaignId = id,
+                LogType = SchedulerLogType.ApiTestFailed,
+                Channel = "Email",
+                Status = "Error",
+                Message = "Exception during test email",
+                Details = ex.Message
+            };
+            await _unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await _unitOfWork.SaveChangesAsync();
+
+            return BadRequest(new TestApiResponse 
+            { 
+                Success = false, 
+                Message = $"Error testing SendGrid API: {ex.Message}",
+                Details = ex.ToString()
+            });
+        }
+    }
+
+    /// <summary>
+    /// Get scheduler logs for a campaign
+    /// </summary>
+    [HttpGet("{id:guid}/logs")]
+    public async Task<ActionResult<PagedResult<SchedulerLogDto>>> GetSchedulerLogs(
+        Guid id,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        var logs = await _unitOfWork.Repository<SchedulerLog>()
+            .Query()
+            .Where(l => l.CampaignId == id)
+            .OrderByDescending(l => l.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new SchedulerLogDto
+            {
+                Id = l.Id,
+                CampaignId = l.CampaignId,
+                LeadId = l.LeadId,
+                LogType = l.LogType.ToString(),
+                Channel = l.Channel,
+                Status = l.Status,
+                Message = l.Message,
+                Details = l.Details,
+                CreatedAt = l.CreatedAt
+            })
+            .ToListAsync();
+
+        var totalCount = await _unitOfWork.Repository<SchedulerLog>()
+            .Query()
+            .Where(l => l.CampaignId == id)
+            .CountAsync();
+
+        return Ok(new PagedResult<SchedulerLogDto>
+        {
+            Items = logs,
+            TotalCount = totalCount,
+            PageNumber = page,
+            PageSize = pageSize
+        });
+    }
+
     private Guid? GetCurrentUserId()
     {
         var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);

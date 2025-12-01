@@ -20,6 +20,7 @@ public class CampaignDbContext : DbContext
     public DbSet<LeadDisposition> LeadDispositions => Set<LeadDisposition>();
     public DbSet<Disposition> Dispositions => Set<Disposition>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<SchedulerLog> SchedulerLogs => Set<SchedulerLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -136,6 +137,21 @@ public class CampaignDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(e => e.ReceiverId)
                   .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // SchedulerLog configuration
+        modelBuilder.Entity<SchedulerLog>(entity =>
+        {
+            entity.HasIndex(e => e.CampaignId);
+            entity.HasIndex(e => e.CreatedAt);
+            entity.HasOne(e => e.Campaign)
+                  .WithMany()
+                  .HasForeignKey(e => e.CampaignId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Lead)
+                  .WithMany()
+                  .HasForeignKey(e => e.LeadId)
+                  .OnDelete(DeleteBehavior.NoAction);
         });
 
         // Seed data
