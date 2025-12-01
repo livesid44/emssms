@@ -155,6 +155,9 @@ using (var scope = app.Services.CreateScope())
         // Verify SchedulerLog table exists
         var logQuery = await dbContext.SchedulerLogs.Take(1).Select(l => new { l.Id, l.CampaignId, l.LogType, l.Channel, l.Status }).ToListAsync();
         
+        // Verify CampaignField table schema for new channel mapping columns
+        var fieldQuery = await dbContext.CampaignFields.Take(1).Select(f => new { f.Id, f.UseForEmail, f.UseForVoice }).ToListAsync();
+        
         logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads, {ProjectCount} projects.", 
             userQuery.Count, campaignQuery.Count, leadQuery.Count, projectQuery.Count);
     }
