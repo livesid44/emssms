@@ -235,6 +235,7 @@ public class CampaignsController : ControllerBase
     /// Download a sample Excel template with campaign fields as headers
     /// </summary>
     [HttpGet("{id:guid}/template")]
+    [AllowAnonymous]
     public async Task<IActionResult> DownloadTemplate(Guid id)
     {
         var campaign = await _campaignService.GetByIdAsync(id);
