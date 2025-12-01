@@ -135,6 +135,95 @@ namespace EmailManagementAPI.Controllers
             }
         }
 
+        [HttpPost("forward")]
+        public async Task<IActionResult> ForwardEmail([FromBody] ForwardEmailRequest request)
+        {
+            try
+            {
+                var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Unknown";
+                var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
+                var fullName = User.FindFirst("FullName")?.Value ?? username;
+
+                // Get the forward-to email config
+                var forwardToConfig = await _databaseService.GetEmailConfigByIdAsync(request.ForwardToEmailConfigId);
+                if (forwardToConfig == null)
+                {
+                    return BadRequest(new { message = "Invalid forward email configuration" });
+                }
+
+                var forwardToEmail = !string.IsNullOrEmpty(forwardToConfig.EmailId) 
+                    ? forwardToConfig.EmailId 
+                    : forwardToConfig.MailboxUserPrincipalName;
+
+                // Get the original emails from interaction
+                var originalEmails = await _databaseService.GetEmailsByInteractionIdAsync(request.InteractionId);
+                var firstEmail = originalEmails.FirstOrDefault(e => e.Direction == "Incoming");
+
+                if (firstEmail == null)
+                {
+                    return BadRequest(new { message = "No incoming email to forward" });
+                }
+
+                // Get the "From" email address from the interaction's original email config
+                var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
+                if (string.IsNullOrEmpty(fromEmailId))
+                {
+                    fromEmailId = await _databaseService.GetFirstActiveEmailConfigAddressAsync();
+                }
+
+                // Create forwarded email record
+                var forwardedEmail = new EmailDump
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    MessageId = Guid.NewGuid().ToString(),
+                    FromEmailId = fromEmailId ?? "",
+                    ToEmailId = forwardToEmail,
+                    Subject = $"Fwd: {firstEmail.Subject}",
+                    BodyHtml = $"<p><strong>---------- Forwarded message ----------</strong></p>" +
+                               $"<p>From: {firstEmail.FromEmailId}<br/>" +
+                               $"Date: {firstEmail.CreatedAt:MMMM dd, yyyy HH:mm}<br/>" +
+                               $"Subject: {firstEmail.Subject}</p>" +
+                               $"<hr/>{firstEmail.BodyHtml}",
+                    BodyPlainText = $"---------- Forwarded message ----------\n" +
+                                   $"From: {firstEmail.FromEmailId}\n" +
+                                   $"Date: {firstEmail.CreatedAt:MMMM dd, yyyy HH:mm}\n" +
+                                   $"Subject: {firstEmail.Subject}\n\n" +
+                                   $"{firstEmail.BodyPlainText}",
+                    Direction = "Outgoing",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = username,
+                    InteractionId = request.InteractionId,
+                    IsActive = true
+                };
+
+                // Save with IsPendingSend = true and copy attachments
+                await _databaseService.SaveOutgoingEmailWithAttachmentsAsync(forwardedEmail, firstEmail.Id, isPendingSend: true);
+
+                // Record action
+                var action = new ActionRecord
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    InteractionId = request.InteractionId,
+                    ActionType = "Forward",
+                    Remarks = $"Forwarded to {forwardToEmail}. {request.Remarks}".Trim(),
+                    ActionDateTime = DateTime.UtcNow,
+                    PerformedByUserId = userId,
+                    PerformedByName = fullName,
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = username
+                };
+
+                await _databaseService.RecordActionAsync(action);
+
+                return Ok(new { message = "Email forwarded successfully", forwardedTo = forwardToEmail });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error forwarding email");
+                return StatusCode(500, new { message = "An error occurred while forwarding the email" });
+            }
+        }
+
         [HttpGet("interaction/{interactionId}")]
         public async Task<IActionResult> GetActionHistory(string interactionId)
         {

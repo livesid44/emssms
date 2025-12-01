@@ -397,8 +397,48 @@
     protected override async Task OnInitializedAsync()
     {
         await CheckRole();
+        await LoadSavedFilters();
         await LoadEmailConfigs();
         await LoadTickets();
+    }
+
+    private async Task LoadSavedFilters()
+    {
+        try
+        {
+            // Restore filters from local storage
+            statusFilter = await LocalStorage.GetItemAsync<string>("tickets_statusFilter") ?? "";
+            emailConfigFilter = await LocalStorage.GetItemAsync<int>("tickets_emailConfigFilter");
+            fromDate = await LocalStorage.GetItemAsync<DateTime?>("tickets_fromDate");
+            toDate = await LocalStorage.GetItemAsync<DateTime?>("tickets_toDate");
+            filterTicketId = await LocalStorage.GetItemAsync<string>("tickets_filterTicketId") ?? "";
+            filterName = await LocalStorage.GetItemAsync<string>("tickets_filterName") ?? "";
+            filterEmail = await LocalStorage.GetItemAsync<string>("tickets_filterEmail") ?? "";
+            filterSubject = await LocalStorage.GetItemAsync<string>("tickets_filterSubject") ?? "";
+            filterStatus = await LocalStorage.GetItemAsync<string>("tickets_filterStatus") ?? "";
+            filterAssigned = await LocalStorage.GetItemAsync<string>("tickets_filterAssigned") ?? "";
+            filterCreated = await LocalStorage.GetItemAsync<string>("tickets_filterCreated") ?? "";
+        }
+        catch { }
+    }
+
+    private async Task SaveFiltersToStorage()
+    {
+        try
+        {
+            await LocalStorage.SetItemAsync("tickets_statusFilter", statusFilter);
+            await LocalStorage.SetItemAsync("tickets_emailConfigFilter", emailConfigFilter);
+            await LocalStorage.SetItemAsync("tickets_fromDate", fromDate);
+            await LocalStorage.SetItemAsync("tickets_toDate", toDate);
+            await LocalStorage.SetItemAsync("tickets_filterTicketId", filterTicketId);
+            await LocalStorage.SetItemAsync("tickets_filterName", filterName);
+            await LocalStorage.SetItemAsync("tickets_filterEmail", filterEmail);
+            await LocalStorage.SetItemAsync("tickets_filterSubject", filterSubject);
+            await LocalStorage.SetItemAsync("tickets_filterStatus", filterStatus);
+            await LocalStorage.SetItemAsync("tickets_filterAssigned", filterAssigned);
+            await LocalStorage.SetItemAsync("tickets_filterCreated", filterCreated);
+        }
+        catch { }
     }
 
     private async Task CheckRole()
@@ -451,6 +491,9 @@
             totalCount = tickets.Count;
             ApplyClientFilters();
             currentPage = 1;
+            
+            // Save filters to storage
+            await SaveFiltersToStorage();
         }
         catch (HttpRequestException ex)
         {
@@ -466,7 +509,7 @@
         }
     }
 
-    private void ApplyClientFilters()
+    private async void ApplyClientFilters()
     {
         if (tickets == null)
         {
@@ -485,9 +528,12 @@
         ).ToList();
         
         currentPage = 1;
+        
+        // Save column filters to storage
+        await SaveFiltersToStorage();
     }
 
-    private void ClearColumnFilters()
+    private async Task ClearColumnFiltersAsync()
     {
         filterTicketId = "";
         filterName = "";
@@ -499,13 +545,18 @@
         ApplyClientFilters();
     }
 
+    private async void ClearColumnFilters()
+    {
+        await ClearColumnFiltersAsync();
+    }
+
     private async Task ClearFilters()
     {
         statusFilter = "";
         emailConfigFilter = 0;
         fromDate = null;
         toDate = null;
-        ClearColumnFilters();
+        await ClearColumnFiltersAsync();
         await LoadTickets();
     }
 

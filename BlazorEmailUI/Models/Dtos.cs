@@ -106,6 +106,13 @@ namespace BlazorEmailUI.Models
         public string BodyPlainText { get; set; } = "";
     }
 
+    public class ForwardEmailRequest
+    {
+        public string InteractionId { get; set; } = "";
+        public int ForwardToEmailConfigId { get; set; }
+        public string Remarks { get; set; } = "";
+    }
+
     // Dashboard DTOs
     public class DashboardSummaryDto
     {

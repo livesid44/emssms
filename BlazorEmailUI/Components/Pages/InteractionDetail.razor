@@ -176,15 +176,32 @@ else if (interaction != null)
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Action Type</label>
-                    <select class="form-select" @bind="actionType">
+                    <select class="form-select" @bind="actionType" @bind:after="OnActionTypeChanged">
                         <option value="">-- Select Action --</option>
                         <option value="Note">Add Note</option>
                         <option value="Forward">Forward</option>
                         <option value="Resolve">Resolve</option>
                         <option value="Close">Close</option>
                         <option value="Escalate">Escalate</option>
+                        <option value="Junk">Mark as Junk</option>
                     </select>
                 </div>
+                @if (actionType == "Forward")
+                {
+                    <div class="col-md-3">
+                        <label class="form-label">Forward To</label>
+                        <select class="form-select" @bind="forwardToEmailConfigId">
+                            <option value="0">-- Select Email --</option>
+                            @if (forwardEmailConfigs != null)
+                            {
+                                @foreach (var config in forwardEmailConfigs)
+                                {
+                                    <option value="@config.Id">@(!string.IsNullOrEmpty(config.EmailId) ? config.EmailId : config.MailboxUserPrincipalName)</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                }
                 <div class="col-md-3 d-flex align-items-end">
                     <button class="btn btn-success w-100" @onclick="RecordAction" disabled="@isRecordingAction">
                         @if (isRecordingAction)
@@ -438,6 +455,8 @@ else
     private int selectedSubDispositionId = 0;
     private string actionType = "";
     private string actionRemarks = "";
+    private int forwardToEmailConfigId = 0;
+    private List<EmailConfigFullDto>? forwardEmailConfigs;
 
     // Email modal
     private bool showEmailModal = false;
@@ -471,7 +490,8 @@ else
             LoadEmails(),
             LoadActionHistory(),
             LoadDispositions(),
-            LoadTemplates()
+            LoadTemplates(),
+            LoadForwardEmailConfigs()
         );
         isLoading = false;
     }
@@ -536,6 +556,26 @@ else
         }
     }
 
+    private async Task LoadForwardEmailConfigs()
+    {
+        try
+        {
+            forwardEmailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig");
+        }
+        catch
+        {
+            forwardEmailConfigs = new List<EmailConfigFullDto>();
+        }
+    }
+
+    private void OnActionTypeChanged()
+    {
+        if (actionType != "Forward")
+        {
+            forwardToEmailConfigId = 0;
+        }
+    }
+
     private void OnDispositionChanged()
     {
         if (selectedDispositionId > 0 && dispositions != null)
@@ -557,30 +597,52 @@ else
             return;
         }
 
+        // Validate Forward action requires an email to be selected
+        if (actionType == "Forward" && forwardToEmailConfigId == 0)
+        {
+            return;
+        }
+
         isRecordingAction = true;
         try
         {
-            var request = new RecordActionRequest
+            if (actionType == "Forward")
             {
-                InteractionId = Id,
-                ActionType = actionType,
-                DispositionId = selectedDispositionId > 0 ? selectedDispositionId : null,
-                SubDispositionId = selectedSubDispositionId > 0 ? selectedSubDispositionId : null,
-                Remarks = actionRemarks
-            };
+                // Forward email with attachments
+                var forwardRequest = new ForwardEmailRequest
+                {
+                    InteractionId = Id,
+                    ForwardToEmailConfigId = forwardToEmailConfigId,
+                    Remarks = actionRemarks
+                };
+                await ApiService.PostAsync("Actions/forward", forwardRequest);
+            }
+            else
+            {
+                var request = new RecordActionRequest
+                {
+                    InteractionId = Id,
+                    ActionType = actionType,
+                    DispositionId = selectedDispositionId > 0 ? selectedDispositionId : null,
+                    SubDispositionId = selectedSubDispositionId > 0 ? selectedSubDispositionId : null,
+                    Remarks = actionRemarks
+                };
 
-            await ApiService.PostAsync("Actions", request);
+                await ApiService.PostAsync("Actions", request);
+            }
 
             // Reset form
             selectedDispositionId = 0;
             selectedSubDispositionId = 0;
             actionType = "";
             actionRemarks = "";
+            forwardToEmailConfigId = 0;
             filteredSubDispositions = new List<SubDispositionDto>();
 
             // Reload data
             await LoadInteraction();
             await LoadActionHistory();
+            await LoadEmails();
         }
         catch (Exception ex)
         {

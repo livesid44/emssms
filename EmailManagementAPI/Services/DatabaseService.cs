@@ -394,6 +394,16 @@ namespace EmailManagementAPI.Services
             {
                 await UpdateInteractionStatusAsync(action.InteractionId, "Resolved", action.PerformedByName);
             }
+            // If action is Close, update interaction status
+            else if (action.ActionType == "Close")
+            {
+                await UpdateInteractionStatusAsync(action.InteractionId, "Closed", action.PerformedByName);
+            }
+            // If action is Junk, update interaction status to Junk
+            else if (action.ActionType == "Junk")
+            {
+                await UpdateInteractionStatusAsync(action.InteractionId, "Junk", action.PerformedByName);
+            }
         }
 
         private async Task UpdateInteractionStatusAsync(string interactionId, string status, string updatedBy)
@@ -1796,6 +1806,78 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@PerformedAt", GetIstTime());
             cmd.Parameters.AddWithValue("@Remarks", (object?)remarks ?? DBNull.Value);
             await cmd.ExecuteNonQueryAsync();
+        }
+
+        // Get email config by ID
+        public async Task<EmailConfigFullDto?> GetEmailConfigByIdAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, EmailId, TenantId, ClientId, ClientSecret, MailboxUserPrincipalName, IsActive, CreatedAt, UpdatedAt, CreatedBy, UpdatedBy
+                FROM dbo.EmailConfiguration WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new EmailConfigFullDto
+                {
+                    Id = reader.GetInt32(0),
+                    EmailId = reader.IsDBNull(1) ? "" : reader.GetString(1),
+                    TenantId = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    ClientId = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                    ClientSecret = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    MailboxUserPrincipalName = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    IsActive = reader.GetBoolean(6),
+                    CreatedAt = reader.IsDBNull(7) ? DateTime.MinValue : reader.GetDateTime(7),
+                    UpdatedAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8),
+                    CreatedBy = reader.IsDBNull(9) ? null : reader.GetString(9),
+                    UpdatedBy = reader.IsDBNull(10) ? null : reader.GetString(10)
+                };
+            }
+            return null;
+        }
+
+        // Save outgoing email with copied attachments
+        public async Task SaveOutgoingEmailWithAttachmentsAsync(EmailDump email, string sourceEmailId, bool isPendingSend = true)
+        {
+            using var conn = GetConnection();
+            
+            // First, insert the email
+            using var emailCmd = conn.CreateCommand();
+            emailCmd.CommandText = @"
+                INSERT INTO dbo.EmailDump (Id, MessageId, FromEmailId, ToEmailId, Subject, BodyHtml, BodyPlainText, 
+                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend)
+                VALUES (@Id, @MessageId, @FromEmailId, @ToEmailId, @Subject, @BodyHtml, @BodyPlainText, 
+                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend)";
+
+            emailCmd.Parameters.AddWithValue("@Id", email.Id);
+            emailCmd.Parameters.AddWithValue("@MessageId", Guid.NewGuid().ToString());
+            emailCmd.Parameters.AddWithValue("@FromEmailId", email.FromEmailId);
+            emailCmd.Parameters.AddWithValue("@ToEmailId", email.ToEmailId);
+            emailCmd.Parameters.AddWithValue("@Subject", email.Subject);
+            emailCmd.Parameters.AddWithValue("@BodyHtml", email.BodyHtml);
+            emailCmd.Parameters.AddWithValue("@BodyPlainText", email.BodyPlainText);
+            emailCmd.Parameters.AddWithValue("@Direction", "Outgoing");
+            emailCmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+            emailCmd.Parameters.AddWithValue("@CreatedBy", email.CreatedBy);
+            emailCmd.Parameters.AddWithValue("@InteractionId", email.InteractionId ?? (object)DBNull.Value);
+            emailCmd.Parameters.AddWithValue("@IsActive", true);
+            emailCmd.Parameters.AddWithValue("@IsPendingSend", isPendingSend ? 1 : 0);
+
+            await emailCmd.ExecuteNonQueryAsync();
+
+            // Copy attachments from source email
+            using var copyCmd = conn.CreateCommand();
+            copyCmd.CommandText = @"
+                INSERT INTO dbo.Attachments (Id, EmailDumpId, FileName, FileSize, ContentType, FilePath, CreatedAt)
+                SELECT NEWID(), @NewEmailId, FileName, FileSize, ContentType, FilePath, GETUTCDATE()
+                FROM dbo.Attachments WHERE EmailDumpId = @SourceEmailId";
+            copyCmd.Parameters.AddWithValue("@NewEmailId", email.Id);
+            copyCmd.Parameters.AddWithValue("@SourceEmailId", sourceEmailId);
+
+            await copyCmd.ExecuteNonQueryAsync();
         }
     }
 }

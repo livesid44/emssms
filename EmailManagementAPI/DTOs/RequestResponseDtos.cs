@@ -39,6 +39,13 @@ namespace EmailManagementAPI.DTOs
         public string BodyPlainText { get; set; } = "";
     }
 
+    public class ForwardEmailRequest
+    {
+        public string InteractionId { get; set; } = "";
+        public int ForwardToEmailConfigId { get; set; }
+        public string Remarks { get; set; } = "";
+    }
+
     public class InteractionDto
     {
         public string Id { get; set; } = "";
