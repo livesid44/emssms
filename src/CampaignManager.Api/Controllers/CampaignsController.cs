@@ -283,8 +283,36 @@ public class CampaignsController : ControllerBase
                 return BadRequest(new BulkLeadUploadResult { Errors = new List<string> { "No data rows found in Excel file" } });
             }
 
-            var request = new BulkLeadUploadRequest { Leads = leads };
-            var result = await _leadService.BulkUploadLeadsAsync(id, request);
+            // Directly create leads from the parsed Excel data
+            var result = new BulkLeadUploadResult { TotalCount = leads.Count };
+            var leadEntities = new List<CampaignLead>();
+
+            foreach (var leadData in leads)
+            {
+                try
+                {
+                    var lead = new CampaignLead
+                    {
+                        CampaignId = id,
+                        Data = System.Text.Json.JsonSerializer.Serialize(leadData),
+                        Status = LeadStatus.Queued,
+                        EmailStatus = LeadEmailStatus.Pending,
+                        CallStatus = LeadCallStatus.Pending,
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    leadEntities.Add(lead);
+                    result.SuccessCount++;
+                }
+                catch (Exception ex)
+                {
+                    result.FailedCount++;
+                    result.Errors.Add($"Error processing lead: {ex.Message}");
+                }
+            }
+
+            await _unitOfWork.Repository<CampaignLead>().AddRangeAsync(leadEntities);
+            await _unitOfWork.SaveChangesAsync();
+            
             return Ok(result);
         }
         catch (Exception ex)
@@ -464,6 +492,134 @@ public class CampaignsController : ControllerBase
             { 
                 Success = false, 
                 Message = $"Error testing SendGrid API: {ex.Message}",
+                Details = ex.ToString()
+            });
+        }
+    }
+
+    /// <summary>
+    /// Test Voice API configuration by making a test call
+    /// </summary>
+    [HttpPost("{id:guid}/test-voice")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<TestApiResponse>> TestVoiceApi(Guid id, [FromBody] TestApiRequest request)
+    {
+        try
+        {
+            var campaign = await _campaignService.GetByIdAsync(id);
+            if (campaign == null)
+            {
+                return NotFound(new TestApiResponse { Success = false, Message = "Campaign not found" });
+            }
+
+            var apiConfig = campaign.ApiConfig;
+            if (apiConfig == null || string.IsNullOrEmpty(apiConfig.WebExApiEndpoint))
+            {
+                return BadRequest(new TestApiResponse { Success = false, Message = "Voice API endpoint not configured" });
+            }
+
+            if (string.IsNullOrEmpty(request.TestPhone))
+            {
+                return BadRequest(new TestApiResponse { Success = false, Message = "Test phone number required" });
+            }
+
+            // Build request body from template
+            var requestBody = apiConfig.VoiceRequestTemplate ?? "{}";
+            
+            // Replace placeholders with test values
+            requestBody = requestBody.Replace("{{LeadId}}", "TEST-LEAD-ID");
+            foreach (var field in campaign.Fields)
+            {
+                if (field.UseForVoice)
+                {
+                    requestBody = requestBody.Replace("{{" + field.FieldName + "}}", request.TestPhone);
+                }
+                else
+                {
+                    requestBody = requestBody.Replace("{{" + field.FieldName + "}}", $"Test-{field.FieldName}");
+                }
+            }
+
+            // Make HTTP request
+            using var httpClient = new HttpClient();
+            
+            // Add auth header
+            if (!string.IsNullOrEmpty(apiConfig.WebExAuthToken))
+            {
+                httpClient.DefaultRequestHeaders.Authorization = 
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiConfig.WebExAuthToken);
+            }
+
+            // Add custom headers
+            if (!string.IsNullOrEmpty(apiConfig.VoiceHeaders))
+            {
+                try
+                {
+                    var headers = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(apiConfig.VoiceHeaders);
+                    if (headers != null)
+                    {
+                        foreach (var header in headers)
+                        {
+                            httpClient.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+                        }
+                    }
+                }
+                catch { /* Ignore header parsing errors */ }
+            }
+
+            var content = new StringContent(requestBody, System.Text.Encoding.UTF8, "application/json");
+            var method = (apiConfig.VoiceHttpMethod?.ToUpperInvariant() ?? "POST") switch
+            {
+                "PUT" => HttpMethod.Put,
+                "PATCH" => HttpMethod.Patch,
+                _ => HttpMethod.Post
+            };
+
+            var httpRequest = new HttpRequestMessage(method, apiConfig.WebExApiEndpoint) { Content = content };
+            var response = await httpClient.SendAsync(httpRequest);
+            var responseBody = await response.Content.ReadAsStringAsync();
+
+            // Log the test
+            var log = new SchedulerLog
+            {
+                CampaignId = id,
+                LogType = response.IsSuccessStatusCode ? SchedulerLogType.ApiTestSuccess : SchedulerLogType.ApiTestFailed,
+                Channel = "Voice",
+                Status = response.IsSuccessStatusCode ? "Success" : "Failed",
+                Message = response.IsSuccessStatusCode ? $"Test voice call initiated to {request.TestPhone}" : "Voice API test failed",
+                Details = $"HTTP {(int)response.StatusCode}: {responseBody}"
+            };
+            await _unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await _unitOfWork.SaveChangesAsync();
+
+            return Ok(new TestApiResponse
+            {
+                Success = response.IsSuccessStatusCode,
+                Message = response.IsSuccessStatusCode 
+                    ? $"Voice API test successful for {request.TestPhone}" 
+                    : $"Voice API returned: {response.StatusCode}",
+                Details = $"Request: {requestBody}",
+                ApiResponse = responseBody
+            });
+        }
+        catch (Exception ex)
+        {
+            var log = new SchedulerLog
+            {
+                CampaignId = id,
+                LogType = SchedulerLogType.ApiTestFailed,
+                Channel = "Voice",
+                Status = "Error",
+                Message = "Exception during voice API test",
+                Details = ex.Message
+            };
+            await _unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await _unitOfWork.SaveChangesAsync();
+
+            return BadRequest(new TestApiResponse
+            {
+                Success = false,
+                Message = $"Error testing Voice API: {ex.Message}",
                 Details = ex.ToString()
             });
         }
