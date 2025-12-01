@@ -12,6 +12,24 @@
     </button>
 </div>
 
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show position-fixed" role="alert" 
+         style="top: 80px; right: 20px; z-index: 1050; min-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+        <strong><i class="bi bi-check-circle me-2"></i>Success!</strong> @successMessage
+        <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show position-fixed" role="alert"
+         style="top: 80px; right: 20px; z-index: 1050; min-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+        <strong><i class="bi bi-exclamation-circle me-2"></i>Error!</strong> @errorMessage
+        <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+    </div>
+}
+
 @if (isLoading)
 {
     <div class="d-flex justify-content-center">
@@ -172,6 +190,8 @@ else
     private bool showCreateModal = false;
     private bool isCreating = false;
     private CreateCampaignRequest newCampaign = new() { Channels = ChannelType.Email };
+    private string? successMessage;
+    private string? errorMessage;
 
     protected override async Task OnInitializedAsync()
     {
@@ -190,6 +210,29 @@ else
         {
             isLoading = false;
         }
+    }
+
+    private void ClearMessages()
+    {
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private async Task ShowSuccessMessage(string message)
+    {
+        ClearMessages();
+        successMessage = message;
+        StateHasChanged();
+        await Task.Delay(3000);
+        successMessage = null;
+        StateHasChanged();
+    }
+
+    private void ShowErrorMessage(string message)
+    {
+        ClearMessages();
+        errorMessage = message;
+        StateHasChanged();
     }
 
     private void ShowCreateModal()
@@ -231,14 +274,22 @@ else
         isCreating = true;
         try
         {
-            var result = await ApiService.PostAsync<ApiResponse<CampaignDto>>("campaigns", newCampaign);
+            var (result, error) = await ApiService.PostWithErrorAsync<ApiResponse<CampaignDto>>("campaigns", newCampaign);
             if (result?.Success == true)
             {
                 showCreateModal = false;
                 await LoadCampaigns();
+                _ = ShowSuccessMessage("Campaign created successfully!");
+            }
+            else
+            {
+                ShowErrorMessage(error ?? "Failed to create campaign. Please select a tenant first if you are a SuperAdmin.");
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error: {ex.Message}");
+        }
         finally
         {
             isCreating = false;

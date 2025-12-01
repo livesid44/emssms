@@ -28,6 +28,13 @@
                 </div>
             </div>
         }
+        else if (!string.IsNullOrEmpty(loadError))
+        {
+            <div class="alert alert-warning" role="alert">
+                <h5 class="alert-heading">Unable to Load Dashboard</h5>
+                <p class="mb-0">@loadError</p>
+            </div>
+        }
         else if (summary != null)
         {
             <div class="row">
@@ -175,26 +182,43 @@
 @code {
     private DashboardSummaryDto? summary;
     private bool isLoading = true;
+    private string? loadError;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadDashboard();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Check if we need to reload after tenant selection (page was force-refreshed)
+        if (firstRender && summary == null && !isLoading)
+        {
+            await LoadDashboard();
+            StateHasChanged();
+        }
+    }
+
     private async Task LoadDashboard()
     {
         isLoading = true;
+        loadError = null;
         try
         {
             summary = await ApiService.GetAsync<DashboardSummaryDto>("dashboard/summary");
+            if (summary == null)
+            {
+                loadError = "Unable to load dashboard data. Please select a tenant if you are a SuperAdmin.";
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error - show empty state
+            loadError = $"Error loading dashboard: {ex.Message}";
         }
         finally
         {
             isLoading = false;
+            StateHasChanged();
         }
     }
 
