@@ -99,10 +99,24 @@ public class LeadService : ILeadService
         {
             try
             {
+                // Convert JsonElement values to proper .NET types
+                var normalizedData = new Dictionary<string, object?>();
+                foreach (var kvp in leadData)
+                {
+                    if (kvp.Value is JsonElement jsonElement)
+                    {
+                        normalizedData[kvp.Key] = ConvertJsonElement(jsonElement);
+                    }
+                    else
+                    {
+                        normalizedData[kvp.Key] = kvp.Value;
+                    }
+                }
+
                 var lead = new CampaignLead
                 {
                     CampaignId = campaignId,
-                    Data = JsonSerializer.Serialize(leadData),
+                    Data = JsonSerializer.Serialize(normalizedData),
                     Status = LeadStatus.Queued,
                     EmailStatus = LeadEmailStatus.Pending,
                     CallStatus = LeadCallStatus.Pending,
@@ -123,6 +137,21 @@ public class LeadService : ILeadService
         await _unitOfWork.SaveChangesAsync();
 
         return result;
+    }
+
+    private static object? ConvertJsonElement(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt64(out var l) ? l : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null,
+            JsonValueKind.Object => JsonSerializer.Deserialize<Dictionary<string, object?>>(element.GetRawText()),
+            JsonValueKind.Array => JsonSerializer.Deserialize<List<object?>>(element.GetRawText()),
+            _ => element.GetRawText()
+        };
     }
 
     public async Task<ApiResponse<LeadDto>> UpdateLeadStatusAsync(Guid leadId, LeadStatus status)
