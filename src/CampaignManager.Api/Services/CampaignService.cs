@@ -201,6 +201,8 @@ public class CampaignService : ICampaignService
             FieldType = request.FieldType,
             IsRequired = request.IsRequired,
             DisplayOrder = request.DisplayOrder,
+            UseForEmail = request.UseForEmail,
+            UseForVoice = request.UseForVoice,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -353,7 +355,9 @@ public class CampaignService : ICampaignService
             DisplayName = field.DisplayName,
             FieldType = field.FieldType,
             IsRequired = field.IsRequired,
-            DisplayOrder = field.DisplayOrder
+            DisplayOrder = field.DisplayOrder,
+            UseForEmail = field.UseForEmail,
+            UseForVoice = field.UseForVoice
         };
     }
 
