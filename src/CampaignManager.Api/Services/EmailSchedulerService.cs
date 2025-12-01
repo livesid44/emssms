@@ -139,7 +139,29 @@ public class EmailSchedulerService : BackgroundService
                     lead.EmailSentAt = DateTime.UtcNow;
                     _logger.LogInformation("Email sent successfully for lead {LeadId}", lead.Id);
                     
-                    // Log success
+                    // Get recipient email for logging
+                    string? recipientEmail = null;
+                    if (!string.IsNullOrEmpty(lead.Data))
+                    {
+                        try
+                        {
+                            var data = JsonSerializer.Deserialize<Dictionary<string, string>>(lead.Data);
+                            if (data != null)
+                            {
+                                foreach (var field in fieldList.Where(f => f.FieldType == FieldType.Email))
+                                {
+                                    if (data.TryGetValue(field.FieldName, out var email))
+                                    {
+                                        recipientEmail = email;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                    
+                    // Log success with recipient info
                     var successLog = new SchedulerLog
                     {
                         CampaignId = campaign.Id,
@@ -147,7 +169,8 @@ public class EmailSchedulerService : BackgroundService
                         LogType = SchedulerLogType.EmailSent,
                         Channel = "Email",
                         Status = "Success",
-                        Message = "Email sent successfully"
+                        Message = "Email sent successfully",
+                        Details = $"Sent to: {recipientEmail ?? "unknown"}"
                     };
                     await unitOfWork.Repository<SchedulerLog>().AddAsync(successLog);
                 }
