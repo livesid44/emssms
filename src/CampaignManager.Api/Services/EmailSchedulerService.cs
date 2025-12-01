@@ -119,6 +119,11 @@ public class EmailSchedulerService : BackgroundService
         var fields = await unitOfWork.Repository<CampaignField>()
             .FindAsync(f => f.CampaignId == campaign.Id);
         var fieldList = fields.ToList();
+        
+        // Log field info for debugging
+        var emailFields = fieldList.Where(f => f.UseForEmail).Select(f => f.FieldName).ToList();
+        _logger.LogInformation("Campaign {CampaignId} has {FieldCount} fields, {EmailFieldCount} marked for email: [{EmailFields}]", 
+            campaign.Id, fieldList.Count, emailFields.Count, string.Join(", ", emailFields));
 
         var client = new SendGridClient(apiConfig.SendGridApiKey);
 
@@ -253,11 +258,17 @@ public class EmailSchedulerService : BackgroundService
                 leadData = new Dictionary<string, string>();
             }
         }
+        
+        // Debug log for lead data
+        _logger.LogDebug("Lead {LeadId} data keys: [{Keys}]", lead.Id, string.Join(", ", leadData.Keys));
 
         // Get email address from lead data
         // First try to find field marked with UseForEmail
         string? toEmail = null;
-        foreach (var field in fields.Where(f => f.UseForEmail))
+        var emailFieldsForLead = fields.Where(f => f.UseForEmail).ToList();
+        _logger.LogDebug("Looking for email in {Count} fields marked UseForEmail", emailFieldsForLead.Count);
+        
+        foreach (var field in emailFieldsForLead)
         {
             if (leadData.TryGetValue(field.FieldName, out var email) && !string.IsNullOrEmpty(email))
             {
