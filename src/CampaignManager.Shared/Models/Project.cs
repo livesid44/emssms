@@ -3,6 +3,16 @@ using System.ComponentModel.DataAnnotations;
 namespace CampaignManager.Shared.Models;
 
 /// <summary>
+/// Authentication type for a tenant
+/// </summary>
+public enum AuthenticationType
+{
+    Password = 0,
+    SAML = 1,
+    LDAP = 2
+}
+
+/// <summary>
 /// Represents a tenant/project in the multi-tenant system
 /// </summary>
 public class Project
@@ -18,6 +28,39 @@ public class Project
     public string? Description { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    // Authentication settings
+    public AuthenticationType AuthenticationType { get; set; } = AuthenticationType.Password;
+    
+    // LDAP Configuration
+    [MaxLength(500)]
+    public string? LdapServer { get; set; }
+    
+    public int? LdapPort { get; set; }
+    
+    [MaxLength(500)]
+    public string? LdapBaseDn { get; set; }
+    
+    [MaxLength(200)]
+    public string? LdapBindUser { get; set; }
+    
+    [MaxLength(500)]
+    public string? LdapBindPassword { get; set; }
+    
+    public bool LdapUseSsl { get; set; } = true;
+    
+    // SAML Configuration
+    [MaxLength(1000)]
+    public string? SamlEntityId { get; set; }
+    
+    [MaxLength(1000)]
+    public string? SamlMetadataUrl { get; set; }
+    
+    [MaxLength(1000)]
+    public string? SamlSsoUrl { get; set; }
+    
+    [MaxLength(5000)]
+    public string? SamlCertificate { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

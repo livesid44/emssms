@@ -3,6 +3,7 @@ using CampaignManager.Api.Services;
 using CampaignManager.Data.Repositories;
 using CampaignManager.Shared.DTOs;
 using CampaignManager.Shared.Models;
+using ClosedXML.Excel;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -228,6 +229,61 @@ public class CampaignsController : ControllerBase
     {
         var result = await _leadService.GetQueueStatusAsync(id);
         return Ok(result);
+    }
+
+    /// <summary>
+    /// Download a sample Excel template with campaign fields as headers
+    /// </summary>
+    [HttpGet("{id:guid}/template")]
+    public async Task<IActionResult> DownloadTemplate(Guid id)
+    {
+        var campaign = await _campaignService.GetByIdAsync(id);
+        if (campaign == null)
+        {
+            return NotFound();
+        }
+
+        using var workbook = new ClosedXML.Excel.XLWorkbook();
+        var worksheet = workbook.Worksheets.Add("Leads");
+        
+        // Add headers from campaign fields
+        var fields = campaign.Fields.OrderBy(f => f.DisplayOrder).ToList();
+        for (int i = 0; i < fields.Count; i++)
+        {
+            var cell = worksheet.Cell(1, i + 1);
+            cell.Value = fields[i].FieldName;
+            cell.Style.Font.Bold = true;
+            cell.Style.Fill.BackgroundColor = ClosedXML.Excel.XLColor.LightBlue;
+            
+            // Add comment with field info
+            cell.CreateComment().AddText($"{fields[i].DisplayName}\nType: {fields[i].FieldType}\n{(fields[i].IsRequired ? "Required" : "Optional")}");
+            
+            // Auto-fit column width
+            worksheet.Column(i + 1).Width = Math.Max(15, fields[i].FieldName.Length + 5);
+        }
+        
+        // Add sample row with placeholder data
+        for (int i = 0; i < fields.Count; i++)
+        {
+            var field = fields[i];
+            var sampleValue = field.FieldType switch
+            {
+                FieldType.Email => "example@email.com",
+                FieldType.Phone => "+1234567890",
+                FieldType.Number => "123",
+                FieldType.Date => DateTime.Now.ToString("yyyy-MM-dd"),
+                FieldType.Boolean => "true",
+                _ => $"Sample {field.DisplayName}"
+            };
+            worksheet.Cell(2, i + 1).Value = sampleValue;
+        }
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        stream.Position = 0;
+        
+        var fileName = $"{campaign.Name.Replace(" ", "_")}_Template.xlsx";
+        return File(stream.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
     private Guid? GetCurrentUserId()

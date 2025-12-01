@@ -149,8 +149,11 @@ using (var scope = app.Services.CreateScope())
         // Verify CampaignLead table schema for new status columns
         var leadQuery = await dbContext.CampaignLeads.Take(1).Select(l => new { l.Id, l.EmailStatus, l.CallStatus, l.EmailAttempts, l.CallAttempts }).ToListAsync();
         
-        logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads.", 
-            userQuery.Count, campaignQuery.Count, leadQuery.Count);
+        // Verify Project table schema for new authentication columns
+        var projectQuery = await dbContext.Projects.Take(1).Select(p => new { p.Id, p.AuthenticationType, p.LdapServer, p.SamlEntityId }).ToListAsync();
+        
+        logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads, {ProjectCount} projects.", 
+            userQuery.Count, campaignQuery.Count, leadQuery.Count, projectQuery.Count);
     }
     catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Message.Contains("Invalid column name") || ex.Message.Contains("Invalid object name"))
     {
