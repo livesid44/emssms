@@ -62,9 +62,9 @@
                         </button>
                         
                         @* Notification Bell *@
-                        <div class="dropdown">
+                        <div class="notification-wrapper position-relative">
                             <button class="btn btn-link text-decoration-none position-relative p-2" type="button" 
-                                    data-bs-toggle="dropdown" @onclick="LoadNotifications">
+                                    @onclick="ToggleNotifications" @onclick:stopPropagation="true">
                                 <i class="bi bi-bell fs-5" style="color: var(--primary-text);"></i>
                                 @if (_notificationCount > 0)
                                 {
@@ -73,39 +73,41 @@
                                     </span>
                                 }
                             </button>
-                            <div class="dropdown-menu dropdown-menu-end notification-dropdown" style="width: 320px; max-height: 400px; overflow-y: auto;">
-                                <div class="dropdown-header d-flex justify-content-between align-items-center">
-                                    <strong>Notifications</strong>
+                            @if (_showNotifications)
+                            {
+                                <div class="notification-dropdown show" style="position: absolute; right: 0; top: 100%; width: 320px; max-height: 400px; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 1050;">
+                                    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                                        <strong>Notifications</strong>
+                                        @if (_notifications.Any())
+                                        {
+                                            <button class="btn btn-link btn-sm p-0" @onclick="ClearNotifications">Clear All</button>
+                                        }
+                                    </div>
                                     @if (_notifications.Any())
                                     {
-                                        <button class="btn btn-link btn-sm p-0" @onclick="ClearNotifications">Clear All</button>
-                                    }
-                                </div>
-                                <div class="dropdown-divider"></div>
-                                @if (_notifications.Any())
-                                {
-                                    @foreach (var notif in _notifications.Take(10))
-                                    {
-                                        <div class="dropdown-item notification-item @(notif.IsRead ? "" : "bg-light")">
-                                            <div class="d-flex align-items-start">
-                                                <i class="bi @GetNotificationIcon(notif.Type) me-2 mt-1 @GetNotificationIconColor(notif.Type)"></i>
-                                                <div class="flex-grow-1">
-                                                    <div class="small fw-semibold">@notif.Title</div>
-                                                    <div class="small text-muted">@notif.Message</div>
-                                                    <div class="small text-muted">@notif.CreatedAt.ToString("MMM dd, HH:mm")</div>
+                                        @foreach (var notif in _notifications.Take(10))
+                                        {
+                                            <div class="p-3 border-bottom @(notif.IsRead ? "" : "bg-light")">
+                                                <div class="d-flex align-items-start">
+                                                    <i class="bi @GetNotificationIcon(notif.Type) me-2 mt-1 @GetNotificationIconColor(notif.Type)"></i>
+                                                    <div class="flex-grow-1">
+                                                        <div class="small fw-semibold">@notif.Title</div>
+                                                        <div class="small text-muted">@notif.Message</div>
+                                                        <div class="small text-muted">@notif.CreatedAt.ToString("MMM dd, HH:mm")</div>
+                                                    </div>
                                                 </div>
                                             </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <div class="text-center text-muted py-4">
+                                            <i class="bi bi-bell-slash fs-4 d-block mb-2"></i>
+                                            No notifications
                                         </div>
                                     }
-                                }
-                                else
-                                {
-                                    <div class="dropdown-item text-center text-muted py-3">
-                                        <i class="bi bi-bell-slash fs-4 d-block mb-2"></i>
-                                        No notifications
-                                    </div>
-                                }
-                            </div>
+                                </div>
+                            }
                         </div>
                         <span class="secondarytextcolor d-none d-md-inline">Welcome, @context.User.Identity?.Name</span>
                         <button class="btn btn-primary btn-sm" @onclick="Logout">Logout</button>
@@ -137,6 +139,7 @@
     private bool _isSuperAdmin = false;
     private bool _sidebarCollapsed = false;
     private bool _isDarkMode = false;
+    private bool _showNotifications = false;
     private int _notificationCount = 0;
     private List<NotificationItem> _notifications = new();
 
@@ -249,6 +252,15 @@
         await JSRuntime.InvokeVoidAsync("localStorage.setItem", "sidebarCollapsed", _sidebarCollapsed.ToString().ToLower());
     }
 
+    private async Task ToggleNotifications()
+    {
+        _showNotifications = !_showNotifications;
+        if (_showNotifications)
+        {
+            await LoadNotifications();
+        }
+    }
+
     private async Task LoadNotifications()
     {
         try
@@ -298,6 +310,7 @@
             n.IsRead = true;
         }
         _notificationCount = 0;
+        _showNotifications = false;
         StateHasChanged();
     }
 
