@@ -2,6 +2,7 @@
 @inject IAuthService AuthService
 @inject IApiService ApiService
 @inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
 @using CampaignManager.Shared.DTOs
 @using CampaignManager.Shared.Models
 
@@ -9,11 +10,18 @@
     <Authorized>
         <div class="dashboard">
             <!-- SIDEBAR -->
-            <div class="sidebar">
+            <div class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
                 <div class="logo-area d-flex align-items-center justify-content-between">
-                    <img src="images/protonect_logo_white.png" alt="logo" class="logo">
-                    <button class="btn btn-link text-white d-md-none" @onclick="ToggleSidebar">
-                        <i class="bi bi-list fs-4"></i>
+                    @if (!_sidebarCollapsed)
+                    {
+                        <img src="images/protonect_logo_white.png" alt="logo" class="logo">
+                    }
+                    else
+                    {
+                        <img src="images/protonect_logo_white.png" alt="logo" style="width: 40px;">
+                    }
+                    <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(_sidebarCollapsed ? "Expand menu" : "Collapse menu")">
+                        <i class="bi @(_sidebarCollapsed ? "bi-chevron-right" : "bi-chevron-left")"></i>
                     </button>
                 </div>
                 <NavMenu />
@@ -23,9 +31,6 @@
             <div class="main">
                 <div class="dashboard_header d-flex justify-content-between align-items-center px-4">
                     <div class="d-flex align-items-center">
-                        <button class="btn btn-link text-dark me-3 d-md-none" @onclick="ToggleSidebar">
-                            <i class="bi bi-list fs-4"></i>
-                        </button>
                         @if (_isSuperAdmin)
                         {
                             <div class="tenant-selector d-flex align-items-center">
@@ -49,15 +54,21 @@
                             </div>
                         }
                     </div>
-                    <div class="d-flex align-items-center">
+                    <div class="d-flex align-items-center gap-2">
+                        @* Theme Toggle *@
+                        <button class="theme-toggle" @onclick="ToggleTheme" title="Toggle theme">
+                            <i class="bi @(_isDarkMode ? "bi-sun-fill" : "bi-moon-fill")"></i>
+                            <span class="d-none d-md-inline">@(_isDarkMode ? "Light" : "Dark")</span>
+                        </button>
+                        
                         @* Notification Bell *@
-                        <div class="dropdown me-3">
-                            <button class="btn btn-link text-dark position-relative" type="button" 
+                        <div class="dropdown">
+                            <button class="btn btn-link text-decoration-none position-relative p-2" type="button" 
                                     data-bs-toggle="dropdown" @onclick="LoadNotifications">
-                                <i class="bi bi-bell fs-5"></i>
+                                <i class="bi bi-bell fs-5" style="color: var(--primary-text);"></i>
                                 @if (_notificationCount > 0)
                                 {
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 10px;">
                                         @(_notificationCount > 9 ? "9+" : _notificationCount.ToString())
                                     </span>
                                 }
@@ -96,7 +107,7 @@
                                 }
                             </div>
                         </div>
-                        <span class="me-3 secondarytextcolor d-none d-md-inline">Welcome, @context.User.Identity?.Name</span>
+                        <span class="secondarytextcolor d-none d-md-inline">Welcome, @context.User.Identity?.Name</span>
                         <button class="btn btn-primary btn-sm" @onclick="Logout">Logout</button>
                     </div>
                 </div>
@@ -125,6 +136,7 @@
     private string? _selectedProjectName;
     private bool _isSuperAdmin = false;
     private bool _sidebarCollapsed = false;
+    private bool _isDarkMode = false;
     private int _notificationCount = 0;
     private List<NotificationItem> _notifications = new();
 
@@ -132,6 +144,41 @@
     {
         await LoadUserContext();
         await LoadNotifications();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Load saved theme preference
+            try
+            {
+                var savedTheme = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "theme");
+                if (savedTheme == "dark")
+                {
+                    _isDarkMode = true;
+                    await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.setAttribute('data-theme', 'dark')");
+                    StateHasChanged();
+                }
+                
+                // Load sidebar state
+                var sidebarState = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "sidebarCollapsed");
+                if (sidebarState == "true")
+                {
+                    _sidebarCollapsed = true;
+                    StateHasChanged();
+                }
+            }
+            catch { }
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        _isDarkMode = !_isDarkMode;
+        var theme = _isDarkMode ? "dark" : "light";
+        await JSRuntime.InvokeVoidAsync("localStorage.setItem", "theme", theme);
+        await JSRuntime.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{theme}')");
     }
 
     private async Task LoadUserContext()
@@ -196,9 +243,10 @@
         }
     }
 
-    private void ToggleSidebar()
+    private async Task ToggleSidebar()
     {
         _sidebarCollapsed = !_sidebarCollapsed;
+        await JSRuntime.InvokeVoidAsync("localStorage.setItem", "sidebarCollapsed", _sidebarCollapsed.ToString().ToLower());
     }
 
     private async Task LoadNotifications()

@@ -14,6 +14,7 @@ public interface IApiService
     Task<bool> DeleteAsync(string endpoint);
     Task<(T? Result, string? ErrorMessage)> PostWithErrorAsync<T>(string endpoint, object? data = null);
     Task<(T? Result, string? ErrorMessage)> PutWithErrorAsync<T>(string endpoint, object? data = null);
+    string GetBaseUrl();
 }
 
 public class ApiService : IApiService
@@ -25,6 +26,11 @@ public class ApiService : IApiService
     {
         _httpClient = httpClient;
         _localStorage = localStorage;
+    }
+
+    public string GetBaseUrl()
+    {
+        return _httpClient.BaseAddress?.ToString().TrimEnd('/') + "/api" ?? "/api";
     }
 
     private async Task SetHeadersAsync()

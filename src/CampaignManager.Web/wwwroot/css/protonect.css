@@ -3,17 +3,38 @@
 ----------------------------------- */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@100..1000&display=swap');
 
-:root {
+/* Light Theme (Default) */
+:root, [data-theme="light"] {
     --primary-text: #111827;
     --secondary-text: #6B7280;
-
     --primary-color: #5F46F8;
     --primary-hover: #60CDFF;
-
     --border-light: #E5E7EB;
     --scroll-track: #f0f0f0;
     --scroll-thumb: #bdbdbd;
     --scroll-thumb-hover: #9e9e9e;
+    --bg-main: #f8f9fa;
+    --bg-card: #ffffff;
+    --bg-sidebar: #111827;
+    --text-sidebar: #6B7280;
+    --text-sidebar-active: #ffffff;
+}
+
+/* Dark Theme */
+[data-theme="dark"] {
+    --primary-text: #e5e7eb;
+    --secondary-text: #9ca3af;
+    --primary-color: #5F46F8;
+    --primary-hover: #60CDFF;
+    --border-light: #374151;
+    --scroll-track: #1f2937;
+    --scroll-thumb: #4b5563;
+    --scroll-thumb-hover: #6b7280;
+    --bg-main: #1f2937;
+    --bg-card: #111827;
+    --bg-sidebar: #030712;
+    --text-sidebar: #9ca3af;
+    --text-sidebar-active: #ffffff;
 }
 
 /* -----------------------------------
@@ -37,6 +58,7 @@ body {
     color: var(--primary-text);
     height: 100%;
     overflow-x: hidden;
+    background-color: var(--bg-main);
 }
 
 a {
@@ -243,27 +265,90 @@ a.forgot-pass {
 .dashboard_header{
     height: 80px;
     border-bottom: 1px solid var(--border-light);
+    background-color: var(--bg-card);
 }
 
 .dashboard_body{
-    padding:30px
+    padding:30px;
+    background-color: var(--bg-main);
 }
 .main{
-    width: 82%;
+    flex: 1;
     height: 100vh;
     overflow-y: auto;
+}
+
+/* Theme Toggle */
+.theme-toggle {
+    background: transparent;
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--primary-text);
+    transition: all 0.2s;
+}
+
+.theme-toggle:hover {
+    background: var(--border-light);
+}
+
+.theme-toggle i {
+    font-size: 16px;
 }
 /* -----------------------------------
    SIDEBAR LAYOUT
 ----------------------------------- */
 
 .sidebar {
-    width: 18%;
-    background-color: #111827;
+    width: 240px;
+    min-width: 240px;
+    background-color: var(--bg-sidebar);
     height: 100vh;
     overflow: auto;
     padding: 20px;
     color: white;
+    transition: all 0.3s ease;
+}
+
+.sidebar.collapsed {
+    width: 70px;
+    min-width: 70px;
+    padding: 20px 10px;
+}
+
+.sidebar.collapsed .logo {
+    width: 40px;
+}
+
+.sidebar.collapsed .sb_nav_item span {
+    display: none;
+}
+
+.sidebar.collapsed .sb_nav_item {
+    justify-content: center;
+    padding: 12px 8px;
+}
+
+.sidebar.collapsed .sb_nav_item svg:last-child {
+    display: none;
+}
+
+.sidebar-toggle {
+    background: transparent;
+    border: none;
+    color: white;
+    cursor: pointer;
+    padding: 8px;
+    border-radius: 6px;
+    transition: background 0.2s;
+}
+
+.sidebar-toggle:hover {
+    background: rgba(255,255,255,0.1);
 }
 
 .logo-area {
@@ -272,8 +357,9 @@ a.forgot-pass {
 }
 
 .logo {
-    width: 200px;
+    width: 180px;
     display: block;
+    transition: width 0.3s ease;
 }
 
 .menu {
@@ -285,7 +371,7 @@ a.forgot-pass {
 .sb_nav_item {
     padding: 12px;
     border-radius: 8px;
-    color: var(--secondary-text);
+    color: var(--text-sidebar);
     cursor: pointer;
     font-size: 14px;
     line-height: 100%;
@@ -293,19 +379,25 @@ a.forgot-pass {
     align-items: center;
     margin-top: 18px;
     text-decoration: none;
+    transition: all 0.2s ease;
 }
 
 .sb_nav_item.active {   
    background-color: #5F46F8;
-    color: white;
+    color: var(--text-sidebar-active);
 }
 
+.sb_nav_item:hover {
+    background-color: rgba(95, 70, 248, 0.3);
+    color: var(--text-sidebar-active);
+}
 
 .sb_nav_item span{
 padding: 0px 10px;
 }
 .sb_nav_item svg {
-    fill: var(--secondary-text);
+    fill: currentColor;
+    min-width: 20px;
 }
 
 .sb_nav_item_dropdown_item {
@@ -348,8 +440,9 @@ padding: 0px 10px;
     padding: 37px;
     border-radius: 12px;
     box-shadow: 0px 4px 25px rgba(0,0,0,0.05);
-    background-color: #ffffff;
-    box-shadow: 0px 10px 36px 0px #1118272b;
+    background-color: var(--bg-card);
+    box-shadow: 0px 10px 36px 0px rgba(17, 24, 39, 0.17);
+    color: var(--primary-text);
 }
 
 
@@ -361,15 +454,87 @@ padding: 0px 10px;
 
 .db_cards{ 
     border-radius: 12px;
-    background-color: #ffffff;
-    box-shadow: 0px 10px 36px 0px #11182717;
+    background-color: var(--bg-card);
+    box-shadow: 0px 10px 36px 0px rgba(17, 24, 39, 0.09);
     padding: 16px;
+    color: var(--primary-text);
 }
 
 
 .grid_text{
     font-size: 14px;
     font-weight: 400;
+}
+
+/* Notification dropdown */
+.notification-dropdown {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-light);
+}
+
+.notification-dropdown .dropdown-header {
+    color: var(--primary-text);
+    background-color: var(--bg-card);
+}
+
+.notification-dropdown .dropdown-item {
+    color: var(--primary-text);
+}
+
+.notification-dropdown .dropdown-item:hover {
+    background-color: var(--bg-main);
+}
+
+/* Tables */
+.table {
+    color: var(--primary-text);
+}
+
+[data-theme="dark"] .table {
+    --bs-table-bg: var(--bg-card);
+    --bs-table-striped-bg: rgba(255,255,255,0.05);
+    --bs-table-hover-bg: rgba(255,255,255,0.075);
+}
+
+/* Cards */
+.card {
+    background-color: var(--bg-card);
+    color: var(--primary-text);
+    border-color: var(--border-light);
+}
+
+/* Modals */
+[data-theme="dark"] .modal-content {
+    background-color: var(--bg-card);
+    color: var(--primary-text);
+    border-color: var(--border-light);
+}
+
+[data-theme="dark"] .modal-header,
+[data-theme="dark"] .modal-footer {
+    border-color: var(--border-light);
+}
+
+/* Alerts */
+[data-theme="dark"] .alert {
+    background-color: var(--bg-main);
+    border-color: var(--border-light);
+    color: var(--primary-text);
+}
+
+/* Forms in dark mode */
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select {
+    background-color: var(--bg-main);
+    border-color: var(--border-light);
+    color: var(--primary-text);
+}
+
+[data-theme="dark"] .form-control:focus,
+[data-theme="dark"] .form-select:focus {
+    background-color: var(--bg-main);
+    border-color: var(--primary-color);
+    color: var(--primary-text);
 }
 
 

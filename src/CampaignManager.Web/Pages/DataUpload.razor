@@ -161,9 +161,18 @@ else
 
     private async Task DownloadTemplate()
     {
-        // Open the template download URL in a new tab
-        var url = $"api/campaigns/{CampaignId}/template";
-        await JS.InvokeVoidAsync("open", url, "_blank");
+        try
+        {
+            // Download template via API service and trigger browser download
+            var apiBaseUrl = ApiService.GetBaseUrl();
+            var url = $"{apiBaseUrl}/campaigns/{CampaignId}/template";
+            await JS.InvokeVoidAsync("open", url, "_blank");
+        }
+        catch (Exception ex)
+        {
+            uploadMessage = $"Error downloading template: {ex.Message}";
+            uploadSuccess = false;
+        }
     }
 
     private string GetChannelsDisplay()
