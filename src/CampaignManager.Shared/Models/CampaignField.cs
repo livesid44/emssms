@@ -39,6 +39,16 @@ public class CampaignField
     public bool IsRequired { get; set; } = false;
 
     public int DisplayOrder { get; set; } = 0;
+    
+    /// <summary>
+    /// Use this field as the email address for email campaigns
+    /// </summary>
+    public bool UseForEmail { get; set; } = false;
+    
+    /// <summary>
+    /// Use this field as the phone number for voice campaigns
+    /// </summary>
+    public bool UseForVoice { get; set; } = false;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

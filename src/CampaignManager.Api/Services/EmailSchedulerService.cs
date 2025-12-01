@@ -255,14 +255,27 @@ public class EmailSchedulerService : BackgroundService
         }
 
         // Get email address from lead data
-        // First try to find email field by FieldType.Email
+        // First try to find field marked with UseForEmail
         string? toEmail = null;
-        foreach (var field in fields.Where(f => f.FieldType == FieldType.Email))
+        foreach (var field in fields.Where(f => f.UseForEmail))
         {
             if (leadData.TryGetValue(field.FieldName, out var email) && !string.IsNullOrEmpty(email))
             {
                 toEmail = email?.Trim();
                 break;
+            }
+        }
+        
+        // If not found, try to find email field by FieldType.Email
+        if (string.IsNullOrEmpty(toEmail))
+        {
+            foreach (var field in fields.Where(f => f.FieldType == FieldType.Email))
+            {
+                if (leadData.TryGetValue(field.FieldName, out var email) && !string.IsNullOrEmpty(email))
+                {
+                    toEmail = email?.Trim();
+                    break;
+                }
             }
         }
 
@@ -297,7 +310,7 @@ public class EmailSchedulerService : BackgroundService
         {
             var availableFields = string.Join(", ", leadData.Keys);
             _logger.LogWarning("No email address found for lead {LeadId}. Available fields: {Fields}", lead.Id, availableFields);
-            return (false, $"No email address found in lead data. Available fields: {availableFields}");
+            return (false, $"No email address found in lead data. Available fields: {availableFields}. Tip: Mark a field as 'Use for Email' in campaign design.");
         }
 
         // Validate email format

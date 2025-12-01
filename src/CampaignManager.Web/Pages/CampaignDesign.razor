@@ -75,7 +75,7 @@ else if (campaign != null)
                                     <th>Display Name</th>
                                     <th>Type</th>
                                     <th>Required</th>
-                                    <th>Order</th>
+                                    <th>Channel Use</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
@@ -87,7 +87,16 @@ else if (campaign != null)
                                         <td>@field.DisplayName</td>
                                         <td>@field.FieldType</td>
                                         <td>@(field.IsRequired ? "Yes" : "No")</td>
-                                        <td>@field.DisplayOrder</td>
+                                        <td>
+                                            @if (field.UseForEmail)
+                                            {
+                                                <span class="badge bg-primary me-1"><i class="bi bi-envelope"></i> Email</span>
+                                            }
+                                            @if (field.UseForVoice)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-telephone"></i> Voice</span>
+                                            }
+                                        </td>
                                         <td>
                                             <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteField(field.Id)">Delete</button>
                                         </td>
@@ -341,6 +350,25 @@ else if (campaign != null)
                         <div class="mb-3">
                             <label class="form-label">Display Order</label>
                             <InputNumber class="form-control" @bind-Value="newField.DisplayOrder" />
+                        </div>
+                        
+                        <hr />
+                        <h6 class="text-muted">Channel Mapping</h6>
+                        <p class="small text-muted">Select which channels should use this field as the contact address</p>
+                        
+                        <div class="mb-2 form-check">
+                            <InputCheckbox class="form-check-input" id="useForEmail" @bind-Value="newField.UseForEmail" />
+                            <label class="form-check-label" for="useForEmail">
+                                <i class="bi bi-envelope me-1"></i> Use for Email Campaign
+                                <small class="text-muted d-block">This field will be used as the recipient email address</small>
+                            </label>
+                        </div>
+                        <div class="mb-2 form-check">
+                            <InputCheckbox class="form-check-input" id="useForVoice" @bind-Value="newField.UseForVoice" />
+                            <label class="form-check-label" for="useForVoice">
+                                <i class="bi bi-telephone me-1"></i> Use for Voice Campaign
+                                <small class="text-muted d-block">This field will be used as the phone number to dial</small>
+                            </label>
                         </div>
                     </div>
                     <div class="modal-footer">

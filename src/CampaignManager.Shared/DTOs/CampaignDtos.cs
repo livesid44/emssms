@@ -60,6 +60,8 @@ public class CampaignFieldDto
     public FieldType FieldType { get; set; }
     public bool IsRequired { get; set; }
     public int DisplayOrder { get; set; }
+    public bool UseForEmail { get; set; }
+    public bool UseForVoice { get; set; }
 }
 
 public class CreateCampaignFieldRequest
@@ -69,6 +71,8 @@ public class CreateCampaignFieldRequest
     public FieldType FieldType { get; set; }
     public bool IsRequired { get; set; }
     public int DisplayOrder { get; set; }
+    public bool UseForEmail { get; set; }
+    public bool UseForVoice { get; set; }
 }
 
 public class CampaignApiConfigDto
