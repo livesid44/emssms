@@ -255,20 +255,55 @@ public class EmailSchedulerService : BackgroundService
         }
 
         // Get email address from lead data
+        // First try to find email field by FieldType.Email
         string? toEmail = null;
         foreach (var field in fields.Where(f => f.FieldType == FieldType.Email))
         {
             if (leadData.TryGetValue(field.FieldName, out var email) && !string.IsNullOrEmpty(email))
             {
-                toEmail = email;
+                toEmail = email?.Trim();
                 break;
+            }
+        }
+
+        // If not found, try common email field names (case-insensitive)
+        if (string.IsNullOrEmpty(toEmail))
+        {
+            var commonEmailFieldNames = new[] { "email", "Email", "EMAIL", "e-mail", "E-mail", "emailaddress", "EmailAddress", "email_address" };
+            foreach (var fieldName in commonEmailFieldNames)
+            {
+                if (leadData.TryGetValue(fieldName, out var email) && !string.IsNullOrEmpty(email))
+                {
+                    toEmail = email?.Trim();
+                    break;
+                }
+            }
+        }
+
+        // If still not found, look for any key containing "email" (case-insensitive)
+        if (string.IsNullOrEmpty(toEmail))
+        {
+            foreach (var kvp in leadData)
+            {
+                if (kvp.Key.Contains("email", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(kvp.Value))
+                {
+                    toEmail = kvp.Value?.Trim();
+                    break;
+                }
             }
         }
 
         if (string.IsNullOrEmpty(toEmail))
         {
-            _logger.LogWarning("No email address found for lead {LeadId}", lead.Id);
-            return (false, "No email address found in lead data");
+            var availableFields = string.Join(", ", leadData.Keys);
+            _logger.LogWarning("No email address found for lead {LeadId}. Available fields: {Fields}", lead.Id, availableFields);
+            return (false, $"No email address found in lead data. Available fields: {availableFields}");
+        }
+
+        // Validate email format
+        if (!toEmail.Contains('@') || !toEmail.Contains('.'))
+        {
+            return (false, $"Invalid email format: '{toEmail}'");
         }
 
         // Prepare email content
