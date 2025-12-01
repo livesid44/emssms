@@ -87,6 +87,9 @@ public class CampaignApiConfigDto
     public string? WebExCurl { get; set; }
     public string? WebExApiEndpoint { get; set; }
     public string? WebExAuthToken { get; set; }
+    public string? VoiceRequestTemplate { get; set; }
+    public string? VoiceHttpMethod { get; set; }
+    public string? VoiceHeaders { get; set; }
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
 }
@@ -102,6 +105,9 @@ public class UpdateApiConfigRequest
     public string? WebExCurl { get; set; }
     public string? WebExApiEndpoint { get; set; }
     public string? WebExAuthToken { get; set; }
+    public string? VoiceRequestTemplate { get; set; }
+    public string? VoiceHttpMethod { get; set; }
+    public string? VoiceHeaders { get; set; }
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
 }
@@ -150,6 +156,7 @@ public class SchedulerLogDto
 public class TestApiRequest
 {
     public string? TestEmail { get; set; }
+    public string? TestPhone { get; set; }
 }
 
 public class TestApiResponse
@@ -157,4 +164,5 @@ public class TestApiResponse
     public bool Success { get; set; }
     public string Message { get; set; } = string.Empty;
     public string? Details { get; set; }
+    public string? ApiResponse { get; set; }
 }

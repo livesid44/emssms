@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CampaignManager.Shared.Models;
 
 namespace CampaignManager.Shared.DTOs;
@@ -31,12 +32,12 @@ public class LeadDto
 
 public class CreateLeadRequest
 {
-    public Dictionary<string, object?> Data { get; set; } = new();
+    public JsonElement Data { get; set; }
 }
 
 public class BulkLeadUploadRequest
 {
-    public List<Dictionary<string, object?>> Leads { get; set; } = new();
+    public List<JsonElement> Leads { get; set; } = new();
 }
 
 public class BulkLeadUploadResult

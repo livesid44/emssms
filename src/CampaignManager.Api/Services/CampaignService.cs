@@ -258,6 +258,9 @@ public class CampaignService : ICampaignService
         if (request.WebExCurl != null) config.WebExCurl = request.WebExCurl;
         if (request.WebExApiEndpoint != null) config.WebExApiEndpoint = request.WebExApiEndpoint;
         if (request.WebExAuthToken != null) config.WebExAuthToken = request.WebExAuthToken;
+        if (request.VoiceRequestTemplate != null) config.VoiceRequestTemplate = request.VoiceRequestTemplate;
+        if (request.VoiceHttpMethod != null) config.VoiceHttpMethod = request.VoiceHttpMethod;
+        if (request.VoiceHeaders != null) config.VoiceHeaders = request.VoiceHeaders;
         if (request.ParameterMappings != null) config.ParameterMappings = request.ParameterMappings;
         if (request.TokenGenerationConfig != null) config.TokenGenerationConfig = request.TokenGenerationConfig;
 
@@ -375,6 +378,9 @@ public class CampaignService : ICampaignService
             WebExCurl = config.WebExCurl,
             WebExApiEndpoint = config.WebExApiEndpoint,
             WebExAuthToken = config.WebExAuthToken,
+            VoiceRequestTemplate = config.VoiceRequestTemplate,
+            VoiceHttpMethod = config.VoiceHttpMethod,
+            VoiceHeaders = config.VoiceHeaders,
             ParameterMappings = config.ParameterMappings,
             TokenGenerationConfig = config.TokenGenerationConfig
         };

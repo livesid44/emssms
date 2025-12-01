@@ -48,6 +48,22 @@ public class CampaignApiConfig
     [MaxLength(256)]
     public string? WebExAuthToken { get; set; }
 
+    /// <summary>
+    /// JSON request body template for voice API with field placeholders like {{FieldName}}
+    /// </summary>
+    public string? VoiceRequestTemplate { get; set; }
+
+    /// <summary>
+    /// HTTP method for voice API (POST, PUT, etc.)
+    /// </summary>
+    [MaxLength(10)]
+    public string? VoiceHttpMethod { get; set; } = "POST";
+
+    /// <summary>
+    /// Additional headers for voice API as JSON object
+    /// </summary>
+    public string? VoiceHeaders { get; set; }
+
     // JSON parameter mappings stored as JSON string
     public string? ParameterMappings { get; set; }
 

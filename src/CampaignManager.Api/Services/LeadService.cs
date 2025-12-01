@@ -70,10 +70,13 @@ public class LeadService : ILeadService
 
     public async Task<ApiResponse<LeadDto>> CreateLeadAsync(Guid campaignId, CreateLeadRequest request)
     {
+        // Convert JsonElement to proper dictionary
+        var normalizedData = ConvertJsonElementToDict(request.Data);
+        
         var lead = new CampaignLead
         {
             CampaignId = campaignId,
-            Data = JsonSerializer.Serialize(request.Data),
+            Data = JsonSerializer.Serialize(normalizedData),
             Status = LeadStatus.Queued,
             EmailStatus = LeadEmailStatus.Pending,
             CallStatus = LeadCallStatus.Pending,
@@ -99,19 +102,8 @@ public class LeadService : ILeadService
         {
             try
             {
-                // Convert JsonElement values to proper .NET types
-                var normalizedData = new Dictionary<string, object?>();
-                foreach (var kvp in leadData)
-                {
-                    if (kvp.Value is JsonElement jsonElement)
-                    {
-                        normalizedData[kvp.Key] = ConvertJsonElement(jsonElement);
-                    }
-                    else
-                    {
-                        normalizedData[kvp.Key] = kvp.Value;
-                    }
-                }
+                // Convert JsonElement to proper dictionary
+                var normalizedData = ConvertJsonElementToDict(leadData);
 
                 var lead = new CampaignLead
                 {
@@ -137,6 +129,21 @@ public class LeadService : ILeadService
         await _unitOfWork.SaveChangesAsync();
 
         return result;
+    }
+
+    private static Dictionary<string, object?> ConvertJsonElementToDict(JsonElement element)
+    {
+        var dict = new Dictionary<string, object?>();
+        
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                dict[property.Name] = ConvertJsonElement(property.Value);
+            }
+        }
+        
+        return dict;
     }
 
     private static object? ConvertJsonElement(JsonElement element)
