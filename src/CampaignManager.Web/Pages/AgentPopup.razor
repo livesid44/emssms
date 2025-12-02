@@ -318,8 +318,10 @@ else if (lead != null)
         public Guid Id { get; set; }
         public Guid CampaignId { get; set; }
         public string? Data { get; set; }
-        public string EmailStatus { get; set; } = string.Empty;
-        public string CallStatus { get; set; } = string.Empty;
+        public int EmailStatus { get; set; }
+        public int CallStatus { get; set; }
+        public int EmailAttempts { get; set; }
+        public int CallAttempts { get; set; }
     }
     
     private class ApiResponse<T>
