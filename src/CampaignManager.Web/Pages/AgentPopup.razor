@@ -170,40 +170,55 @@ else if (lead != null)
             
             if (string.IsNullOrEmpty(LeadId))
             {
-                errorMessage = "Lead ID is required";
+                errorMessage = "Lead ID is required. URL format: /agent-popup?leadId={guid}&agentId={email}";
+                isLoading = false;
+                return;
+            }
+            
+            // Validate GUID format
+            if (!Guid.TryParse(LeadId, out _))
+            {
+                errorMessage = $"Invalid Lead ID format: '{LeadId}'. Must be a valid GUID.";
                 isLoading = false;
                 return;
             }
             
             // Load lead details
-            var response = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
-            if (response?.Success == true && response.Data != null)
+            try
             {
-                lead = response.Data;
-                
-                // Parse lead data
-                if (!string.IsNullOrEmpty(lead.Data))
+                var response = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
+                if (response?.Success == true && response.Data != null)
                 {
-                    try
+                    lead = response.Data;
+                    
+                    // Parse lead data
+                    if (!string.IsNullOrEmpty(lead.Data))
                     {
-                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                        try
+                        {
+                            leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                        }
+                        catch
+                        {
+                            leadData = new Dictionary<string, object?>();
+                        }
                     }
-                    catch
+                    
+                    // Load dispositions for the campaign
+                    var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
+                    if (dispResponse?.Success == true)
                     {
-                        leadData = new Dictionary<string, object?>();
+                        dispositions = dispResponse.Data;
                     }
                 }
-                
-                // Load dispositions for the campaign
-                var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
-                if (dispResponse?.Success == true)
+                else
                 {
-                    dispositions = dispResponse.Data;
+                    errorMessage = $"Lead not found with ID: {LeadId}. Verify the lead exists in the database.";
                 }
             }
-            else
+            catch (System.Net.Http.HttpRequestException httpEx)
             {
-                errorMessage = "Lead not found";
+                errorMessage = $"API Error: {httpEx.Message}. Please verify you are logged in and have access to this lead.";
             }
         }
         catch (Exception ex)
