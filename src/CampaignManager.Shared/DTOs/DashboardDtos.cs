@@ -59,5 +59,7 @@ public class DashboardSummaryDto
     public int TotalLeads { get; set; }
     public int ProcessedLeads { get; set; }
     public int PendingLeads { get; set; }
+    public int? TotalAgents { get; set; }
+    public int? ActiveAgents { get; set; }
     public List<CampaignStatsDto> CampaignStats { get; set; } = new();
 }

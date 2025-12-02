@@ -29,6 +29,15 @@ public class DashboardService : IDashboardService
             .Include(c => c.Leads)
             .ToListAsync();
 
+        // Get agent count for this project
+        var users = await _unitOfWork.Repository<User>()
+            .Query()
+            .Where(u => u.ProjectId == projectId)
+            .ToListAsync();
+        
+        var agentCount = users.Count(u => u.Role == UserRole.Agent);
+        var activeAgentCount = users.Count(u => u.Role == UserRole.Agent && u.IsOnline);
+
         var summary = new DashboardSummaryDto
         {
             TotalCampaigns = campaigns.Count,
@@ -36,6 +45,8 @@ public class DashboardService : IDashboardService
             TotalLeads = campaigns.Sum(c => c.Leads?.Count ?? 0),
             ProcessedLeads = campaigns.Sum(c => c.Leads?.Count(l => l.Status == LeadStatus.Disposed) ?? 0),
             PendingLeads = campaigns.Sum(c => c.Leads?.Count(l => l.Status != LeadStatus.Disposed && l.Status != LeadStatus.Failed) ?? 0),
+            TotalAgents = agentCount,
+            ActiveAgents = activeAgentCount,
             CampaignStats = campaigns.Select(c => new CampaignStatsDto
             {
                 CampaignId = c.Id,
@@ -44,6 +55,7 @@ public class DashboardService : IDashboardService
                 QueuedCount = c.Leads?.Count(l => l.Status == LeadStatus.Queued) ?? 0,
                 EmailPendingCount = c.Leads?.Count(l => l.Status == LeadStatus.EmailPending) ?? 0,
                 EmailSentCount = c.Leads?.Count(l => l.Status == LeadStatus.EmailSent) ?? 0,
+                EmailFailedCount = c.Leads?.Count(l => l.EmailStatus == EmailStatus.Failed) ?? 0,
                 CallPendingCount = c.Leads?.Count(l => l.Status == LeadStatus.CallPending) ?? 0,
                 DialedCount = c.Leads?.Count(l => l.Status == LeadStatus.Dialed) ?? 0,
                 ConnectedCount = c.Leads?.Count(l => l.Status == LeadStatus.Connected) ?? 0,
