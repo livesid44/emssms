@@ -186,8 +186,7 @@ else if (lead != null)
             // Load lead details - API endpoint: GET /api/leads/{LeadId}
             try
             {
-                // Get raw response for debugging
-                var token = await LocalStorage.GetItemAsync<string>("authToken");
+                // Get raw response for debugging - reuse token from above
                 using var httpClient = new System.Net.Http.HttpClient();
                 httpClient.BaseAddress = new Uri(Navigation.BaseUri.Replace("localhost:7110", "localhost:7123")); // API port
                 if (!string.IsNullOrEmpty(token))
