@@ -423,5 +423,179 @@ public class CampaignDbContext : DbContext
             WorkingDays = "Mon,Tue,Wed,Thu,Fri",
             CreatedAt = seedDate
         });
+
+        // 12. Seed campaign dispositions
+        var campDispQualifiedId = Guid.Parse("00000000-0000-0000-0000-000000000060");
+        var campDispNotInterestedId = Guid.Parse("00000000-0000-0000-0000-000000000061");
+        var campDispCallbackId = Guid.Parse("00000000-0000-0000-0000-000000000062");
+        var campDispNoAnswerId = Guid.Parse("00000000-0000-0000-0000-000000000063");
+        var campDispBusyId = Guid.Parse("00000000-0000-0000-0000-000000000064");
+        var campDispWrongNumberId = Guid.Parse("00000000-0000-0000-0000-000000000065");
+        // Sub-dispositions
+        var campDispQualHotId = Guid.Parse("00000000-0000-0000-0000-000000000066");
+        var campDispQualWarmId = Guid.Parse("00000000-0000-0000-0000-000000000067");
+        var campDispQualColdId = Guid.Parse("00000000-0000-0000-0000-000000000068");
+
+        modelBuilder.Entity<CampaignDisposition>().HasData(
+            // Primary Dispositions
+            new CampaignDisposition
+            {
+                Id = campDispQualifiedId,
+                CampaignId = sampleCampaignId,
+                Code = "QUALIFIED",
+                Name = "Qualified Lead",
+                IsQualified = true,
+                RequiresCallback = false,
+                ClosesLead = true,
+                DisplayOrder = 1,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispNotInterestedId,
+                CampaignId = sampleCampaignId,
+                Code = "NOT_INTERESTED",
+                Name = "Not Interested",
+                IsQualified = false,
+                RequiresCallback = false,
+                ClosesLead = true,
+                DisplayOrder = 2,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispCallbackId,
+                CampaignId = sampleCampaignId,
+                Code = "CALLBACK",
+                Name = "Callback Required",
+                IsQualified = false,
+                RequiresCallback = true,
+                ClosesLead = false,
+                DisplayOrder = 3,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispNoAnswerId,
+                CampaignId = sampleCampaignId,
+                Code = "NO_ANSWER",
+                Name = "No Answer",
+                IsQualified = false,
+                RequiresCallback = true,
+                ClosesLead = false,
+                DisplayOrder = 4,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispBusyId,
+                CampaignId = sampleCampaignId,
+                Code = "BUSY",
+                Name = "Line Busy",
+                IsQualified = false,
+                RequiresCallback = true,
+                ClosesLead = false,
+                DisplayOrder = 5,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispWrongNumberId,
+                CampaignId = sampleCampaignId,
+                Code = "WRONG_NUMBER",
+                Name = "Wrong Number",
+                IsQualified = false,
+                RequiresCallback = false,
+                ClosesLead = true,
+                DisplayOrder = 6,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            // Sub-Dispositions for Qualified
+            new CampaignDisposition
+            {
+                Id = campDispQualHotId,
+                CampaignId = sampleCampaignId,
+                ParentId = campDispQualifiedId,
+                Code = "QUAL_HOT",
+                Name = "Hot Lead - Ready to Buy",
+                IsQualified = true,
+                RequiresCallback = false,
+                ClosesLead = true,
+                DisplayOrder = 1,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispQualWarmId,
+                CampaignId = sampleCampaignId,
+                ParentId = campDispQualifiedId,
+                Code = "QUAL_WARM",
+                Name = "Warm Lead - Interested",
+                IsQualified = true,
+                RequiresCallback = false,
+                ClosesLead = true,
+                DisplayOrder = 2,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new CampaignDisposition
+            {
+                Id = campDispQualColdId,
+                CampaignId = sampleCampaignId,
+                ParentId = campDispQualifiedId,
+                Code = "QUAL_COLD",
+                Name = "Cold Lead - Future Prospect",
+                IsQualified = true,
+                RequiresCallback = true,
+                ClosesLead = false,
+                DisplayOrder = 3,
+                IsActive = true,
+                CreatedAt = seedDate
+            }
+        );
+
+        // 13. Seed email templates
+        modelBuilder.Entity<EmailTemplate>().HasData(
+            new EmailTemplate
+            {
+                Id = Guid.Parse("00000000-0000-0000-0000-000000000070"),
+                CampaignId = sampleCampaignId,
+                Name = "Welcome Email",
+                Subject = "Welcome {{firstName}}!",
+                Body = "<h1>Welcome {{firstName}} {{lastName}}!</h1><p>Thank you for your interest. We will be in touch soon.</p>",
+                IsDefault = true,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new EmailTemplate
+            {
+                Id = Guid.Parse("00000000-0000-0000-0000-000000000071"),
+                CampaignId = sampleCampaignId,
+                Name = "Follow-up Email",
+                Subject = "Following up - {{firstName}}",
+                Body = "<h1>Hi {{firstName}},</h1><p>Just following up on our conversation. Please let us know if you have any questions.</p>",
+                IsDefault = false,
+                IsActive = true,
+                CreatedAt = seedDate
+            },
+            new EmailTemplate
+            {
+                Id = Guid.Parse("00000000-0000-0000-0000-000000000072"),
+                CampaignId = sampleCampaignId,
+                Name = "Thank You Email",
+                Subject = "Thank you for your time, {{firstName}}!",
+                Body = "<h1>Thank You!</h1><p>Dear {{firstName}},</p><p>We appreciate you taking the time to speak with us. If you need anything, don't hesitate to reach out.</p>",
+                IsDefault = false,
+                IsActive = true,
+                CreatedAt = seedDate
+            }
+        );
     }
 }
