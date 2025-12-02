@@ -182,11 +182,11 @@ else if (lead != null)
                 lead = response.Data;
                 
                 // Parse lead data
-                if (!string.IsNullOrEmpty(lead.DataJson))
+                if (!string.IsNullOrEmpty(lead.Data))
                 {
                     try
                     {
-                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.DataJson);
+                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
                     }
                     catch
                     {
@@ -276,7 +276,7 @@ else if (lead != null)
     {
         public Guid Id { get; set; }
         public Guid CampaignId { get; set; }
-        public string? DataJson { get; set; }
+        public string? Data { get; set; }
         public string EmailStatus { get; set; } = string.Empty;
         public string CallStatus { get; set; } = string.Empty;
     }
