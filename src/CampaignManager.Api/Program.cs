@@ -164,6 +164,15 @@ using (var scope = app.Services.CreateScope())
         // Verify CampaignStrategy table schema for new journey sequencing columns
         var strategyQuery = await dbContext.CampaignStrategies.Take(1).Select(s => new { s.Id, s.ChannelSequence, s.DelayAfterUploadMinutes, s.DelayBetweenChannelsMinutes }).ToListAsync();
         
+        // Verify Campaign table has Script column
+        var campaignScriptQuery = await dbContext.Campaigns.Take(1).Select(c => new { c.Id, c.Script }).ToListAsync();
+        
+        // Verify CampaignDispositions table exists
+        var dispositionQuery = await dbContext.CampaignDispositions.Take(1).Select(d => new { d.Id, d.CampaignId, d.Code, d.Name }).ToListAsync();
+        
+        // Verify EmailTemplates table exists
+        var templateQuery = await dbContext.EmailTemplates.Take(1).Select(t => new { t.Id, t.CampaignId, t.Name, t.Subject }).ToListAsync();
+        
         logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads, {ProjectCount} projects.", 
             userQuery.Count, campaignQuery.Count, leadQuery.Count, projectQuery.Count);
     }
