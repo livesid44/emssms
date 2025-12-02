@@ -70,6 +70,7 @@ class Program
                 // Register background services
                 services.AddHostedService<EmailPollingService>();
                 services.AddHostedService<InteractionCreationService>();
+                services.AddHostedService<EmailSendingHostedService>();
             })
             .UseSerilog();
 }
