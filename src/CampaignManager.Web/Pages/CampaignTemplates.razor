@@ -168,9 +168,9 @@
                                     }
                                     <hr />
                                     <p class="small text-muted">System fields:</p>
-                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="() => InsertField(\"LeadId\")">{{LeadId}}</button>
-                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="() => InsertField(\"CampaignName\")">{{CampaignName}}</button>
-                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="() => InsertField(\"CurrentDate\")">{{CurrentDate}}</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("LeadId"))">LeadId</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CampaignName"))">CampaignName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CurrentDate"))">CurrentDate</button>
                                 </div>
                             </div>
                         </div>

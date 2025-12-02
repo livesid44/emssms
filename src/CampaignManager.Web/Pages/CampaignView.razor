@@ -113,10 +113,10 @@
             <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
                 <h6 class="mb-0"><i class="bi bi-people me-2"></i>Leads (@(leads?.Count ?? 0))</h6>
                 <div class="btn-group btn-group-sm">
-                    <button class="btn @(leadFilter == "all" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"all\")">All</button>
-                    <button class="btn @(leadFilter == "pending" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"pending\")">Pending</button>
-                    <button class="btn @(leadFilter == "sent" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"sent\")">Sent</button>
-                    <button class="btn @(leadFilter == "disposed" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"disposed\")">Disposed</button>
+                    <button class="btn @(leadFilter == "all" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => FilterLeads("all"))">All</button>
+                    <button class="btn @(leadFilter == "pending" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => FilterLeads("pending"))">Pending</button>
+                    <button class="btn @(leadFilter == "sent" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => FilterLeads("sent"))">Sent</button>
+                    <button class="btn @(leadFilter == "disposed" ? "btn-primary" : "btn-outline-primary")" @onclick="@(() => FilterLeads("disposed"))">Disposed</button>
                 </div>
             </div>
             <div class="table-responsive">
@@ -185,10 +185,10 @@
                     <pre class="bg-light p-3 rounded">@System.Text.Json.JsonSerializer.Serialize(selectedLead.Data, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-primary" @onclick="() => Navigation.NavigateTo($\"/agent-popup?leadId={selectedLead.Id}\")">
+                    <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/agent-popup?leadId={selectedLead.Id}"))">
                         Open in Agent View
                     </button>
-                    <button class="btn btn-secondary" @onclick="() => showLeadModal = false">Close</button>
+                    <button class="btn btn-secondary" @onclick="@(() => showLeadModal = false)">Close</button>
                 </div>
             </div>
         </div>
