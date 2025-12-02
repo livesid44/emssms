@@ -90,6 +90,11 @@ builder.Services.AddHostedService<EmailSendingBackgroundService>();
 builder.Services.AddSingleton<AutoAssignmentBackgroundService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<AutoAssignmentBackgroundService>());
 
+// Configure TLS for outbound connections (fixes SSL issues with Microsoft Graph)
+System.Net.ServicePointManager.SecurityProtocol = 
+    System.Net.SecurityProtocolType.Tls12 | 
+    System.Net.SecurityProtocolType.Tls13;
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
