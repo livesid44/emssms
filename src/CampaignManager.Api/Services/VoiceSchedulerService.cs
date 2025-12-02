@@ -283,7 +283,7 @@ public class VoiceSchedulerService : BackgroundService
             {
                 Id = Guid.NewGuid(),
                 CampaignId = lead.CampaignId,
-                LogType = response.IsSuccessStatusCode ? "VoiceSuccess" : "VoiceFailed",
+                LogType = response.IsSuccessStatusCode ? SchedulerLogType.CallInitiated : SchedulerLogType.CallFailed,
                 Channel = "Voice",
                 Status = response.IsSuccessStatusCode ? "Success" : "Failed",
                 Message = $"Lead: {lead.Id.ToString().Substring(0,8)}...\n\nREQUEST:\n{requestJson}\n\nRESPONSE (HTTP {(int)response.StatusCode}):\n{responseContent}",
@@ -311,7 +311,7 @@ public class VoiceSchedulerService : BackgroundService
             {
                 Id = Guid.NewGuid(),
                 CampaignId = lead.CampaignId,
-                LogType = "VoiceFailed",
+                LogType = SchedulerLogType.CallFailed,
                 Channel = "Voice",
                 Status = "Failed",
                 Message = $"Lead: {lead.Id.ToString().Substring(0,8)}...\n\nREQUEST:\n{requestJson}\n\nERROR:\n{ex.Message}",
