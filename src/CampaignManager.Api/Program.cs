@@ -161,6 +161,9 @@ using (var scope = app.Services.CreateScope())
         // Verify CampaignApiConfig table schema for new Voice API columns
         var apiConfigQuery = await dbContext.CampaignApiConfigs.Take(1).Select(a => new { a.Id, a.VoiceRequestTemplate, a.VoiceHttpMethod, a.VoiceHeaders }).ToListAsync();
         
+        // Verify CampaignStrategy table schema for new journey sequencing columns
+        var strategyQuery = await dbContext.CampaignStrategies.Take(1).Select(s => new { s.Id, s.ChannelSequence, s.DelayAfterUploadMinutes, s.DelayBetweenChannelsMinutes }).ToListAsync();
+        
         logger.LogInformation("Database schema verified successfully. Found {UserCount} users, {CampaignCount} campaigns, {LeadCount} leads, {ProjectCount} projects.", 
             userQuery.Count, campaignQuery.Count, leadQuery.Count, projectQuery.Count);
     }
