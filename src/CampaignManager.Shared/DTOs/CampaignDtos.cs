@@ -123,6 +123,11 @@ public class CampaignStrategyDto
     public TimeSpan? CallEndTime { get; set; }
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
+    
+    // Journey Sequencing
+    public string ChannelSequence { get; set; } = "Both";
+    public int DelayAfterUploadMinutes { get; set; }
+    public int DelayBetweenChannelsMinutes { get; set; }
 }
 
 public class UpdateStrategyRequest
@@ -135,6 +140,11 @@ public class UpdateStrategyRequest
     public TimeSpan? CallEndTime { get; set; }
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
+    
+    // Journey Sequencing
+    public string? ChannelSequence { get; set; } // EmailFirst, VoiceFirst, Both
+    public int? DelayAfterUploadMinutes { get; set; }
+    public int? DelayBetweenChannelsMinutes { get; set; }
 }
 
 // Scheduler Log DTOs

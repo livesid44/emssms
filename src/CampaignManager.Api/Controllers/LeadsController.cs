@@ -20,14 +20,39 @@ public class LeadsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<LeadDto>> GetById(Guid id)
+    public async Task<ActionResult<ApiResponse<LeadDto>>> GetById(Guid id)
     {
         var lead = await _leadService.GetByIdAsync(id);
         if (lead == null)
         {
-            return NotFound();
+            return NotFound(new ApiResponse<LeadDto> { Success = false, Message = "Lead not found" });
         }
-        return Ok(lead);
+        return Ok(new ApiResponse<LeadDto> { Success = true, Data = lead });
+    }
+    
+    [HttpPost("{id:guid}/disposition")]
+    public async Task<ActionResult<ApiResponse<bool>>> SaveDisposition(Guid id, [FromBody] SaveDispositionRequest request)
+    {
+        var userId = GetCurrentUserId();
+        if (userId == null)
+        {
+            return Unauthorized();
+        }
+
+        var disposeRequest = new CreateDispositionRequest
+        {
+            DispositionCode = request.DispositionCode,
+            Comments = request.Notes
+        };
+        
+        var result = await _leadService.DisposeLeadAsync(id, userId.Value, disposeRequest);
+        return Ok(new ApiResponse<bool> { Success = result.Success, Message = result.Message });
+    }
+    
+    public class SaveDispositionRequest
+    {
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? Notes { get; set; }
     }
 
     [HttpPut("{id:guid}/status")]

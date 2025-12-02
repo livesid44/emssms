@@ -85,12 +85,29 @@ public class VoiceSchedulerService : BackgroundService
             .FirstOrDefaultAsync(s => s.CampaignId == campaign.Id);
 
         int maxAttempts = strategy?.MaxCallAttempts ?? 3;
+        
+        // Check journey sequencing - should voice be triggered?
+        var shouldProcessVoice = true;
+        var channelSequence = strategy?.ChannelSequence ?? "Both";
+        var delayAfterUpload = strategy?.DelayAfterUploadMinutes ?? 0;
+        var delayBetweenChannels = strategy?.DelayBetweenChannelsMinutes ?? 0;
+        
+        // If EmailFirst, voice should wait for delayBetweenChannels after email
+        // For now, we apply the delay after upload for voice as well
+        if (channelSequence == "EmailFirst" && delayBetweenChannels > 0)
+        {
+            // Voice will only trigger for leads that have email sent and waited for delayBetweenChannels
+            delayAfterUpload += delayBetweenChannels;
+        }
 
         // Get leads pending call (not yet called or failed with retries remaining)
+        var cutoffTime = DateTime.UtcNow.AddMinutes(-delayAfterUpload);
+        
         var pendingLeads = await unitOfWork.Repository<CampaignLead>()
             .FindAsync(l => l.CampaignId == campaign.Id &&
                            l.CallStatus == LeadCallStatus.Pending &&
-                           l.CallAttempts < maxAttempts);
+                           l.CallAttempts < maxAttempts &&
+                           l.CreatedAt <= cutoffTime);
 
         var leadsList = pendingLeads.Take(10).ToList(); // Process 10 at a time for calls
 

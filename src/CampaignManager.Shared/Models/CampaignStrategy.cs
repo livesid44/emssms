@@ -22,6 +22,14 @@ public class CampaignStrategy
 
     public int CallRetryIntervalMinutes { get; set; } = 30;
 
+    // Journey Sequencing - Email and Voice timing
+    [MaxLength(20)]
+    public string ChannelSequence { get; set; } = "Both"; // EmailFirst, VoiceFirst, Both
+    
+    public int DelayAfterUploadMinutes { get; set; } = 0; // Delay from data upload before first trigger
+    
+    public int DelayBetweenChannelsMinutes { get; set; } = 0; // Delay between Email and Voice
+
     // Working hours for calling
     public TimeSpan? CallStartTime { get; set; }
     public TimeSpan? CallEndTime { get; set; }

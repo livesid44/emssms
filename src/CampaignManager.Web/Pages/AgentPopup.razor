@@ -1,0 +1,283 @@
+@page "/agent-popup"
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+@inject ILocalStorageService LocalStorage
+
+<PageTitle>CTI Lead Popup - Campaign Manager</PageTitle>
+
+<style>
+    .lead-popup-container {
+        max-width: 800px;
+        margin: 20px auto;
+        padding: 20px;
+    }
+    .lead-card {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        border-radius: 10px;
+    }
+    .lead-header {
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        padding: 20px;
+        border-radius: 10px 10px 0 0;
+    }
+    .field-row {
+        border-bottom: 1px solid #eee;
+        padding: 10px 0;
+    }
+    .field-row:last-child {
+        border-bottom: none;
+    }
+    .disposition-btn {
+        min-width: 120px;
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="d-flex justify-content-center align-items-center" style="height: 100vh;">
+        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="lead-popup-container">
+        <div class="alert alert-danger">
+            <h4><i class="bi bi-exclamation-triangle me-2"></i>Error</h4>
+            <p>@errorMessage</p>
+            <a href="/login" class="btn btn-primary">Login</a>
+        </div>
+    </div>
+}
+else if (lead != null)
+{
+    <div class="lead-popup-container">
+        <div class="lead-card">
+            <div class="lead-header">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">Lead Details</h4>
+                        <small>ID: @lead.Id.ToString()[..8]...</small>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-light text-dark">@lead.EmailStatus</span>
+                        <span class="badge bg-light text-dark ms-2">@lead.CallStatus</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-body p-4">
+                <h5 class="mb-3"><i class="bi bi-person me-2"></i>Lead Information</h5>
+                
+                @if (leadData != null && leadData.Any())
+                {
+                    @foreach (var field in leadData)
+                    {
+                        <div class="field-row row">
+                            <div class="col-md-4"><strong>@field.Key</strong></div>
+                            <div class="col-md-8">@field.Value</div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="text-muted">No lead data available</p>
+                }
+                
+                <hr class="my-4" />
+                
+                <h5 class="mb-3"><i class="bi bi-chat-dots me-2"></i>Disposition</h5>
+                
+                @if (dispositions != null && dispositions.Any())
+                {
+                    <div class="row g-2">
+                        @foreach (var disposition in dispositions)
+                        {
+                            <div class="col-auto">
+                                <button class="btn @(selectedDisposition == disposition.Code ? "btn-primary" : "btn-outline-primary") disposition-btn"
+                                        @onclick="() => SelectDisposition(disposition.Code)">
+                                    @disposition.Name
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    
+                    <div class="mt-3">
+                        <label class="form-label">Notes</label>
+                        <textarea class="form-control" @bind="notes" rows="3" placeholder="Add notes about this lead..."></textarea>
+                    </div>
+                    
+                    <div class="mt-3">
+                        <button class="btn btn-success btn-lg" @onclick="SaveDisposition" disabled="@(string.IsNullOrEmpty(selectedDisposition) || isSaving)">
+                            @if (isSaving)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            <i class="bi bi-check-lg me-2"></i>Save Disposition
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted">No dispositions configured for this campaign</p>
+                }
+                
+                @if (!string.IsNullOrEmpty(saveMessage))
+                {
+                    <div class="alert @(saveSuccess ? "alert-success" : "alert-danger") mt-3">
+                        @saveMessage
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? LeadId { get; set; }
+    
+    [SupplyParameterFromQuery]
+    public string? AgentId { get; set; }
+    
+    private bool isLoading = true;
+    private string? errorMessage;
+    private CampaignLeadDto? lead;
+    private Dictionary<string, object?>? leadData;
+    private List<DispositionDto>? dispositions;
+    private string? selectedDisposition;
+    private string? notes;
+    private bool isSaving;
+    private string? saveMessage;
+    private bool saveSuccess;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Check if user is authenticated
+            var token = await LocalStorage.GetItemAsync<string>("authToken");
+            if (string.IsNullOrEmpty(token))
+            {
+                // Store the return URL and redirect to login
+                await LocalStorage.SetItemAsync("returnUrl", Navigation.Uri);
+                errorMessage = "Please login to view this lead.";
+                isLoading = false;
+                return;
+            }
+            
+            if (string.IsNullOrEmpty(LeadId))
+            {
+                errorMessage = "Lead ID is required";
+                isLoading = false;
+                return;
+            }
+            
+            // Load lead details
+            var response = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
+            if (response?.Success == true && response.Data != null)
+            {
+                lead = response.Data;
+                
+                // Parse lead data
+                if (!string.IsNullOrEmpty(lead.DataJson))
+                {
+                    try
+                    {
+                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.DataJson);
+                    }
+                    catch
+                    {
+                        leadData = new Dictionary<string, object?>();
+                    }
+                }
+                
+                // Load dispositions for the campaign
+                var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
+                if (dispResponse?.Success == true)
+                {
+                    dispositions = dispResponse.Data;
+                }
+            }
+            else
+            {
+                errorMessage = "Lead not found";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading lead: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    
+    private void SelectDisposition(string code)
+    {
+        selectedDisposition = code;
+    }
+    
+    private async Task SaveDisposition()
+    {
+        if (string.IsNullOrEmpty(selectedDisposition) || lead == null) return;
+        
+        isSaving = true;
+        saveMessage = null;
+        
+        try
+        {
+            var request = new SaveDispositionRequest
+            {
+                DispositionCode = selectedDisposition,
+                Notes = notes
+            };
+            
+            var response = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/disposition", request);
+            
+            if (response?.Success == true)
+            {
+                saveMessage = "Disposition saved successfully!";
+                saveSuccess = true;
+            }
+            else
+            {
+                saveMessage = "Failed to save disposition";
+                saveSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            saveMessage = $"Error: {ex.Message}";
+            saveSuccess = false;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    
+    private class SaveDispositionRequest
+    {
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? Notes { get; set; }
+    }
+    
+    private class DispositionDto
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+    }
+    
+    private class CampaignLeadDto
+    {
+        public Guid Id { get; set; }
+        public Guid CampaignId { get; set; }
+        public string? DataJson { get; set; }
+        public string EmailStatus { get; set; } = string.Empty;
+        public string CallStatus { get; set; } = string.Empty;
+    }
+}

@@ -302,6 +302,11 @@ public class CampaignService : ICampaignService
         if (request.CallEndTime.HasValue) strategy.CallEndTime = request.CallEndTime.Value;
         if (request.WorkingDays != null) strategy.WorkingDays = request.WorkingDays;
         if (request.StrategyRulesJson != null) strategy.StrategyRulesJson = request.StrategyRulesJson;
+        
+        // Journey Sequencing
+        if (!string.IsNullOrEmpty(request.ChannelSequence)) strategy.ChannelSequence = request.ChannelSequence;
+        if (request.DelayAfterUploadMinutes.HasValue) strategy.DelayAfterUploadMinutes = request.DelayAfterUploadMinutes.Value;
+        if (request.DelayBetweenChannelsMinutes.HasValue) strategy.DelayBetweenChannelsMinutes = request.DelayBetweenChannelsMinutes.Value;
 
         strategy.UpdatedAt = DateTime.UtcNow;
 
@@ -398,7 +403,10 @@ public class CampaignService : ICampaignService
             CallStartTime = strategy.CallStartTime,
             CallEndTime = strategy.CallEndTime,
             WorkingDays = strategy.WorkingDays,
-            StrategyRulesJson = strategy.StrategyRulesJson
+            StrategyRulesJson = strategy.StrategyRulesJson,
+            ChannelSequence = strategy.ChannelSequence,
+            DelayAfterUploadMinutes = strategy.DelayAfterUploadMinutes,
+            DelayBetweenChannelsMinutes = strategy.DelayBetweenChannelsMinutes
         };
     }
 }

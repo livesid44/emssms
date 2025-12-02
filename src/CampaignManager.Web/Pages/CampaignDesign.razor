@@ -316,6 +316,34 @@ else if (campaign != null)
                 </div>
                 <div class="card-body">
                     <EditForm Model="@strategy" OnValidSubmit="SaveStrategy">
+                        @if (HasChannel(ChannelType.Email) && HasChannel(ChannelType.Call))
+                        {
+                            <h6 class="text-muted mb-3"><i class="bi bi-arrow-right-circle me-2"></i>Journey Sequencing</h6>
+                            <div class="row mb-4">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Channel Sequence</label>
+                                    <InputSelect class="form-select" @bind-Value="strategy.ChannelSequence">
+                                        <option value="Both">Both (Trigger Together)</option>
+                                        <option value="EmailFirst">Email First</option>
+                                        <option value="VoiceFirst">Voice First</option>
+                                    </InputSelect>
+                                    <small class="text-muted">Define which channel triggers first</small>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Delay After Upload (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.DelayAfterUploadMinutes" />
+                                    <small class="text-muted">Wait time before first trigger</small>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Delay Between Channels (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.DelayBetweenChannelsMinutes" />
+                                    <small class="text-muted">Wait time between Email and Voice</small>
+                                </div>
+                            </div>
+                            <hr />
+                        }
+                        
+                        <h6 class="text-muted mb-3"><i class="bi bi-repeat me-2"></i>Retry Settings</h6>
                         <div class="row">
                             @if (HasChannel(ChannelType.Email))
                             {
@@ -658,7 +686,10 @@ else if (campaign != null)
                     MaxCallAttempts = campaign.Strategy.MaxCallAttempts,
                     EmailRetryIntervalMinutes = campaign.Strategy.EmailRetryIntervalMinutes,
                     CallRetryIntervalMinutes = campaign.Strategy.CallRetryIntervalMinutes,
-                    WorkingDays = campaign.Strategy.WorkingDays
+                    WorkingDays = campaign.Strategy.WorkingDays,
+                    ChannelSequence = campaign.Strategy.ChannelSequence ?? "Both",
+                    DelayAfterUploadMinutes = campaign.Strategy.DelayAfterUploadMinutes,
+                    DelayBetweenChannelsMinutes = campaign.Strategy.DelayBetweenChannelsMinutes
                 };
             }
         }

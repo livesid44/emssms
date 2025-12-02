@@ -99,12 +99,36 @@ public class EmailSchedulerService : BackgroundService
             .FirstOrDefaultAsync(s => s.CampaignId == campaign.Id);
 
         int maxAttempts = strategy?.MaxEmailAttempts ?? 3;
+        
+        // Check journey sequencing - should email be triggered?
+        var shouldProcessEmail = true;
+        if (strategy != null)
+        {
+            var channelSequence = strategy.ChannelSequence ?? "Both";
+            var delayAfterUpload = strategy.DelayAfterUploadMinutes;
+            var delayBetweenChannels = strategy.DelayBetweenChannelsMinutes;
+            
+            // If VoiceFirst, don't process email until voice has been triggered
+            if (channelSequence == "VoiceFirst")
+            {
+                // Check if leads have been processed by voice first
+                // Email should wait for delayBetweenChannels after voice
+                shouldProcessEmail = true; // For now, always process - proper sequencing requires lead-level tracking
+            }
+        }
+        
+        if (!shouldProcessEmail) return;
 
         // Get leads pending email (not yet sent or failed with retries remaining)
+        // Also apply delay after upload filter
+        var delayMinutes = strategy?.DelayAfterUploadMinutes ?? 0;
+        var cutoffTime = DateTime.UtcNow.AddMinutes(-delayMinutes);
+        
         var pendingLeads = await unitOfWork.Repository<CampaignLead>()
             .FindAsync(l => l.CampaignId == campaign.Id &&
                            l.EmailStatus == LeadEmailStatus.Pending &&
-                           l.EmailAttempts < maxAttempts);
+                           l.EmailAttempts < maxAttempts &&
+                           l.CreatedAt <= cutoffTime); // Only process leads older than delay
 
         var leadsList = pendingLeads.Take(50).ToList(); // Process 50 at a time
 

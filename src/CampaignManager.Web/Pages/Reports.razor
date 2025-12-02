@@ -13,6 +13,11 @@
         </button>
     </li>
     <li class="nav-item">
+        <button class="nav-link @(activeTab == "logs" ? "active" : "")" @onclick="OnLogsTabClick">
+            <i class="bi bi-journal-text me-1"></i> Logs
+        </button>
+    </li>
+    <li class="nav-item">
         <button class="nav-link @(activeTab == "custom" ? "active" : "")" @onclick='() => activeTab = "custom"'>
             Custom Reports
         </button>
@@ -120,6 +125,127 @@
         </div>
     }
 }
+else if (activeTab == "logs")
+{
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Scheduler Logs</h5>
+            <div class="btn-group">
+                <button class="btn btn-sm @(logFilter == "all" ? "btn-primary" : "btn-outline-primary")" @onclick='() => FilterLogs("all")'>
+                    All
+                </button>
+                <button class="btn btn-sm @(logFilter == "email" ? "btn-primary" : "btn-outline-primary")" @onclick='() => FilterLogs("email")'>
+                    <i class="bi bi-envelope me-1"></i> Email
+                </button>
+                <button class="btn btn-sm @(logFilter == "voice" ? "btn-primary" : "btn-outline-primary")" @onclick='() => FilterLogs("voice")'>
+                    <i class="bi bi-telephone me-1"></i> Voice
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-4">
+                    <label class="form-label">Select Campaign</label>
+                    <select class="form-select" @bind="selectedCampaignIdForLogs" @bind:after="LoadLogs">
+                        <option value="">All Campaigns</option>
+                        @if (summary?.CampaignStats != null)
+                        {
+                            @foreach (var stat in summary.CampaignStats)
+                            {
+                                <option value="@stat.CampaignId">@stat.CampaignName</option>
+                            }
+                        }
+                    </select>
+                </div>
+            </div>
+            
+            @if (isLoadingLogs)
+            {
+                <div class="text-center py-4">
+                    <div class="spinner-border" role="status"></div>
+                </div>
+            }
+            else if (filteredLogs != null && filteredLogs.Any())
+            {
+                <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                    <table class="table table-sm table-striped">
+                        <thead class="sticky-top bg-white">
+                            <tr>
+                                <th>Time</th>
+                                <th>Channel</th>
+                                <th>Type</th>
+                                <th>Lead ID</th>
+                                <th>Status</th>
+                                <th>Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var log in filteredLogs)
+                            {
+                                <tr>
+                                    <td><small>@log.CreatedAt.ToString("MM/dd HH:mm:ss")</small></td>
+                                    <td>
+                                        @if (log.Channel == "Email")
+                                        {
+                                            <span class="badge bg-primary"><i class="bi bi-envelope"></i></span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success"><i class="bi bi-telephone"></i></span>
+                                        }
+                                    </td>
+                                    <td><small>@log.LogType</small></td>
+                                    <td><small>@(log.LeadId?.ToString()[..8] ?? "-")...</small></td>
+                                    <td>
+                                        <span class="badge @(log.Status == "Success" ? "bg-success" : "bg-danger")">
+                                            @log.Status
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-link" @onclick="() => ShowLogDetails(log)">
+                                            View
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted text-center py-4">No logs found</p>
+            }
+        </div>
+    </div>
+    
+    @if (showLogDetailsModal && selectedLog != null)
+    {
+        <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Log Details</h5>
+                        <button type="button" class="btn-close" @onclick="() => showLogDetailsModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p><strong>Time:</strong> @selectedLog.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</p>
+                        <p><strong>Channel:</strong> @selectedLog.Channel</p>
+                        <p><strong>Type:</strong> @selectedLog.LogType</p>
+                        <p><strong>Status:</strong> @selectedLog.Status</p>
+                        <p><strong>Message:</strong> @selectedLog.Message</p>
+                        <hr />
+                        <p><strong>Details:</strong></p>
+                        <pre class="bg-light p-3" style="max-height: 300px; overflow-y: auto; white-space: pre-wrap;">@selectedLog.Details</pre>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="() => showLogDetailsModal = false">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
 else if (activeTab == "custom")
 {
     <div class="card">
@@ -201,10 +327,25 @@ else if (activeTab == "export")
     private string activeTab = "dashboard";
     private DashboardSummaryDto? summary;
     private bool isLoading = true;
+    
+    // Logs tab state
+    private List<SchedulerLogDto>? schedulerLogs;
+    private List<SchedulerLogDto>? filteredLogs;
+    private bool isLoadingLogs = false;
+    private string logFilter = "all";
+    private string? selectedCampaignIdForLogs;
+    private bool showLogDetailsModal = false;
+    private SchedulerLogDto? selectedLog;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadData();
+    }
+    
+    private async Task OnLogsTabClick()
+    {
+        activeTab = "logs";
+        await LoadLogs();
     }
 
     private async Task LoadData()
@@ -219,5 +360,69 @@ else if (activeTab == "export")
         {
             isLoading = false;
         }
+    }
+    
+    private async Task LoadLogs()
+    {
+        isLoadingLogs = true;
+        try
+        {
+            var endpoint = string.IsNullOrEmpty(selectedCampaignIdForLogs) 
+                ? "scheduler/logs" 
+                : $"scheduler/logs?campaignId={selectedCampaignIdForLogs}";
+            
+            var response = await ApiService.GetAsync<ApiResponse<List<SchedulerLogDto>>>(endpoint);
+            if (response?.Success == true)
+            {
+                schedulerLogs = response.Data ?? new List<SchedulerLogDto>();
+                ApplyLogFilter();
+            }
+        }
+        catch { }
+        finally
+        {
+            isLoadingLogs = false;
+        }
+    }
+    
+    private void FilterLogs(string filter)
+    {
+        logFilter = filter;
+        ApplyLogFilter();
+    }
+    
+    private void ApplyLogFilter()
+    {
+        if (schedulerLogs == null)
+        {
+            filteredLogs = null;
+            return;
+        }
+        
+        filteredLogs = logFilter switch
+        {
+            "email" => schedulerLogs.Where(l => l.Channel == "Email").ToList(),
+            "voice" => schedulerLogs.Where(l => l.Channel == "Call" || l.Channel == "Voice").ToList(),
+            _ => schedulerLogs.ToList()
+        };
+    }
+    
+    private void ShowLogDetails(SchedulerLogDto log)
+    {
+        selectedLog = log;
+        showLogDetailsModal = true;
+    }
+    
+    private class SchedulerLogDto
+    {
+        public Guid Id { get; set; }
+        public Guid CampaignId { get; set; }
+        public Guid? LeadId { get; set; }
+        public string LogType { get; set; } = string.Empty;
+        public string Channel { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string? Message { get; set; }
+        public string? Details { get; set; }
+        public DateTime CreatedAt { get; set; }
     }
 }
