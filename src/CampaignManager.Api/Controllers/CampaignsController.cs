@@ -723,4 +723,387 @@ public class CampaignsController : ControllerBase
 
         return null;
     }
+
+    #region Dispositions
+
+    /// <summary>
+    /// Get all dispositions for a campaign
+    /// </summary>
+    [HttpGet("{id:guid}/dispositions")]
+    public async Task<ActionResult<ApiResponse<List<CampaignDispositionDto>>>> GetDispositions(Guid id)
+    {
+        var dispositions = await _unitOfWork.Repository<CampaignDisposition>()
+            .Query()
+            .Where(d => d.CampaignId == id && d.IsActive)
+            .OrderBy(d => d.DisplayOrder)
+            .ThenBy(d => d.Name)
+            .ToListAsync();
+
+        var dtos = dispositions.Select(d => new CampaignDispositionDto
+        {
+            Id = d.Id,
+            Code = d.Code,
+            Name = d.Name,
+            ParentId = d.ParentId,
+            IsQualified = d.IsQualified,
+            RequiresCallback = d.RequiresCallback,
+            ClosesLead = d.ClosesLead,
+            DisplayOrder = d.DisplayOrder
+        }).ToList();
+
+        return Ok(ApiResponse<List<CampaignDispositionDto>>.SuccessResponse(dtos));
+    }
+
+    /// <summary>
+    /// Add a disposition to a campaign
+    /// </summary>
+    [HttpPost("{id:guid}/dispositions")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<CampaignDispositionDto>>> AddDisposition(Guid id, [FromBody] CreateCampaignDispositionRequest request)
+    {
+        var disposition = new CampaignDisposition
+        {
+            CampaignId = id,
+            Code = request.Code,
+            Name = request.Name,
+            ParentId = request.ParentId,
+            IsQualified = request.IsQualified,
+            RequiresCallback = request.RequiresCallback,
+            ClosesLead = request.ClosesLead,
+            DisplayOrder = request.DisplayOrder
+        };
+
+        await _unitOfWork.Repository<CampaignDisposition>().AddAsync(disposition);
+        await _unitOfWork.SaveChangesAsync();
+
+        var dto = new CampaignDispositionDto
+        {
+            Id = disposition.Id,
+            Code = disposition.Code,
+            Name = disposition.Name,
+            ParentId = disposition.ParentId,
+            IsQualified = disposition.IsQualified,
+            RequiresCallback = disposition.RequiresCallback,
+            ClosesLead = disposition.ClosesLead,
+            DisplayOrder = disposition.DisplayOrder
+        };
+
+        return Ok(ApiResponse<CampaignDispositionDto>.SuccessResponse(dto));
+    }
+
+    /// <summary>
+    /// Delete a disposition from a campaign
+    /// </summary>
+    [HttpDelete("{id:guid}/dispositions/{dispositionId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<bool>>> DeleteDisposition(Guid id, Guid dispositionId)
+    {
+        var disposition = await _unitOfWork.Repository<CampaignDisposition>()
+            .Query()
+            .FirstOrDefaultAsync(d => d.Id == dispositionId && d.CampaignId == id);
+
+        if (disposition == null)
+        {
+            return NotFound(ApiResponse<bool>.ErrorResponse("Disposition not found"));
+        }
+
+        _unitOfWork.Repository<CampaignDisposition>().Remove(disposition);
+        await _unitOfWork.SaveChangesAsync();
+
+        return Ok(ApiResponse<bool>.SuccessResponse(true));
+    }
+
+    /// <summary>
+    /// Copy dispositions from another campaign
+    /// </summary>
+    [HttpPost("{id:guid}/dispositions/copy/{sourceCampaignId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<int>>> CopyDispositions(Guid id, Guid sourceCampaignId)
+    {
+        var sourceDispositions = await _unitOfWork.Repository<CampaignDisposition>()
+            .Query()
+            .Where(d => d.CampaignId == sourceCampaignId && d.ParentId == null)
+            .ToListAsync();
+
+        var count = 0;
+        foreach (var source in sourceDispositions)
+        {
+            var newDisposition = new CampaignDisposition
+            {
+                CampaignId = id,
+                Code = source.Code,
+                Name = source.Name,
+                IsQualified = source.IsQualified,
+                RequiresCallback = source.RequiresCallback,
+                ClosesLead = source.ClosesLead,
+                DisplayOrder = source.DisplayOrder
+            };
+            await _unitOfWork.Repository<CampaignDisposition>().AddAsync(newDisposition);
+            count++;
+
+            // Copy sub-dispositions
+            var subDispositions = await _unitOfWork.Repository<CampaignDisposition>()
+                .Query()
+                .Where(d => d.ParentId == source.Id)
+                .ToListAsync();
+
+            foreach (var sub in subDispositions)
+            {
+                var newSub = new CampaignDisposition
+                {
+                    CampaignId = id,
+                    ParentId = newDisposition.Id,
+                    Code = sub.Code,
+                    Name = sub.Name,
+                    IsQualified = sub.IsQualified,
+                    RequiresCallback = sub.RequiresCallback,
+                    ClosesLead = sub.ClosesLead,
+                    DisplayOrder = sub.DisplayOrder
+                };
+                await _unitOfWork.Repository<CampaignDisposition>().AddAsync(newSub);
+                count++;
+            }
+        }
+
+        await _unitOfWork.SaveChangesAsync();
+        return Ok(ApiResponse<int>.SuccessResponse(count, $"Copied {count} dispositions"));
+    }
+
+    #endregion
+
+    #region Scripts
+
+    /// <summary>
+    /// Get campaign script
+    /// </summary>
+    [HttpGet("{id:guid}/script")]
+    public async Task<ActionResult<ApiResponse<string>>> GetScript(Guid id)
+    {
+        var campaign = await _unitOfWork.Repository<Campaign>()
+            .Query()
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (campaign == null)
+        {
+            return NotFound(ApiResponse<string>.ErrorResponse("Campaign not found"));
+        }
+
+        return Ok(ApiResponse<string>.SuccessResponse(campaign.Script ?? string.Empty));
+    }
+
+    /// <summary>
+    /// Update campaign script
+    /// </summary>
+    [HttpPut("{id:guid}/script")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<bool>>> UpdateScript(Guid id, [FromBody] UpdateScriptRequest request)
+    {
+        var campaign = await _unitOfWork.Repository<Campaign>()
+            .Query()
+            .FirstOrDefaultAsync(c => c.Id == id);
+
+        if (campaign == null)
+        {
+            return NotFound(ApiResponse<bool>.ErrorResponse("Campaign not found"));
+        }
+
+        campaign.Script = request.Script;
+        campaign.UpdatedAt = DateTime.UtcNow;
+
+        _unitOfWork.Repository<Campaign>().Update(campaign);
+        await _unitOfWork.SaveChangesAsync();
+
+        return Ok(ApiResponse<bool>.SuccessResponse(true, "Script updated successfully"));
+    }
+
+    #endregion
+
+    #region Email Templates
+
+    /// <summary>
+    /// Get all email templates for a campaign
+    /// </summary>
+    [HttpGet("{id:guid}/templates")]
+    public async Task<ActionResult<ApiResponse<List<EmailTemplateDto>>>> GetTemplates(Guid id)
+    {
+        var templates = await _unitOfWork.Repository<EmailTemplate>()
+            .Query()
+            .Where(t => t.CampaignId == id && t.IsActive)
+            .OrderBy(t => t.Name)
+            .ToListAsync();
+
+        var dtos = templates.Select(t => new EmailTemplateDto
+        {
+            Id = t.Id,
+            Name = t.Name,
+            Subject = t.Subject,
+            Body = t.Body,
+            IsDefault = t.IsDefault
+        }).ToList();
+
+        return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
+    }
+
+    /// <summary>
+    /// Add an email template to a campaign
+    /// </summary>
+    [HttpPost("{id:guid}/templates")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<EmailTemplateDto>>> AddTemplate(Guid id, [FromBody] CreateTemplateRequest request)
+    {
+        var template = new EmailTemplate
+        {
+            CampaignId = id,
+            Name = request.Name,
+            Subject = request.Subject,
+            Body = request.Body,
+            IsDefault = request.IsDefault
+        };
+
+        await _unitOfWork.Repository<EmailTemplate>().AddAsync(template);
+        await _unitOfWork.SaveChangesAsync();
+
+        var dto = new EmailTemplateDto
+        {
+            Id = template.Id,
+            Name = template.Name,
+            Subject = template.Subject,
+            Body = template.Body,
+            IsDefault = template.IsDefault
+        };
+
+        return Ok(ApiResponse<EmailTemplateDto>.SuccessResponse(dto));
+    }
+
+    /// <summary>
+    /// Delete an email template
+    /// </summary>
+    [HttpDelete("{id:guid}/templates/{templateId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<bool>>> DeleteTemplate(Guid id, Guid templateId)
+    {
+        var template = await _unitOfWork.Repository<EmailTemplate>()
+            .Query()
+            .FirstOrDefaultAsync(t => t.Id == templateId && t.CampaignId == id);
+
+        if (template == null)
+        {
+            return NotFound(ApiResponse<bool>.ErrorResponse("Template not found"));
+        }
+
+        _unitOfWork.Repository<EmailTemplate>().Remove(template);
+        await _unitOfWork.SaveChangesAsync();
+
+        return Ok(ApiResponse<bool>.SuccessResponse(true));
+    }
+
+    #endregion
+
+    #region Lead History
+
+    /// <summary>
+    /// Get disposition history for a lead (by phone/email across tenant)
+    /// </summary>
+    [HttpGet("{campaignId:guid}/leads/{leadId:guid}/history")]
+    public async Task<ActionResult<ApiResponse<List<LeadHistoryDto>>>> GetLeadHistory(Guid campaignId, Guid leadId)
+    {
+        var projectId = await GetCurrentProjectIdAsync();
+        if (projectId == null)
+        {
+            return BadRequest(ApiResponse<List<LeadHistoryDto>>.ErrorResponse("Project context required"));
+        }
+
+        // Get the lead
+        var lead = await _unitOfWork.Repository<CampaignLead>()
+            .Query()
+            .FirstOrDefaultAsync(l => l.Id == leadId);
+
+        if (lead == null)
+        {
+            return NotFound(ApiResponse<List<LeadHistoryDto>>.ErrorResponse("Lead not found"));
+        }
+
+        // Get all disposition history for this lead
+        var history = await _unitOfWork.Repository<LeadDisposition>()
+            .Query()
+            .Include(d => d.DisposedBy)
+            .Where(d => d.LeadId == leadId)
+            .OrderByDescending(d => d.CreatedAt)
+            .ToListAsync();
+
+        var dtos = history.Select(h => new LeadHistoryDto
+        {
+            Id = h.Id,
+            DispositionCode = h.DispositionCode,
+            SubDispositionCode = h.SubDispositionCode,
+            Comments = h.Comments,
+            CallbackDateTime = h.CallbackDateTime,
+            DisposedByName = h.DisposedBy != null ? $"{h.DisposedBy.FirstName} {h.DisposedBy.LastName}" : "Unknown",
+            CreatedAt = h.CreatedAt
+        }).ToList();
+
+        return Ok(ApiResponse<List<LeadHistoryDto>>.SuccessResponse(dtos));
+    }
+
+    #endregion
 }
+
+#region DTOs
+
+public class CampaignDispositionDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public Guid? ParentId { get; set; }
+    public bool IsQualified { get; set; }
+    public bool RequiresCallback { get; set; }
+    public bool ClosesLead { get; set; }
+    public int DisplayOrder { get; set; }
+}
+
+public class CreateCampaignDispositionRequest
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public Guid? ParentId { get; set; }
+    public bool IsQualified { get; set; }
+    public bool RequiresCallback { get; set; }
+    public bool ClosesLead { get; set; }
+    public int DisplayOrder { get; set; }
+}
+
+public class UpdateScriptRequest
+{
+    public string? Script { get; set; }
+}
+
+public class EmailTemplateDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public bool IsDefault { get; set; }
+}
+
+public class CreateTemplateRequest
+{
+    public string Name { get; set; } = string.Empty;
+    public string Subject { get; set; } = string.Empty;
+    public string Body { get; set; } = string.Empty;
+    public bool IsDefault { get; set; }
+}
+
+public class LeadHistoryDto
+{
+    public Guid Id { get; set; }
+    public string DispositionCode { get; set; } = string.Empty;
+    public string? SubDispositionCode { get; set; }
+    public string? Comments { get; set; }
+    public DateTime? CallbackDateTime { get; set; }
+    public string DisposedByName { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}
+
+#endregion

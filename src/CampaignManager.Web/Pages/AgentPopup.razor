@@ -7,7 +7,7 @@
 
 <style>
     .lead-popup-container {
-        max-width: 800px;
+        max-width: 1200px;
         margin: 20px auto;
         padding: 20px;
     }
@@ -30,6 +30,91 @@
     }
     .disposition-btn {
         min-width: 120px;
+    }
+    .section-card {
+        margin-bottom: 20px;
+        border-radius: 8px;
+    }
+    .section-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+        padding: 12px 16px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .section-header:hover {
+        background-color: #e9ecef;
+    }
+    .chat-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 1000;
+    }
+    .chat-window {
+        width: 350px;
+        height: 450px;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+        display: flex;
+        flex-direction: column;
+    }
+    .chat-header {
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        padding: 15px;
+        border-radius: 10px 10px 0 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 15px;
+    }
+    .chat-input {
+        border-top: 1px solid #dee2e6;
+        padding: 10px;
+    }
+    .chat-bubble {
+        max-width: 80%;
+        padding: 10px 15px;
+        border-radius: 15px;
+        margin-bottom: 10px;
+    }
+    .chat-bubble.sent {
+        background-color: #5F46F8;
+        color: white;
+        margin-left: auto;
+    }
+    .chat-bubble.received {
+        background-color: #f1f1f1;
+        color: #333;
+    }
+    .chat-toggle-btn {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        border: none;
+        font-size: 24px;
+        cursor: pointer;
+        box-shadow: 0 4px 15px rgba(95, 70, 248, 0.4);
+    }
+    .history-item {
+        border-left: 3px solid #5F46F8;
+        padding-left: 15px;
+        margin-bottom: 15px;
+    }
+    .script-content {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 8px;
+        white-space: pre-wrap;
+        font-family: inherit;
     }
 </style>
 
@@ -62,76 +147,261 @@ else if (lead != null)
                         <small>ID: @lead.Id.ToString()[..8]...</small>
                     </div>
                     <div class="text-end">
-                        <span class="badge bg-light text-dark">@lead.EmailStatus</span>
-                        <span class="badge bg-light text-dark ms-2">@lead.CallStatus</span>
+                        <span class="badge bg-light text-dark">Email: @GetStatusName(lead.EmailStatus)</span>
+                        <span class="badge bg-light text-dark ms-2">Call: @GetStatusName(lead.CallStatus)</span>
                     </div>
                 </div>
             </div>
             
             <div class="card-body p-4">
-                <h5 class="mb-3"><i class="bi bi-person me-2"></i>Lead Information</h5>
-                
-                @if (leadData != null && leadData.Any())
-                {
-                    @foreach (var field in leadData)
-                    {
-                        <div class="field-row row">
-                            <div class="col-md-4"><strong>@field.Key</strong></div>
-                            <div class="col-md-8">@field.Value</div>
-                        </div>
-                    }
-                }
-                else
-                {
-                    <p class="text-muted">No lead data available</p>
-                }
-                
-                <hr class="my-4" />
-                
-                <h5 class="mb-3"><i class="bi bi-chat-dots me-2"></i>Disposition</h5>
-                
-                @if (dispositions != null && dispositions.Any())
-                {
-                    <div class="row g-2">
-                        @foreach (var disposition in dispositions)
-                        {
-                            <div class="col-auto">
-                                <button class="btn @(selectedDisposition == disposition.Code ? "btn-primary" : "btn-outline-primary") disposition-btn"
-                                        @onclick="() => SelectDisposition(disposition.Code)">
-                                    @disposition.Name
-                                </button>
+                <div class="row">
+                    <div class="col-lg-6">
+                        <!-- Lead Information -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(1)">
+                                <i class="bi @(expandedSections.Contains(1) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-person me-2"></i>Lead Information
                             </div>
-                        }
-                    </div>
-                    
-                    <div class="mt-3">
-                        <label class="form-label">Notes</label>
-                        <textarea class="form-control" @bind="notes" rows="3" placeholder="Add notes about this lead..."></textarea>
-                    </div>
-                    
-                    <div class="mt-3">
-                        <button class="btn btn-success btn-lg" @onclick="SaveDisposition" disabled="@(string.IsNullOrEmpty(selectedDisposition) || isSaving)">
-                            @if (isSaving)
+                            @if (expandedSections.Contains(1))
                             {
-                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                <div class="card-body">
+                                    @if (leadData != null && leadData.Any())
+                                    {
+                                        @foreach (var field in leadData)
+                                        {
+                                            <div class="field-row row">
+                                                <div class="col-md-4"><strong>@field.Key</strong></div>
+                                                <div class="col-md-8">@field.Value</div>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No lead data available</p>
+                                    }
+                                </div>
                             }
-                            <i class="bi bi-check-lg me-2"></i>Save Disposition
-                        </button>
+                        </div>
+
+                        <!-- Disposition History -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(2)">
+                                <i class="bi @(expandedSections.Contains(2) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-clock-history me-2"></i>Disposition History
+                            </div>
+                            @if (expandedSections.Contains(2))
+                            {
+                                <div class="card-body">
+                                    @if (history != null && history.Any())
+                                    {
+                                        @foreach (var item in history)
+                                        {
+                                            <div class="history-item">
+                                                <div class="d-flex justify-content-between">
+                                                    <strong>@item.DispositionCode</strong>
+                                                    <small class="text-muted">@item.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
+                                                </div>
+                                                @if (!string.IsNullOrEmpty(item.SubDispositionCode))
+                                                {
+                                                    <small class="text-muted">Sub: @item.SubDispositionCode</small>
+                                                }
+                                                @if (!string.IsNullOrEmpty(item.Comments))
+                                                {
+                                                    <p class="mb-0 mt-1">@item.Comments</p>
+                                                }
+                                                <small class="text-muted">By: @item.DisposedByName</small>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No previous dispositions found</p>
+                                    }
+                                </div>
+                            }
+                        </div>
                     </div>
-                }
-                else
-                {
-                    <p class="text-muted">No dispositions configured for this campaign</p>
-                }
-                
-                @if (!string.IsNullOrEmpty(saveMessage))
-                {
-                    <div class="alert @(saveSuccess ? "alert-success" : "alert-danger") mt-3">
-                        @saveMessage
+
+                    <div class="col-lg-6">
+                        <!-- Record Disposition -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(3)">
+                                <i class="bi @(expandedSections.Contains(3) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-check-square me-2"></i>Record Disposition
+                            </div>
+                            @if (expandedSections.Contains(3))
+                            {
+                                <div class="card-body">
+                                    @if (dispositions != null && dispositions.Any())
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Disposition</label>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                @foreach (var disposition in dispositions.Where(d => d.ParentId == null))
+                                                {
+                                                    <button class="btn @(selectedDisposition == disposition.Code ? "btn-primary" : "btn-outline-primary") disposition-btn"
+                                                            @onclick="() => SelectDisposition(disposition.Code)">
+                                                        @disposition.Name
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+
+                                        @if (!string.IsNullOrEmpty(selectedDisposition))
+                                        {
+                                            var subDisps = dispositions.Where(d => d.ParentId != null).ToList();
+                                            @if (subDisps.Any())
+                                            {
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold">Sub-Disposition</label>
+                                                    <select class="form-select" @bind="selectedSubDisposition">
+                                                        <option value="">-- Select --</option>
+                                                        @foreach (var sub in subDisps)
+                                                        {
+                                                            <option value="@sub.Code">@sub.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                            }
+                                        }
+                                        
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Notes</label>
+                                            <textarea class="form-control" @bind="notes" rows="3" placeholder="Add notes about this interaction..."></textarea>
+                                        </div>
+                                        
+                                        <button class="btn btn-success btn-lg w-100" @onclick="SaveDisposition" disabled="@(string.IsNullOrEmpty(selectedDisposition) || isSaving)">
+                                            @if (isSaving)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                            }
+                                            <i class="bi bi-check-lg me-2"></i>Save Disposition
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No dispositions configured for this campaign</p>
+                                    }
+                                    
+                                    @if (!string.IsNullOrEmpty(saveMessage))
+                                    {
+                                        <div class="alert @(saveSuccess ? "alert-success" : "alert-danger") mt-3">
+                                            @saveMessage
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Send Email -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(4)">
+                                <i class="bi @(expandedSections.Contains(4) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-envelope me-2"></i>Send Email
+                            </div>
+                            @if (expandedSections.Contains(4))
+                            {
+                                <div class="card-body">
+                                    @if (templates != null && templates.Any())
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Select Template</label>
+                                            <select class="form-select" @bind="selectedTemplate">
+                                                <option value="">-- Select Template --</option>
+                                                @foreach (var template in templates)
+                                                {
+                                                    <option value="@template.Id">@template.Name</option>
+                                                }
+                                            </select>
+                                        </div>
+                                        
+                                        <button class="btn btn-primary w-100" @onclick="SendEmail" disabled="@(string.IsNullOrEmpty(selectedTemplate) || isSendingEmail)">
+                                            @if (isSendingEmail)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                            }
+                                            <i class="bi bi-send me-2"></i>Send Email
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No email templates configured</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- View Script -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(5)">
+                                <i class="bi @(expandedSections.Contains(5) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-file-text me-2"></i>View Script
+                            </div>
+                            @if (expandedSections.Contains(5))
+                            {
+                                <div class="card-body">
+                                    @if (!string.IsNullOrEmpty(script))
+                                    {
+                                        <div class="script-content">
+                                            @((MarkupString)script.Replace("\n", "<br/>"))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No script configured for this campaign</p>
+                                    }
+                                </div>
+                            }
+                        </div>
                     </div>
-                }
+                </div>
             </div>
         </div>
+    </div>
+
+    <!-- Floating Chat Button -->
+    <div class="chat-container">
+        @if (showChat)
+        {
+            <div class="chat-window">
+                <div class="chat-header">
+                    <span><i class="bi bi-chat-dots me-2"></i>Chat with Supervisor</span>
+                    <button class="btn btn-link text-white p-0" @onclick="() => showChat = false">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="chat-messages">
+                    @if (chatMessages != null && chatMessages.Any())
+                    {
+                        @foreach (var msg in chatMessages)
+                        {
+                            <div class="chat-bubble @(msg.IsSent ? "sent" : "received")">
+                                @msg.Message
+                                <div style="font-size: 0.7em; opacity: 0.8;">@msg.SentAt.ToString("HH:mm")</div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-center text-muted">Start a conversation with your supervisor</p>
+                    }
+                </div>
+                <div class="chat-input">
+                    <div class="input-group">
+                        <input type="text" class="form-control" @bind="chatMessage" @onkeypress="HandleChatKeyPress" placeholder="Type a message..." />
+                        <button class="btn btn-primary" @onclick="SendChatMessage">
+                            <i class="bi bi-send"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button class="chat-toggle-btn" @onclick="() => showChat = true" title="Chat with Supervisor">
+                <i class="bi bi-chat-dots"></i>
+            </button>
+        }
     </div>
 }
 
@@ -147,21 +417,33 @@ else if (lead != null)
     private CampaignLeadDto? lead;
     private Dictionary<string, object?>? leadData;
     private List<DispositionDto>? dispositions;
+    private List<LeadHistoryItem>? history;
+    private List<EmailTemplateDto>? templates;
+    private string? script;
+    
     private string? selectedDisposition;
+    private string? selectedSubDisposition;
     private string? notes;
     private bool isSaving;
     private string? saveMessage;
     private bool saveSuccess;
     
+    private string? selectedTemplate;
+    private bool isSendingEmail;
+    
+    private bool showChat;
+    private string? chatMessage;
+    private List<ChatMessageDto>? chatMessages = new();
+    
+    private HashSet<int> expandedSections = new() { 1, 3 }; // Lead Info and Disposition expanded by default
+    
     protected override async Task OnInitializedAsync()
     {
         try
         {
-            // Check if user is authenticated
             var token = await LocalStorage.GetItemAsync<string>("authToken");
             if (string.IsNullOrEmpty(token))
             {
-                // Store the return URL and redirect to login
                 await LocalStorage.SetItemAsync("returnUrl", Navigation.Uri);
                 errorMessage = "Please login to view this lead.";
                 isLoading = false;
@@ -175,7 +457,6 @@ else if (lead != null)
                 return;
             }
             
-            // Validate GUID format
             if (!Guid.TryParse(LeadId, out _))
             {
                 errorMessage = $"Invalid Lead ID format: '{LeadId}'. Must be a valid GUID.";
@@ -183,69 +464,7 @@ else if (lead != null)
                 return;
             }
             
-            // Load lead details - API endpoint: GET /api/leads/{LeadId}
-            try
-            {
-                // Get raw response for debugging - reuse token from above
-                using var httpClient = new System.Net.Http.HttpClient();
-                httpClient.BaseAddress = new Uri(Navigation.BaseUri.Replace("localhost:7110", "localhost:7123")); // API port
-                if (!string.IsNullOrEmpty(token))
-                {
-                    httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-                }
-                
-                var apiUrl = $"api/leads/{LeadId}";
-                var httpResponse = await httpClient.GetAsync(apiUrl);
-                var rawContent = await httpResponse.Content.ReadAsStringAsync();
-                
-                if (httpResponse.IsSuccessStatusCode)
-                {
-                    if (!string.IsNullOrEmpty(rawContent))
-                    {
-                        var response = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<CampaignLeadDto>>(rawContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                        if (response?.Success == true && response.Data != null)
-                        {
-                            lead = response.Data;
-                            
-                            // Parse lead data
-                            if (!string.IsNullOrEmpty(lead.Data))
-                            {
-                                try
-                                {
-                                    leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
-                                }
-                                catch
-                                {
-                                    leadData = new Dictionary<string, object?>();
-                                }
-                            }
-                            
-                            // Load dispositions for the campaign
-                            var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
-                            if (dispResponse?.Success == true)
-                            {
-                                dispositions = dispResponse.Data;
-                            }
-                        }
-                        else
-                        {
-                            errorMessage = $"API returned unsuccessful response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}\nRaw Response:\n{rawContent}";
-                        }
-                    }
-                    else
-                    {
-                        errorMessage = $"API returned empty response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}";
-                    }
-                }
-                else
-                {
-                    errorMessage = $"API Error\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode} ({(int)httpResponse.StatusCode})\nResponse:\n{rawContent}";
-                }
-            }
-            catch (System.Net.Http.HttpRequestException httpEx)
-            {
-                errorMessage = $"HTTP Request Error:\n- Message: {httpEx.Message}\n- Status: {httpEx.StatusCode}\n- Lead ID: {LeadId}\n\nPlease verify:\n1. You are logged in\n2. The API is running at https://localhost:7123\n3. The lead exists in the database";
-            }
+            await LoadLeadData(token);
         }
         catch (Exception ex)
         {
@@ -256,10 +475,108 @@ else if (lead != null)
             isLoading = false;
         }
     }
+
+    private async Task LoadLeadData(string token)
+    {
+        using var httpClient = new System.Net.Http.HttpClient();
+        httpClient.BaseAddress = new Uri(Navigation.BaseUri.Replace("localhost:7110", "localhost:7123"));
+        httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        
+        // Load lead
+        var apiUrl = $"api/leads/{LeadId}";
+        var httpResponse = await httpClient.GetAsync(apiUrl);
+        var rawContent = await httpResponse.Content.ReadAsStringAsync();
+        
+        if (httpResponse.IsSuccessStatusCode && !string.IsNullOrEmpty(rawContent))
+        {
+            var response = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<CampaignLeadDto>>(rawContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (response?.Success == true && response.Data != null)
+            {
+                lead = response.Data;
+                
+                if (!string.IsNullOrEmpty(lead.Data))
+                {
+                    try
+                    {
+                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                    }
+                    catch
+                    {
+                        leadData = new Dictionary<string, object?>();
+                    }
+                }
+                
+                // Load dispositions
+                var dispResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/dispositions");
+                if (dispResponse.IsSuccessStatusCode)
+                {
+                    var dispContent = await dispResponse.Content.ReadAsStringAsync();
+                    var dispResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<DispositionDto>>>(dispContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    dispositions = dispResult?.Data;
+                }
+                
+                // Load history
+                var historyResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/leads/{LeadId}/history");
+                if (historyResponse.IsSuccessStatusCode)
+                {
+                    var historyContent = await historyResponse.Content.ReadAsStringAsync();
+                    var historyResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<LeadHistoryItem>>>(historyContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    history = historyResult?.Data;
+                }
+                
+                // Load templates
+                var templatesResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/templates");
+                if (templatesResponse.IsSuccessStatusCode)
+                {
+                    var templatesContent = await templatesResponse.Content.ReadAsStringAsync();
+                    var templatesResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<EmailTemplateDto>>>(templatesContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    templates = templatesResult?.Data;
+                }
+                
+                // Load script
+                var scriptResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/script");
+                if (scriptResponse.IsSuccessStatusCode)
+                {
+                    var scriptContent = await scriptResponse.Content.ReadAsStringAsync();
+                    var scriptResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<string>>(scriptContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    script = scriptResult?.Data;
+                }
+            }
+            else
+            {
+                errorMessage = $"API returned unsuccessful response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}\nRaw Response:\n{rawContent}";
+            }
+        }
+        else
+        {
+            errorMessage = $"API Error\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode} ({(int)httpResponse.StatusCode})\nResponse:\n{rawContent}";
+        }
+    }
+    
+    private void ToggleSection(int sectionId)
+    {
+        if (expandedSections.Contains(sectionId))
+            expandedSections.Remove(sectionId);
+        else
+            expandedSections.Add(sectionId);
+    }
     
     private void SelectDisposition(string code)
     {
         selectedDisposition = code;
+        selectedSubDisposition = null;
+    }
+    
+    private string GetStatusName(int status)
+    {
+        return status switch
+        {
+            0 => "Pending",
+            1 => "Sent",
+            2 => "Failed",
+            3 => "Completed",
+            _ => "Unknown"
+        };
     }
     
     private async Task SaveDisposition()
@@ -274,6 +591,7 @@ else if (lead != null)
             var request = new SaveDispositionRequest
             {
                 DispositionCode = selectedDisposition,
+                SubDispositionCode = selectedSubDisposition,
                 Notes = notes
             };
             
@@ -283,10 +601,17 @@ else if (lead != null)
             {
                 saveMessage = "Disposition saved successfully!";
                 saveSuccess = true;
+                
+                // Reload history
+                var token = await LocalStorage.GetItemAsync<string>("authToken");
+                if (!string.IsNullOrEmpty(token))
+                {
+                    await LoadLeadData(token);
+                }
             }
             else
             {
-                saveMessage = "Failed to save disposition";
+                saveMessage = response?.Message ?? "Failed to save disposition";
                 saveSuccess = false;
             }
         }
@@ -301,16 +626,109 @@ else if (lead != null)
         }
     }
     
+    private async Task SendEmail()
+    {
+        if (string.IsNullOrEmpty(selectedTemplate) || lead == null) return;
+        
+        isSendingEmail = true;
+        try
+        {
+            var request = new { TemplateId = selectedTemplate };
+            var response = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/send-email", request);
+            
+            if (response?.Success == true)
+            {
+                saveMessage = "Email sent successfully!";
+                saveSuccess = true;
+            }
+            else
+            {
+                saveMessage = response?.Message ?? "Failed to send email";
+                saveSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            saveMessage = $"Error: {ex.Message}";
+            saveSuccess = false;
+        }
+        finally
+        {
+            isSendingEmail = false;
+        }
+    }
+    
+    private async Task HandleChatKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendChatMessage();
+        }
+    }
+    
+    private async Task SendChatMessage()
+    {
+        if (string.IsNullOrWhiteSpace(chatMessage)) return;
+        
+        chatMessages ??= new();
+        chatMessages.Add(new ChatMessageDto
+        {
+            Message = chatMessage,
+            IsSent = true,
+            SentAt = DateTime.Now
+        });
+        
+        chatMessage = string.Empty;
+        StateHasChanged();
+        
+        // TODO: Implement actual chat API
+        await Task.Delay(1000);
+        chatMessages.Add(new ChatMessageDto
+        {
+            Message = "Message received. A supervisor will respond shortly.",
+            IsSent = false,
+            SentAt = DateTime.Now
+        });
+    }
+    
     private class SaveDispositionRequest
     {
         public string DispositionCode { get; set; } = string.Empty;
+        public string? SubDispositionCode { get; set; }
         public string? Notes { get; set; }
     }
     
     private class DispositionDto
     {
+        public Guid Id { get; set; }
         public string Code { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
+        public Guid? ParentId { get; set; }
+    }
+    
+    private class LeadHistoryItem
+    {
+        public Guid Id { get; set; }
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? SubDispositionCode { get; set; }
+        public string? Comments { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
+        public string DisposedByName { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+    }
+    
+    private class EmailTemplateDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+    }
+    
+    private class ChatMessageDto
+    {
+        public string Message { get; set; } = string.Empty;
+        public bool IsSent { get; set; }
+        public DateTime SentAt { get; set; }
     }
     
     private class CampaignLeadDto

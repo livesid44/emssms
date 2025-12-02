@@ -1,0 +1,420 @@
+@page "/campaigns/{CampaignId:guid}/dispositions"
+@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Disposition Management - Campaign Manager</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="mb-0"><i class="bi bi-list-check me-2"></i>Disposition Management</h3>
+            <small class="text-muted">Manage disposition codes for this campaign</small>
+        </div>
+        <div>
+            <button class="btn btn-outline-primary me-2" @onclick="ShowCopyModal">
+                <i class="bi bi-copy me-1"></i>Copy from Campaign
+            </button>
+            <button class="btn btn-primary" @onclick="ShowAddModal">
+                <i class="bi bi-plus-lg me-1"></i>Add Disposition
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center p-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading dispositions...</p>
+        </div>
+    }
+    else if (dispositions == null || !dispositions.Any())
+    {
+        <div class="card">
+            <div class="card-body text-center p-5">
+                <i class="bi bi-list-check" style="font-size: 3rem; color: #ccc;"></i>
+                <h5 class="mt-3">No Dispositions</h5>
+                <p class="text-muted">Add dispositions for agents to use when closing leads.</p>
+                <button class="btn btn-primary" @onclick="ShowAddModal">
+                    <i class="bi bi-plus-lg me-1"></i>Add First Disposition
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card">
+            <div class="card-body">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Code</th>
+                            <th>Name</th>
+                            <th>Type</th>
+                            <th>Qualified</th>
+                            <th>Callback</th>
+                            <th>Closes Lead</th>
+                            <th>Order</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var disp in dispositions.Where(d => d.ParentId == null).OrderBy(d => d.DisplayOrder))
+                        {
+                            <tr>
+                                <td><strong>@disp.Code</strong></td>
+                                <td>@disp.Name</td>
+                                <td><span class="badge bg-primary">Primary</span></td>
+                                <td>@(disp.IsQualified ? "✓" : "—")</td>
+                                <td>@(disp.RequiresCallback ? "✓" : "—")</td>
+                                <td>@(disp.ClosesLead ? "✓" : "—")</td>
+                                <td>@disp.DisplayOrder</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowAddSubModal(disp)">
+                                        <i class="bi bi-plus"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDisposition(disp)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            @foreach (var sub in dispositions.Where(d => d.ParentId == disp.Id).OrderBy(d => d.DisplayOrder))
+                            {
+                                <tr class="table-light">
+                                    <td class="ps-4">↳ @sub.Code</td>
+                                    <td>@sub.Name</td>
+                                    <td><span class="badge bg-secondary">Sub</span></td>
+                                    <td>@(sub.IsQualified ? "✓" : "—")</td>
+                                    <td>@(sub.RequiresCallback ? "✓" : "—")</td>
+                                    <td>@(sub.ClosesLead ? "✓" : "—")</td>
+                                    <td>@sub.DisplayOrder</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDisposition(sub)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(parentDisposition != null ? "Add Sub-Disposition" : "Add Disposition")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (parentDisposition != null)
+                    {
+                        <div class="alert alert-info">
+                            <small>Adding sub-disposition under: <strong>@parentDisposition.Name</strong></small>
+                        </div>
+                    }
+                    <div class="mb-3">
+                        <label class="form-label">Code <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="newDisposition.Code" placeholder="e.g., QUALIFIED" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="newDisposition.Name" placeholder="e.g., Qualified Lead" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="newDisposition.IsQualified" id="isQualified" />
+                                <label class="form-check-label" for="isQualified">Is Qualified</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="newDisposition.RequiresCallback" id="requiresCallback" />
+                                <label class="form-check-label" for="requiresCallback">Requires Callback</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="newDisposition.ClosesLead" id="closesLead" />
+                                <label class="form-check-label" for="closesLead">Closes Lead</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Display Order</label>
+                            <input type="number" class="form-control" @bind="newDisposition.DisplayOrder" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveDisposition" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Copy Modal -->
+@if (showCopyModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Copy Dispositions from Campaign</h5>
+                    <button type="button" class="btn-close" @onclick="() => showCopyModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Select Source Campaign</label>
+                        <select class="form-select" @bind="selectedSourceCampaign">
+                            <option value="">-- Select Campaign --</option>
+                            @if (campaigns != null)
+                            {
+                                @foreach (var campaign in campaigns.Where(c => c.Id != CampaignId))
+                                {
+                                    <option value="@campaign.Id">@campaign.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => showCopyModal = false">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="CopyDispositions" disabled="@(string.IsNullOrEmpty(selectedSourceCampaign) || isCopying)">
+                        @if (isCopying)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Copy Dispositions
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid CampaignId { get; set; }
+    
+    private List<DispositionDto>? dispositions;
+    private List<CampaignDto>? campaigns;
+    private bool isLoading = true;
+    private bool showModal;
+    private bool showCopyModal;
+    private bool isSaving;
+    private bool isCopying;
+    private string? successMessage;
+    private string? errorMessage;
+    
+    private DispositionDto? parentDisposition;
+    private CreateDispositionRequest newDisposition = new();
+    private string? selectedSourceCampaign;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+    
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{CampaignId}/dispositions");
+            dispositions = response?.Data;
+            
+            var campaignsResponse = await ApiService.GetAsync<PagedResult<CampaignDto>>("campaigns");
+            campaigns = campaignsResponse?.Items?.ToList();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    
+    private void ShowAddModal()
+    {
+        parentDisposition = null;
+        newDisposition = new CreateDispositionRequest { DisplayOrder = (dispositions?.Count ?? 0) + 1 };
+        showModal = true;
+    }
+    
+    private void ShowAddSubModal(DispositionDto parent)
+    {
+        parentDisposition = parent;
+        newDisposition = new CreateDispositionRequest { ParentId = parent.Id, DisplayOrder = 1 };
+        showModal = true;
+    }
+    
+    private void CloseModal()
+    {
+        showModal = false;
+        parentDisposition = null;
+    }
+    
+    private void ShowCopyModal()
+    {
+        selectedSourceCampaign = null;
+        showCopyModal = true;
+    }
+    
+    private async Task SaveDisposition()
+    {
+        if (string.IsNullOrWhiteSpace(newDisposition.Code) || string.IsNullOrWhiteSpace(newDisposition.Name))
+        {
+            errorMessage = "Code and Name are required";
+            return;
+        }
+        
+        isSaving = true;
+        try
+        {
+            var response = await ApiService.PostAsync<ApiResponse<DispositionDto>>($"campaigns/{CampaignId}/dispositions", newDisposition);
+            if (response?.Success == true)
+            {
+                successMessage = "Disposition added successfully!";
+                CloseModal();
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = response?.Message ?? "Failed to add disposition";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    
+    private async Task DeleteDisposition(DispositionDto disp)
+    {
+        try
+        {
+            var success = await ApiService.DeleteAsync($"campaigns/{CampaignId}/dispositions/{disp.Id}");
+            if (success)
+            {
+                successMessage = "Disposition deleted!";
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = "Failed to delete";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+    
+    private async Task CopyDispositions()
+    {
+        if (string.IsNullOrEmpty(selectedSourceCampaign)) return;
+        
+        isCopying = true;
+        try
+        {
+            var response = await ApiService.PostAsync<ApiResponse<int>>($"campaigns/{CampaignId}/dispositions/copy/{selectedSourceCampaign}", new {});
+            if (response?.Success == true)
+            {
+                successMessage = $"Copied {response.Data} dispositions successfully!";
+                showCopyModal = false;
+                await LoadData();
+            }
+            else
+            {
+                errorMessage = response?.Message ?? "Failed to copy";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isCopying = false;
+        }
+    }
+    
+    private class DispositionDto
+    {
+        public Guid Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public Guid? ParentId { get; set; }
+        public bool IsQualified { get; set; }
+        public bool RequiresCallback { get; set; }
+        public bool ClosesLead { get; set; }
+        public int DisplayOrder { get; set; }
+    }
+    
+    private class CreateDispositionRequest
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public Guid? ParentId { get; set; }
+        public bool IsQualified { get; set; }
+        public bool RequiresCallback { get; set; }
+        public bool ClosesLead { get; set; }
+        public int DisplayOrder { get; set; }
+    }
+    
+    private class CampaignDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+    
+    private class ApiResponse<T>
+    {
+        public bool Success { get; set; }
+        public T? Data { get; set; }
+        public string? Message { get; set; }
+    }
+    
+    private class PagedResult<T>
+    {
+        public IEnumerable<T>? Items { get; set; }
+    }
+}

@@ -85,6 +85,11 @@ public class Campaign
 
     public Guid? CreatedById { get; set; }
 
+    /// <summary>
+    /// Script/talk track content for agents to follow
+    /// </summary>
+    public string? Script { get; set; }
+
     // Navigation properties
     [ForeignKey(nameof(ProjectId))]
     public virtual Project? Project { get; set; }

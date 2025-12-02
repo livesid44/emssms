@@ -1,0 +1,229 @@
+@page "/campaigns/{CampaignId:guid}/script"
+@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Script Management - Campaign Manager</PageTitle>
+
+<div class="container-fluid p-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="mb-0"><i class="bi bi-file-text me-2"></i>Script Management</h3>
+            <small class="text-muted">Create and edit agent talk track / script</small>
+        </div>
+        <button class="btn btn-primary" @onclick="SaveScript" disabled="@isSaving">
+            @if (isSaving)
+            {
+                <span class="spinner-border spinner-border-sm me-2"></span>
+            }
+            <i class="bi bi-save me-1"></i>Save Script
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            @errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center p-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading script...</p>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-code me-2"></i>Script Editor</span>
+                        <div class="btn-group btn-group-sm">
+                            <button class="btn @(isPreview ? "btn-outline-primary" : "btn-primary")" @onclick="() => isPreview = false">
+                                <i class="bi bi-pencil"></i> Edit
+                            </button>
+                            <button class="btn @(isPreview ? "btn-primary" : "btn-outline-primary")" @onclick="() => isPreview = true">
+                                <i class="bi bi-eye"></i> Preview
+                            </button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        @if (isPreview)
+                        {
+                            <div class="script-preview p-3" style="background: #f8f9fa; border-radius: 8px; min-height: 400px; white-space: pre-wrap;">
+                                @if (!string.IsNullOrEmpty(script))
+                                {
+                                    @((MarkupString)script.Replace("{{", "<span class='badge bg-primary'>").Replace("}}", "</span>").Replace("\n", "<br/>"))
+                                }
+                                else
+                                {
+                                    <p class="text-muted text-center">No script content. Start typing in the editor.</p>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <textarea class="form-control" @bind="script" rows="20" 
+                                      placeholder="Enter your agent script here...
+
+Example:
+Hello, my name is {{AgentName}} from {{CompanyName}}.
+
+Am I speaking with {{FirstName}} {{LastName}}?
+
+[If Yes] Great! I'm calling regarding...
+[If No] When would be a good time to call back?
+
+..."
+                                      style="font-family: 'Courier New', monospace;"></textarea>
+                        }
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4">
+                <div class="card mb-3">
+                    <div class="card-header">
+                        <i class="bi bi-info-circle me-2"></i>Field Placeholders
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted small">Click to insert placeholders into your script:</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            @if (fields != null)
+                            {
+                                @foreach (var field in fields)
+                                {
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => InsertPlaceholder(field)">
+                                        {{@field}}
+                                    </button>
+                                }
+                            }
+                            <button class="btn btn-sm btn-outline-secondary" @onclick='() => InsertPlaceholder("AgentName")'>
+                                AgentName
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick='() => InsertPlaceholder("CompanyName")'>
+                                CompanyName
+                            </button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick='() => InsertPlaceholder("Date")'>
+                                Date
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-lightbulb me-2"></i>Tips
+                    </div>
+                    <div class="card-body">
+                        <ul class="small mb-0">
+                            <li>Use <code>{{FieldName}}</code> to insert lead data</li>
+                            <li>Keep scripts conversational</li>
+                            <li>Add branching logic with <code>[If Yes]</code> / <code>[If No]</code></li>
+                            <li>Include objection handling sections</li>
+                            <li>Add a clear call-to-action</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public Guid CampaignId { get; set; }
+    
+    private string? script;
+    private List<string>? fields;
+    private bool isLoading = true;
+    private bool isSaving;
+    private bool isPreview;
+    private string? successMessage;
+    private string? errorMessage;
+    
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+    
+    private async Task LoadData()
+    {
+        isLoading = true;
+        try
+        {
+            // Load script
+            var scriptResponse = await ApiService.GetAsync<ApiResponse<string>>($"campaigns/{CampaignId}/script");
+            script = scriptResponse?.Data ?? string.Empty;
+            
+            // Load fields for placeholders
+            var fieldsResponse = await ApiService.GetAsync<List<FieldDto>>($"campaigns/{CampaignId}/fields");
+            fields = fieldsResponse?.Select(f => f.FieldName).ToList() ?? new();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    
+    private void InsertPlaceholder(string fieldName)
+    {
+        script = (script ?? "") + $"{{{{{fieldName}}}}}";
+    }
+    
+    private async Task SaveScript()
+    {
+        isSaving = true;
+        successMessage = null;
+        errorMessage = null;
+        
+        try
+        {
+            var response = await ApiService.PutAsync<ApiResponse<bool>>($"campaigns/{CampaignId}/script", new { Script = script });
+            if (response?.Success == true)
+            {
+                successMessage = "Script saved successfully!";
+            }
+            else
+            {
+                errorMessage = response?.Message ?? "Failed to save script";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    
+    private class ApiResponse<T>
+    {
+        public bool Success { get; set; }
+        public T? Data { get; set; }
+        public string? Message { get; set; }
+    }
+    
+    private class FieldDto
+    {
+        public string FieldName { get; set; } = string.Empty;
+    }
+}

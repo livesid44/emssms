@@ -21,6 +21,8 @@ public class CampaignDbContext : DbContext
     public DbSet<Disposition> Dispositions => Set<Disposition>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<SchedulerLog> SchedulerLogs => Set<SchedulerLog>();
+    public DbSet<CampaignDisposition> CampaignDispositions => Set<CampaignDisposition>();
+    public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -152,6 +154,30 @@ public class CampaignDbContext : DbContext
                   .WithMany()
                   .HasForeignKey(e => e.LeadId)
                   .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        // CampaignDisposition configuration
+        modelBuilder.Entity<CampaignDisposition>(entity =>
+        {
+            entity.HasIndex(e => new { e.CampaignId, e.Code }).IsUnique();
+            entity.HasOne(e => e.Campaign)
+                  .WithMany()
+                  .HasForeignKey(e => e.CampaignId)
+                  .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Parent)
+                  .WithMany(p => p.SubDispositions)
+                  .HasForeignKey(e => e.ParentId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // EmailTemplate configuration
+        modelBuilder.Entity<EmailTemplate>(entity =>
+        {
+            entity.HasIndex(e => e.CampaignId);
+            entity.HasOne(e => e.Campaign)
+                  .WithMany()
+                  .HasForeignKey(e => e.CampaignId)
+                  .OnDelete(DeleteBehavior.Cascade);
         });
 
         // Seed data
