@@ -10,13 +10,75 @@
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="BlazorEmailUI.styles.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
+    <!-- Quill.js CSS for rich text editing -->
+    <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet" />
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
+    <!-- Quill.js for rich text editing -->
+    <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
     <script>
+        // Quill.js initialization and helpers
+        var quillEditors = {};
+
+        function initQuillEditor(elementId, placeholder) {
+            if (quillEditors[elementId]) {
+                return;
+            }
+            
+            var element = document.getElementById(elementId);
+            if (!element) {
+                console.error('Quill container not found:', elementId);
+                return;
+            }
+            
+            quillEditors[elementId] = new Quill('#' + elementId, {
+                theme: 'snow',
+                placeholder: placeholder || 'Type your message here...',
+                modules: {
+                    toolbar: [
+                        [{ 'font': [] }],
+                        [{ 'size': ['small', false, 'large', 'huge'] }],
+                        ['bold', 'italic', 'underline', 'strike'],
+                        [{ 'color': [] }, { 'background': [] }],
+                        [{ 'list': 'ordered' }, { 'list': 'bullet' }],
+                        [{ 'align': [] }],
+                        ['link'],
+                        ['clean']
+                    ]
+                }
+            });
+        }
+
+        function getQuillContent(elementId) {
+            if (quillEditors[elementId]) {
+                return quillEditors[elementId].root.innerHTML;
+            }
+            return '';
+        }
+
+        function getQuillPlainText(elementId) {
+            if (quillEditors[elementId]) {
+                return quillEditors[elementId].getText().trim();
+            }
+            return '';
+        }
+
+        function setQuillContent(elementId, html) {
+            if (quillEditors[elementId]) {
+                quillEditors[elementId].clipboard.dangerouslyPasteHTML(html || '');
+            }
+        }
+
+        function destroyQuillEditor(elementId) {
+            if (quillEditors[elementId]) {
+                delete quillEditors[elementId];
+            }
+        }
+
         function downloadFile(filename, contentType, base64Data) {
             const link = document.createElement('a');
             link.download = filename;

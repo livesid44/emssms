@@ -190,13 +190,18 @@ else if (interaction != null)
                 {
                     <div class="col-md-3">
                         <label class="form-label">Forward To</label>
-                        <select class="form-select" @bind="forwardToEmailConfigId">
+                        <select class="form-select" @bind="forwardToEmailId">
                             <option value="0">-- Select Email --</option>
-                            @if (forwardEmailConfigs != null)
+                            @if (forwardEmails != null)
                             {
-                                @foreach (var config in forwardEmailConfigs)
+                                @foreach (var dept in forwardEmails.GroupBy(e => e.Department))
                                 {
-                                    <option value="@config.Id">@(!string.IsNullOrEmpty(config.EmailId) ? config.EmailId : config.MailboxUserPrincipalName)</option>
+                                    <optgroup label="@dept.Key">
+                                        @foreach (var email in dept)
+                                        {
+                                            <option value="@email.Id">@email.EmailAddress</option>
+                                        }
+                                    </optgroup>
                                 }
                             }
                         </select>
@@ -306,11 +311,11 @@ else
     </div>
 }
 
-<!-- Reply Modal -->
+<!-- Reply Modal with Rich Text Editor -->
 @if (showReplyModal)
 {
     <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseReplyModal">
-        <div class="modal-dialog modal-lg modal-dialog-centered" @onclick:stopPropagation="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered" @onclick:stopPropagation="true">
             <div class="modal-content">
                 <div class="modal-header bg-primary text-white">
                     <h5 class="modal-title"><i class="bi bi-reply me-2"></i>Reply to Email</h5>
@@ -346,7 +351,7 @@ else
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Message:</label>
-                        <textarea class="form-control" rows="10" @bind="replyBody" style="font-family: monospace;"></textarea>
+                        <div id="quill-reply-editor" style="height: 300px;"></div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -455,8 +460,8 @@ else
     private int selectedSubDispositionId = 0;
     private string actionType = "";
     private string actionRemarks = "";
-    private int forwardToEmailConfigId = 0;
-    private List<EmailConfigFullDto>? forwardEmailConfigs;
+    private int forwardToEmailId = 0;
+    private List<ForwardEmailDto>? forwardEmails;
 
     // Email modal
     private bool showEmailModal = false;
@@ -491,7 +496,7 @@ else
             LoadActionHistory(),
             LoadDispositions(),
             LoadTemplates(),
-            LoadForwardEmailConfigs()
+            LoadForwardEmails()
         );
         isLoading = false;
     }
@@ -556,15 +561,15 @@ else
         }
     }
 
-    private async Task LoadForwardEmailConfigs()
+    private async Task LoadForwardEmails()
     {
         try
         {
-            forwardEmailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig");
+            forwardEmails = await ApiService.GetAsync<List<ForwardEmailDto>>("ForwardEmails/active");
         }
         catch
         {
-            forwardEmailConfigs = new List<EmailConfigFullDto>();
+            forwardEmails = new List<ForwardEmailDto>();
         }
     }
 
@@ -572,7 +577,7 @@ else
     {
         if (actionType != "Forward")
         {
-            forwardToEmailConfigId = 0;
+            forwardToEmailId = 0;
         }
     }
 
@@ -598,7 +603,7 @@ else
         }
 
         // Validate Forward action requires an email to be selected
-        if (actionType == "Forward" && forwardToEmailConfigId == 0)
+        if (actionType == "Forward" && forwardToEmailId == 0)
         {
             return;
         }
@@ -608,14 +613,14 @@ else
         {
             if (actionType == "Forward")
             {
-                // Forward email with attachments
-                var forwardRequest = new ForwardEmailRequest
+                // Forward email with attachments - use ForwardEmail master data
+                var forwardRequest = new ForwardEmailMasterRequest
                 {
                     InteractionId = Id,
-                    ForwardToEmailConfigId = forwardToEmailConfigId,
+                    ForwardToEmailId = forwardToEmailId,
                     Remarks = actionRemarks
                 };
-                await ApiService.PostAsync("Actions/forward", forwardRequest);
+                await ApiService.PostAsync("Actions/forward-master", forwardRequest);
             }
             else
             {
@@ -636,7 +641,7 @@ else
             selectedSubDispositionId = 0;
             actionType = "";
             actionRemarks = "";
-            forwardToEmailConfigId = 0;
+            forwardToEmailId = 0;
             filteredSubDispositions = new List<SubDispositionDto>();
 
             // Reload data
@@ -666,7 +671,7 @@ else
         selectedEmail = null;
     }
 
-    private void ShowReplyModal()
+    private async Task ShowReplyModal()
     {
         if (emails != null && emails.Any())
         {
@@ -674,29 +679,40 @@ else
             replyTo = lastEmail.FromEmailId;
             replySubject = lastEmail.Subject.StartsWith("Re:") ? lastEmail.Subject : $"Re: {lastEmail.Subject}";
             
-            // Include previous email content
-            replyBody = $"\n\n--- Original Message ---\nFrom: {lastEmail.FromEmailId}\nDate: {lastEmail.CreatedAt.ToLocalTime():MMMM dd, yyyy HH:mm}\n\n{lastEmail.BodyPlainText ?? StripHtml(lastEmail.BodyHtml)}";
+            // Include previous email content as HTML for Quill
+            var originalBody = !string.IsNullOrEmpty(lastEmail.BodyHtml) ? lastEmail.BodyHtml : $"<pre>{System.Web.HttpUtility.HtmlEncode(lastEmail.BodyPlainText)}</pre>";
+            replyBody = $"<br/><br/><p><strong>--- Original Message ---</strong></p>" +
+                       $"<p>From: {System.Web.HttpUtility.HtmlEncode(lastEmail.FromEmailId)}<br/>" +
+                       $"Date: {lastEmail.CreatedAt.ToLocalTime():MMMM dd, yyyy HH:mm}</p>" +
+                       $"<hr/>{originalBody}";
         }
         selectedTemplateId = 0;
         showReplyModal = true;
+        
+        // Initialize Quill editor after modal is shown
+        await Task.Delay(100); // Wait for modal to render
+        await JS.InvokeVoidAsync("initQuillEditor", "quill-reply-editor", "Type your reply here...");
+        await JS.InvokeVoidAsync("setQuillContent", "quill-reply-editor", replyBody);
     }
 
-    private void ApplyTemplate()
+    private async Task ApplyTemplate()
     {
         if (selectedTemplateId > 0 && templates != null)
         {
             var template = templates.FirstOrDefault(t => t.Id == selectedTemplateId);
             if (template != null)
             {
-                // Insert template content at the beginning of the reply body
-                var templateText = StripHtml(template.HtmlContent);
-                replyBody = templateText + "\n\n" + replyBody;
+                // Get current content and prepend template
+                var currentContent = await JS.InvokeAsync<string>("getQuillContent", "quill-reply-editor");
+                var newContent = template.HtmlContent + "<br/><br/>" + currentContent;
+                await JS.InvokeVoidAsync("setQuillContent", "quill-reply-editor", newContent);
             }
         }
     }
 
-    private void CloseReplyModal()
+    private async Task CloseReplyModal()
     {
+        await JS.InvokeVoidAsync("destroyQuillEditor", "quill-reply-editor");
         showReplyModal = false;
         replyTo = "";
         replySubject = "";
@@ -708,17 +724,21 @@ else
         isSendingReply = true;
         try
         {
+            // Get content from Quill editor
+            var htmlContent = await JS.InvokeAsync<string>("getQuillContent", "quill-reply-editor");
+            var plainTextContent = await JS.InvokeAsync<string>("getQuillPlainText", "quill-reply-editor");
+            
             var request = new ReplyEmailRequest
             {
                 InteractionId = Id,
                 ToEmailId = replyTo,
                 Subject = replySubject,
-                BodyHtml = $"<pre>{System.Web.HttpUtility.HtmlEncode(replyBody)}</pre>",
-                BodyPlainText = replyBody
+                BodyHtml = htmlContent,
+                BodyPlainText = plainTextContent
             };
 
             await ApiService.PostAsync("Actions/reply", request);
-            CloseReplyModal();
+            await CloseReplyModal();
             await LoadEmails();
             await LoadActionHistory();
         }

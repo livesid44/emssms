@@ -113,6 +113,13 @@ namespace BlazorEmailUI.Models
         public string Remarks { get; set; } = "";
     }
 
+    public class ForwardEmailMasterRequest
+    {
+        public string InteractionId { get; set; } = "";
+        public int ForwardToEmailId { get; set; }
+        public string Remarks { get; set; } = "";
+    }
+
     // Dashboard DTOs
     public class DashboardSummaryDto
     {
@@ -327,5 +334,19 @@ namespace BlazorEmailUI.Models
         public int GreenCount { get; set; }
         public int YellowCount { get; set; }
         public int RedCount { get; set; }
+    }
+
+    // Forward Email Master Data DTOs
+    public class ForwardEmailDto
+    {
+        public int Id { get; set; }
+        public string EmailAddress { get; set; } = "";
+        public string Department { get; set; } = "";
+        public string? Description { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+        public string? UpdatedBy { get; set; }
     }
 }

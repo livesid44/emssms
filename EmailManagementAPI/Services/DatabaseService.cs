@@ -1879,5 +1879,154 @@ namespace EmailManagementAPI.Services
 
             await copyCmd.ExecuteNonQueryAsync();
         }
+
+        // Forward Email Master Data Methods
+        public async Task<List<ForwardEmailDto>> GetAllForwardEmailsAsync()
+        {
+            var forwardEmails = new List<ForwardEmailDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"SELECT Id, EmailAddress, Department, Description, IsActive, CreatedAt, UpdatedAt, CreatedBy, UpdatedBy 
+                                FROM dbo.ForwardEmails ORDER BY Department, EmailAddress";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                forwardEmails.Add(new ForwardEmailDto
+                {
+                    Id = reader.GetInt32(0),
+                    EmailAddress = reader.GetString(1),
+                    Department = reader.GetString(2),
+                    Description = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    IsActive = reader.GetBoolean(4),
+                    CreatedAt = reader.GetDateTime(5),
+                    UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6),
+                    CreatedBy = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    UpdatedBy = reader.IsDBNull(8) ? null : reader.GetString(8)
+                });
+            }
+
+            return forwardEmails;
+        }
+
+        public async Task<List<ForwardEmailDto>> GetActiveForwardEmailsAsync()
+        {
+            var forwardEmails = new List<ForwardEmailDto>();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"SELECT Id, EmailAddress, Department, Description, IsActive, CreatedAt, UpdatedAt, CreatedBy, UpdatedBy 
+                                FROM dbo.ForwardEmails WHERE IsActive = 1 ORDER BY Department, EmailAddress";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                forwardEmails.Add(new ForwardEmailDto
+                {
+                    Id = reader.GetInt32(0),
+                    EmailAddress = reader.GetString(1),
+                    Department = reader.GetString(2),
+                    Description = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    IsActive = reader.GetBoolean(4),
+                    CreatedAt = reader.GetDateTime(5),
+                    UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6),
+                    CreatedBy = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    UpdatedBy = reader.IsDBNull(8) ? null : reader.GetString(8)
+                });
+            }
+
+            return forwardEmails;
+        }
+
+        public async Task<ForwardEmailDto?> GetForwardEmailByIdAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"SELECT Id, EmailAddress, Department, Description, IsActive, CreatedAt, UpdatedAt, CreatedBy, UpdatedBy 
+                                FROM dbo.ForwardEmails WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new ForwardEmailDto
+                {
+                    Id = reader.GetInt32(0),
+                    EmailAddress = reader.GetString(1),
+                    Department = reader.GetString(2),
+                    Description = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    IsActive = reader.GetBoolean(4),
+                    CreatedAt = reader.GetDateTime(5),
+                    UpdatedAt = reader.IsDBNull(6) ? null : reader.GetDateTime(6),
+                    CreatedBy = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    UpdatedBy = reader.IsDBNull(8) ? null : reader.GetString(8)
+                };
+            }
+
+            return null;
+        }
+
+        public async Task<int> CreateForwardEmailAsync(CreateForwardEmailRequest request, string createdBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = @"INSERT INTO dbo.ForwardEmails (EmailAddress, Department, Description, IsActive, CreatedAt, CreatedBy) 
+                                OUTPUT INSERTED.Id
+                                VALUES (@EmailAddress, @Department, @Description, 1, @CreatedAt, @CreatedBy)";
+
+            cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
+            cmd.Parameters.AddWithValue("@Department", request.Department);
+            cmd.Parameters.AddWithValue("@Description", request.Description ?? (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("@CreatedAt", DateTime.UtcNow);
+            cmd.Parameters.AddWithValue("@CreatedBy", createdBy);
+
+            return (int)await cmd.ExecuteScalarAsync();
+        }
+
+        public async Task UpdateForwardEmailAsync(int id, UpdateForwardEmailRequest request, string updatedBy)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var updates = new List<string>();
+            if (request.EmailAddress != null)
+            {
+                updates.Add("EmailAddress = @EmailAddress");
+                cmd.Parameters.AddWithValue("@EmailAddress", request.EmailAddress);
+            }
+            if (request.Department != null)
+            {
+                updates.Add("Department = @Department");
+                cmd.Parameters.AddWithValue("@Department", request.Department);
+            }
+            if (request.Description != null)
+            {
+                updates.Add("Description = @Description");
+                cmd.Parameters.AddWithValue("@Description", request.Description);
+            }
+            if (request.IsActive.HasValue)
+            {
+                updates.Add("IsActive = @IsActive");
+                cmd.Parameters.AddWithValue("@IsActive", request.IsActive.Value);
+            }
+
+            updates.Add("UpdatedAt = @UpdatedAt");
+            updates.Add("UpdatedBy = @UpdatedBy");
+            cmd.Parameters.AddWithValue("@UpdatedAt", DateTime.UtcNow);
+            cmd.Parameters.AddWithValue("@UpdatedBy", updatedBy);
+
+            cmd.CommandText = $"UPDATE dbo.ForwardEmails SET {string.Join(", ", updates)} WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        public async Task DeleteForwardEmailAsync(int id)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "DELETE FROM dbo.ForwardEmails WHERE Id = @Id";
+            cmd.Parameters.AddWithValue("@Id", id);
+            await cmd.ExecuteNonQueryAsync();
+        }
     }
 }

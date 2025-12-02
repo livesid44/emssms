@@ -46,6 +46,13 @@ namespace EmailManagementAPI.DTOs
         public string Remarks { get; set; } = "";
     }
 
+    public class ForwardEmailMasterRequest
+    {
+        public string InteractionId { get; set; } = "";
+        public int ForwardToEmailId { get; set; }
+        public string Remarks { get; set; } = "";
+    }
+
     public class InteractionDto
     {
         public string Id { get; set; } = "";
@@ -361,5 +368,34 @@ namespace EmailManagementAPI.DTOs
         public DateTime PerformedAt { get; set; }
         public string? PerformedByName { get; set; }
         public string? Remarks { get; set; }
+    }
+
+    // Forward Email Master Data DTOs
+    public class ForwardEmailDto
+    {
+        public int Id { get; set; }
+        public string EmailAddress { get; set; } = "";
+        public string Department { get; set; } = "";
+        public string? Description { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+        public string? CreatedBy { get; set; }
+        public string? UpdatedBy { get; set; }
+    }
+
+    public class CreateForwardEmailRequest
+    {
+        public string EmailAddress { get; set; } = "";
+        public string Department { get; set; } = "";
+        public string? Description { get; set; }
+    }
+
+    public class UpdateForwardEmailRequest
+    {
+        public string? EmailAddress { get; set; }
+        public string? Department { get; set; }
+        public string? Description { get; set; }
+        public bool? IsActive { get; set; }
     }
 }

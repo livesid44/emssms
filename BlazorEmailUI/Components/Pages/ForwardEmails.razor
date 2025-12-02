@@ -1,0 +1,262 @@
+@page "/forward-emails"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject AuthService AuthService
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Forward Emails Management - Email Management System</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+
+@if (AuthService.GetUserRole() != "Manager")
+{
+    <div class="alert alert-danger">Access denied. Manager role required.</div>
+    return;
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-forward me-2"></i>Forward Emails Management</h2>
+    <button class="btn btn-primary" @onclick="ShowAddModal">
+        <i class="bi bi-plus-lg me-1"></i>Add Forward Email
+    </button>
+</div>
+
+@if (isLoading)
+{
+    <div class="text-center my-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else
+{
+    <div class="card shadow-sm">
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Email Address</th>
+                            <th>Department</th>
+                            <th>Description</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th class="text-center">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (forwardEmails != null && forwardEmails.Any())
+                        {
+                            @foreach (var email in forwardEmails)
+                            {
+                                <tr>
+                                    <td>
+                                        <i class="bi bi-envelope me-2"></i>@email.EmailAddress
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info">@email.Department</span>
+                                    </td>
+                                    <td>@(email.Description ?? "-")</td>
+                                    <td>
+                                        @if (email.IsActive)
+                                        {
+                                            <span class="badge bg-success">Active</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">Inactive</span>
+                                        }
+                                    </td>
+                                    <td>@email.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                                    <td class="text-center">
+                                        <button class="btn btn-sm btn-outline-primary me-1" title="Edit" @onclick="() => ShowEditModal(email)">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" title="Delete" @onclick="() => DeleteForwardEmail(email)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">No forward emails configured</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);" @onclick="CloseModal">
+        <div class="modal-dialog modal-dialog-centered" @onclick:stopPropagation="true">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi @(isEditing ? "bi-pencil" : "bi-plus-lg") me-2"></i>
+                        @(isEditing ? "Edit" : "Add") Forward Email
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Email Address *</label>
+                        <input type="email" class="form-control" @bind="editModel.EmailAddress" placeholder="user@domain.com" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Department *</label>
+                        <input type="text" class="form-control" @bind="editModel.Department" placeholder="e.g., IT, HR, Finance" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" @bind="editModel.Description" rows="2" placeholder="Optional description..."></textarea>
+                    </div>
+                    @if (isEditing)
+                    {
+                        <div class="mb-3">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="isActive" @bind="editModel.IsActive" />
+                                <label class="form-check-label" for="isActive">Active</label>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveForwardEmail" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        <i class="bi bi-save me-1"></i>Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<ForwardEmailDto>? forwardEmails;
+    private bool isLoading = true;
+    private bool showModal = false;
+    private bool isEditing = false;
+    private bool isSaving = false;
+    private ForwardEmailDto editModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadForwardEmails();
+    }
+
+    private async Task LoadForwardEmails()
+    {
+        isLoading = true;
+        try
+        {
+            forwardEmails = await ApiService.GetAsync<List<ForwardEmailDto>>("ForwardEmails");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading forward emails: {ex.Message}");
+            forwardEmails = new List<ForwardEmailDto>();
+        }
+        isLoading = false;
+    }
+
+    private void ShowAddModal()
+    {
+        editModel = new ForwardEmailDto { IsActive = true };
+        isEditing = false;
+        showModal = true;
+    }
+
+    private void ShowEditModal(ForwardEmailDto email)
+    {
+        editModel = new ForwardEmailDto
+        {
+            Id = email.Id,
+            EmailAddress = email.EmailAddress,
+            Department = email.Department,
+            Description = email.Description,
+            IsActive = email.IsActive
+        };
+        isEditing = true;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editModel = new();
+    }
+
+    private async Task SaveForwardEmail()
+    {
+        if (string.IsNullOrWhiteSpace(editModel.EmailAddress) || string.IsNullOrWhiteSpace(editModel.Department))
+            return;
+
+        isSaving = true;
+        try
+        {
+            if (isEditing)
+            {
+                var request = new
+                {
+                    EmailAddress = editModel.EmailAddress,
+                    Department = editModel.Department,
+                    Description = editModel.Description,
+                    IsActive = editModel.IsActive
+                };
+                await ApiService.PutAsync($"ForwardEmails/{editModel.Id}", request);
+            }
+            else
+            {
+                var request = new
+                {
+                    EmailAddress = editModel.EmailAddress,
+                    Department = editModel.Department,
+                    Description = editModel.Description
+                };
+                await ApiService.PostAsync("ForwardEmails", request);
+            }
+
+            CloseModal();
+            await LoadForwardEmails();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving forward email: {ex.Message}");
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteForwardEmail(ForwardEmailDto email)
+    {
+        try
+        {
+            await ApiService.DeleteAsync($"ForwardEmails/{email.Id}");
+            await LoadForwardEmails();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error deleting forward email: {ex.Message}");
+        }
+    }
+}
