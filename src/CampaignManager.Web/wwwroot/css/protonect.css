@@ -315,9 +315,9 @@ a.forgot-pass {
 }
 
 .sidebar.collapsed {
-    width: 70px;
-    min-width: 70px;
-    padding: 20px 10px;
+    width: 50px;
+    min-width: 50px;
+    padding: 10px 5px;
 }
 
 .sidebar.collapsed .logo {
@@ -330,7 +330,7 @@ a.forgot-pass {
 
 .sidebar.collapsed .sb_nav_item {
     justify-content: center;
-    padding: 12px 8px;
+    padding: 10px 4px;
 }
 
 .sidebar.collapsed .sb_nav_item svg:last-child {
