@@ -20,12 +20,13 @@ public class LeadsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<LeadDto>>> GetById(Guid id)
     {
         var lead = await _leadService.GetByIdAsync(id);
         if (lead == null)
         {
-            return NotFound(new ApiResponse<LeadDto> { Success = false, Message = "Lead not found" });
+            return NotFound(new ApiResponse<LeadDto> { Success = false, Message = $"Lead not found with ID: {id}" });
         }
         return Ok(new ApiResponse<LeadDto> { Success = true, Data = lead });
     }
