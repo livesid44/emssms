@@ -6,77 +6,192 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <link rel="stylesheet" href="bootstrap/bootstrap.min.css" />
-    <!-- Bootstrap Icons - local copy -->
-    <link rel="stylesheet" href="lib/bootstrap-icons/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="BlazorEmailUI.styles.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    <!-- Quill.js CSS for rich text editing - local copy -->
-    <link href="lib/quill/quill.snow.css" rel="stylesheet" />
     <HeadOutlet @rendermode="InteractiveServer" />
+    <style>
+        /* Simple Rich Text Editor Styles - No External Dependencies */
+        .simple-editor-container {
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .simple-editor-toolbar {
+            background: #f8f9fa;
+            border-bottom: 1px solid #ccc;
+            padding: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .simple-editor-toolbar button {
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 14px;
+            min-width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .simple-editor-toolbar button:hover {
+            background: #e9ecef;
+        }
+        .simple-editor-toolbar button.active {
+            background: #007bff;
+            color: white;
+            border-color: #007bff;
+        }
+        .simple-editor-toolbar select {
+            padding: 4px 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            height: 32px;
+            font-size: 14px;
+        }
+        .simple-editor-toolbar .separator {
+            width: 1px;
+            height: 24px;
+            background: #ddd;
+            margin: 4px 8px;
+        }
+        .simple-editor-content {
+            min-height: 300px;
+            max-height: 400px;
+            overflow-y: auto;
+            padding: 12px;
+            outline: none;
+            font-family: Arial, sans-serif;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .simple-editor-content:focus {
+            border-color: #80bdff;
+        }
+        .simple-editor-content p {
+            margin: 0 0 10px 0;
+        }
+    </style>
 </head>
 
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
-    <!-- Quill.js for rich text editing - local copy -->
-    <script src="lib/quill/quill.min.js"></script>
     <script>
-        // Quill.js initialization and helpers
-        var quillEditors = {};
+        // Simple Rich Text Editor - Pure JavaScript, No External Dependencies
+        var simpleEditors = {};
 
         function initQuillEditor(elementId, placeholder) {
-            if (quillEditors[elementId]) {
+            var container = document.getElementById(elementId);
+            if (!container) {
+                console.error('Editor container not found:', elementId);
                 return;
             }
             
-            var element = document.getElementById(elementId);
-            if (!element) {
-                console.error('Quill container not found:', elementId);
+            // If already initialized, don't reinitialize
+            if (simpleEditors[elementId]) {
                 return;
             }
             
-            quillEditors[elementId] = new Quill('#' + elementId, {
-                theme: 'snow',
-                placeholder: placeholder || 'Type your message here...',
-                modules: {
-                    toolbar: [
-                        [{ 'font': [] }],
-                        [{ 'size': ['small', false, 'large', 'huge'] }],
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ 'color': [] }, { 'background': [] }],
-                        [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-                        [{ 'align': [] }],
-                        ['link'],
-                        ['clean']
-                    ]
-                }
-            });
+            // Create editor structure
+            container.innerHTML = '';
+            container.className = 'simple-editor-container';
+            
+            // Create toolbar
+            var toolbar = document.createElement('div');
+            toolbar.className = 'simple-editor-toolbar';
+            toolbar.innerHTML = `
+                <select onchange="simpleEditorCommand('${elementId}', 'fontName', this.value); this.selectedIndex=0;">
+                    <option value="">Font</option>
+                    <option value="Arial">Arial</option>
+                    <option value="Georgia">Georgia</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="Verdana">Verdana</option>
+                </select>
+                <select onchange="simpleEditorCommand('${elementId}', 'fontSize', this.value); this.selectedIndex=0;">
+                    <option value="">Size</option>
+                    <option value="1">Small</option>
+                    <option value="3">Normal</option>
+                    <option value="5">Large</option>
+                    <option value="7">Huge</option>
+                </select>
+                <div class="separator"></div>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'bold')" title="Bold"><b>B</b></button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'italic')" title="Italic"><i>I</i></button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'underline')" title="Underline"><u>U</u></button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'strikeThrough')" title="Strikethrough"><s>S</s></button>
+                <div class="separator"></div>
+                <input type="color" value="#000000" onchange="simpleEditorCommand('${elementId}', 'foreColor', this.value)" title="Text Color" style="width:32px;height:32px;padding:2px;border:1px solid #ddd;border-radius:4px;">
+                <input type="color" value="#ffffff" onchange="simpleEditorCommand('${elementId}', 'hiliteColor', this.value)" title="Highlight Color" style="width:32px;height:32px;padding:2px;border:1px solid #ddd;border-radius:4px;">
+                <div class="separator"></div>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'insertOrderedList')" title="Numbered List">1.</button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'insertUnorderedList')" title="Bullet List">•</button>
+                <div class="separator"></div>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'justifyLeft')" title="Align Left">⬅</button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'justifyCenter')" title="Align Center">⬌</button>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'justifyRight')" title="Align Right">➡</button>
+                <div class="separator"></div>
+                <button type="button" onclick="simpleEditorCommand('${elementId}', 'removeFormat')" title="Clear Formatting">✕</button>
+            `;
+            container.appendChild(toolbar);
+            
+            // Create content area
+            var content = document.createElement('div');
+            content.className = 'simple-editor-content';
+            content.contentEditable = 'true';
+            content.setAttribute('data-placeholder', placeholder || 'Type your message here...');
+            container.appendChild(content);
+            
+            // Store reference
+            simpleEditors[elementId] = {
+                container: container,
+                toolbar: toolbar,
+                content: content
+            };
+        }
+
+        function simpleEditorCommand(elementId, command, value) {
+            var editor = simpleEditors[elementId];
+            if (!editor) return;
+            
+            // Focus the content area
+            editor.content.focus();
+            
+            // Execute command
+            document.execCommand(command, false, value || null);
         }
 
         function getQuillContent(elementId) {
-            if (quillEditors[elementId]) {
-                return quillEditors[elementId].root.innerHTML;
+            var editor = simpleEditors[elementId];
+            if (editor && editor.content) {
+                return editor.content.innerHTML;
             }
             return '';
         }
 
         function getQuillPlainText(elementId) {
-            if (quillEditors[elementId]) {
-                return quillEditors[elementId].getText().trim();
+            var editor = simpleEditors[elementId];
+            if (editor && editor.content) {
+                return editor.content.innerText || editor.content.textContent || '';
             }
             return '';
         }
 
         function setQuillContent(elementId, html) {
-            if (quillEditors[elementId]) {
-                quillEditors[elementId].clipboard.dangerouslyPasteHTML(html || '');
+            var editor = simpleEditors[elementId];
+            if (editor && editor.content) {
+                editor.content.innerHTML = html || '';
             }
         }
 
         function destroyQuillEditor(elementId) {
-            if (quillEditors[elementId]) {
-                delete quillEditors[elementId];
+            if (simpleEditors[elementId]) {
+                delete simpleEditors[elementId];
             }
         }
 
