@@ -579,7 +579,7 @@ public class CampaignsController : ControllerBase
             var response = await httpClient.SendAsync(httpRequest);
             var responseBody = await response.Content.ReadAsStringAsync();
 
-            // Log the test
+            // Log the test with request and response
             var log = new SchedulerLog
             {
                 CampaignId = id,
@@ -587,7 +587,7 @@ public class CampaignsController : ControllerBase
                 Channel = "Voice",
                 Status = response.IsSuccessStatusCode ? "Success" : "Failed",
                 Message = response.IsSuccessStatusCode ? $"Test voice call initiated to {request.TestPhone}" : "Voice API test failed",
-                Details = $"HTTP {(int)response.StatusCode}: {responseBody}"
+                Details = $"REQUEST:\n{requestBody}\n\nRESPONSE (HTTP {(int)response.StatusCode}):\n{responseBody}"
             };
             await _unitOfWork.Repository<SchedulerLog>().AddAsync(log);
             await _unitOfWork.SaveChangesAsync();
