@@ -185,10 +185,10 @@
                     <pre class="bg-light p-3 rounded">@System.Text.Json.JsonSerializer.Serialize(selectedLead.Data, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-primary" @onclick="() => Navigation.NavigateTo($\"/agent-popup?leadId={selectedLead.Id}\")">
+                    <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/agent-popup?leadId={selectedLead.Id}"))">
                         Open in Agent View
                     </button>
-                    <button class="btn btn-secondary" @onclick="() => showLeadModal = false">Close</button>
+                    <button class="btn btn-secondary" @onclick="@(() => showLeadModal = false)">Close</button>
                 </div>
             </div>
         </div>
