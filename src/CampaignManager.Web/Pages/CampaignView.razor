@@ -27,16 +27,16 @@
                 <span class="badge @GetStatusBadgeClass(campaign.Status) ms-2">@campaign.Status</span>
             </div>
             <div class="btn-group">
-                <button class="btn btn-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/design\")">
+                <button class="btn btn-primary" @onclick="@(() => Navigation.NavigateTo($"/campaigns/{CampaignId}/design"))">
                     <i class="bi bi-gear me-1"></i> Design
                 </button>
-                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/templates\")">
+                <button class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"/campaigns/{CampaignId}/templates"))">
                     <i class="bi bi-envelope me-1"></i> Templates
                 </button>
-                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/dispositions\")">
+                <button class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"/campaigns/{CampaignId}/dispositions"))">
                     <i class="bi bi-list-check me-1"></i> Dispositions
                 </button>
-                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/script\")">
+                <button class="btn btn-outline-primary" @onclick="@(() => Navigation.NavigateTo($"/campaigns/{CampaignId}/script"))">
                     <i class="bi bi-file-text me-1"></i> Script
                 </button>
             </div>
