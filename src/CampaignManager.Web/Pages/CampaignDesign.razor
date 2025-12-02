@@ -8,7 +8,15 @@
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <h1>Design Campaign</h1>
-    <button class="btn btn-outline-secondary" @onclick="GoBack">Back to Campaigns</button>
+    <div class="d-flex gap-2">
+        <a href="/campaigns/@CampaignId/dispositions" class="btn btn-outline-info">
+            <i class="bi bi-list-check me-1"></i>Manage Dispositions
+        </a>
+        <a href="/campaigns/@CampaignId/script" class="btn btn-outline-warning">
+            <i class="bi bi-file-text me-1"></i>Manage Script
+        </a>
+        <button class="btn btn-outline-secondary" @onclick="GoBack">Back to Campaigns</button>
+    </div>
 </div>
 
 @if (!string.IsNullOrEmpty(successMessage))
