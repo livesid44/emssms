@@ -23,7 +23,7 @@ public class SchedulerController : ControllerBase
     /// Get all scheduler logs, optionally filtered by campaign
     /// </summary>
     [HttpGet("logs")]
-    public async Task<ActionResult<ApiResponse<List<SchedulerLogDto>>>> GetLogs(
+    public async Task<ActionResult<ApiResponse<List<SchedulerLogResponse>>>> GetLogs(
         [FromQuery] Guid? campaignId = null,
         [FromQuery] string? channel = null,
         [FromQuery] int page = 1,
@@ -47,7 +47,7 @@ public class SchedulerController : ControllerBase
         var logs = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(l => new SchedulerLogDto
+            .Select(l => new SchedulerLogResponse
             {
                 Id = l.Id,
                 CampaignId = l.CampaignId,
@@ -61,14 +61,14 @@ public class SchedulerController : ControllerBase
             })
             .ToListAsync();
         
-        return Ok(new ApiResponse<List<SchedulerLogDto>>
+        return Ok(new ApiResponse<List<SchedulerLogResponse>>
         {
             Success = true,
             Data = logs
         });
     }
 
-    public class SchedulerLogDto
+    public class SchedulerLogResponse
     {
         public Guid Id { get; set; }
         public Guid CampaignId { get; set; }
