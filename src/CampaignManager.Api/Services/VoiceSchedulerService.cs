@@ -112,7 +112,7 @@ public class VoiceSchedulerService : BackgroundService
 
             try
             {
-                var success = await TriggerCallAsync(apiConfig, lead, fieldList);
+                var success = await TriggerCallAsync(unitOfWork, apiConfig, lead, fieldList);
 
                 lead.CallAttempts++;
                 lead.LastCallAttemptAt = DateTime.UtcNow;
@@ -158,7 +158,7 @@ public class VoiceSchedulerService : BackgroundService
         await unitOfWork.SaveChangesAsync();
     }
 
-    private async Task<bool> TriggerCallAsync(CampaignApiConfig config, CampaignLead lead, List<CampaignField> fields)
+    private async Task<bool> TriggerCallAsync(IUnitOfWork unitOfWork, CampaignApiConfig config, CampaignLead lead, List<CampaignField> fields)
     {
         // Parse lead data
         var leadData = new Dictionary<string, string>();
@@ -175,31 +175,66 @@ public class VoiceSchedulerService : BackgroundService
             }
         }
 
-        // Build request body from parameter mappings
-        var requestBody = new Dictionary<string, object>();
-
-        if (!string.IsNullOrEmpty(config.ParameterMappings))
+        // Find phone number from field marked as UseForVoice
+        string? phoneNumber = null;
+        var voiceField = fields.FirstOrDefault(f => f.UseForVoice);
+        if (voiceField != null && leadData.TryGetValue(voiceField.FieldName, out var phone))
         {
-            try
+            phoneNumber = phone;
+        }
+        else
+        {
+            // Fallback: try common phone field names
+            var phoneKeys = new[] { "phone", "Phone", "PhoneNumber", "phone_number", "mobile", "Mobile", "tel", "telephone" };
+            foreach (var key in phoneKeys)
             {
-                var mappings = JsonSerializer.Deserialize<Dictionary<string, string>>(config.ParameterMappings)
-                    ?? new Dictionary<string, string>();
-
-                foreach (var mapping in mappings)
+                if (leadData.TryGetValue(key, out var p) && !string.IsNullOrEmpty(p))
                 {
-                    var value = SubstituteFields(mapping.Value, leadData);
-                    requestBody[mapping.Key] = value;
+                    phoneNumber = p;
+                    break;
                 }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Error parsing parameter mappings for campaign");
             }
         }
 
-        // Add lead ID for tracking
-        requestBody["lead_id"] = lead.Id.ToString();
-        requestBody["campaign_id"] = lead.CampaignId.ToString();
+        // Build request body from VoiceRequestTemplate
+        string requestJson;
+        if (!string.IsNullOrEmpty(config.VoiceRequestTemplate))
+        {
+            requestJson = config.VoiceRequestTemplate;
+            // Replace field placeholders
+            foreach (var kvp in leadData)
+            {
+                requestJson = requestJson.Replace("{{" + kvp.Key + "}}", kvp.Value ?? "");
+            }
+            // Replace special placeholders
+            requestJson = requestJson.Replace("{{LeadId}}", lead.Id.ToString());
+            requestJson = requestJson.Replace("{{Phone}}", phoneNumber ?? "");
+        }
+        else
+        {
+            // Fallback to old ParameterMappings format
+            var requestBody = new Dictionary<string, object>();
+            if (!string.IsNullOrEmpty(config.ParameterMappings))
+            {
+                try
+                {
+                    var mappings = JsonSerializer.Deserialize<Dictionary<string, string>>(config.ParameterMappings)
+                        ?? new Dictionary<string, string>();
+                    foreach (var mapping in mappings)
+                    {
+                        var value = SubstituteFields(mapping.Value, leadData);
+                        requestBody[mapping.Key] = value;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Error parsing parameter mappings for campaign");
+                }
+            }
+            requestBody["lead_id"] = lead.Id.ToString();
+            requestBody["campaign_id"] = lead.CampaignId.ToString();
+            requestJson = JsonSerializer.Serialize(requestBody);
+        }
 
         // Make the API call
         var client = _httpClientFactory.CreateClient();
@@ -211,29 +246,81 @@ public class VoiceSchedulerService : BackgroundService
                 new AuthenticationHeaderValue("Bearer", config.WebExAuthToken);
         }
 
-        var json = JsonSerializer.Serialize(requestBody);
-        var content = new StringContent(json, Encoding.UTF8, "application/json");
+        // Add custom headers if provided
+        if (!string.IsNullOrEmpty(config.VoiceHeaders))
+        {
+            try
+            {
+                var headers = JsonSerializer.Deserialize<Dictionary<string, string>>(config.VoiceHeaders);
+                if (headers != null)
+                {
+                    foreach (var h in headers)
+                    {
+                        client.DefaultRequestHeaders.TryAddWithoutValidation(h.Key, h.Value);
+                    }
+                }
+            }
+            catch { /* ignore invalid headers */ }
+        }
+
+        var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+        var httpMethod = (config.VoiceHttpMethod ?? "POST").ToUpperInvariant();
 
         try
         {
-            var response = await client.PostAsync(config.WebExApiEndpoint, content);
+            HttpResponseMessage response;
+            if (httpMethod == "PUT")
+                response = await client.PutAsync(config.WebExApiEndpoint, content);
+            else if (httpMethod == "PATCH")
+                response = await client.PatchAsync(config.WebExApiEndpoint, content);
+            else
+                response = await client.PostAsync(config.WebExApiEndpoint, content);
             
+            var responseContent = await response.Content.ReadAsStringAsync();
+            
+            // Log to SchedulerLogs
+            var log = new SchedulerLog
+            {
+                Id = Guid.NewGuid(),
+                CampaignId = lead.CampaignId,
+                LogType = response.IsSuccessStatusCode ? "VoiceSuccess" : "VoiceFailed",
+                Channel = "Voice",
+                Status = response.IsSuccessStatusCode ? "Success" : "Failed",
+                Message = $"Lead: {lead.Id.ToString().Substring(0,8)}...\n\nREQUEST:\n{requestJson}\n\nRESPONSE (HTTP {(int)response.StatusCode}):\n{responseContent}",
+                CreatedAt = DateTime.UtcNow
+            };
+            await unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await unitOfWork.SaveChangesAsync();
+
             if (response.IsSuccessStatusCode)
             {
-                _logger.LogInformation("WebEx API call successful for lead {LeadId}", lead.Id);
+                _logger.LogInformation("Voice API call successful for lead {LeadId}", lead.Id);
                 return true;
             }
             else
             {
-                var responseContent = await response.Content.ReadAsStringAsync();
-                _logger.LogWarning("WebEx API call failed with status {StatusCode}: {Response}", 
+                _logger.LogWarning("Voice API call failed with status {StatusCode}: {Response}", 
                     response.StatusCode, responseContent);
                 return false;
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Exception calling WebEx API for lead {LeadId}", lead.Id);
+            // Log error
+            var log = new SchedulerLog
+            {
+                Id = Guid.NewGuid(),
+                CampaignId = lead.CampaignId,
+                LogType = "VoiceFailed",
+                Channel = "Voice",
+                Status = "Failed",
+                Message = $"Lead: {lead.Id.ToString().Substring(0,8)}...\n\nREQUEST:\n{requestJson}\n\nERROR:\n{ex.Message}",
+                CreatedAt = DateTime.UtcNow
+            };
+            await unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+            await unitOfWork.SaveChangesAsync();
+
+            _logger.LogError(ex, "Exception calling Voice API for lead {LeadId}", lead.Id);
             return false;
         }
     }
