@@ -46,8 +46,8 @@ else if (!string.IsNullOrEmpty(errorMessage))
     <div class="lead-popup-container">
         <div class="alert alert-danger">
             <h4><i class="bi bi-exclamation-triangle me-2"></i>Error</h4>
-            <p>@errorMessage</p>
-            <a href="/login" class="btn btn-primary">Login</a>
+            <pre style="white-space: pre-wrap; font-family: inherit;">@errorMessage</pre>
+            <a href="/login" class="btn btn-primary mt-3">Login</a>
         </div>
     </div>
 }
@@ -187,7 +187,11 @@ else if (lead != null)
             try
             {
                 var response = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
-                if (response?.Success == true && response.Data != null)
+                if (response == null)
+                {
+                    errorMessage = $"API returned null response for Lead ID: {LeadId}. The API may not be reachable or returned an invalid response.";
+                }
+                else if (response.Success && response.Data != null)
                 {
                     lead = response.Data;
                     
@@ -213,12 +217,14 @@ else if (lead != null)
                 }
                 else
                 {
-                    errorMessage = $"Lead not found with ID: {LeadId}. Verify the lead exists in the database.";
+                    var apiMessage = response.Message ?? "No message from API";
+                    var apiErrors = response.Errors != null ? string.Join(", ", response.Errors) : "No errors";
+                    errorMessage = $"Lead not found. Lead ID: {LeadId}\n\nAPI Response:\n- Success: {response.Success}\n- Message: {apiMessage}\n- Errors: {apiErrors}";
                 }
             }
             catch (System.Net.Http.HttpRequestException httpEx)
             {
-                errorMessage = $"API Error: {httpEx.Message}. Please verify you are logged in and have access to this lead.";
+                errorMessage = $"HTTP Request Error:\n- Message: {httpEx.Message}\n- Status: {httpEx.StatusCode}\n- Lead ID: {LeadId}\n\nPlease verify:\n1. You are logged in\n2. The API is running\n3. The lead exists in the database";
             }
         }
         catch (Exception ex)
@@ -294,5 +300,13 @@ else if (lead != null)
         public string? Data { get; set; }
         public string EmailStatus { get; set; } = string.Empty;
         public string CallStatus { get; set; } = string.Empty;
+    }
+    
+    private class ApiResponse<T>
+    {
+        public bool Success { get; set; }
+        public T? Data { get; set; }
+        public string? Message { get; set; }
+        public List<string>? Errors { get; set; }
     }
 }
