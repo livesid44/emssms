@@ -1,0 +1,31 @@
+/*
+ * Bootstrap Icons v1.11.1
+ * Download from: https://github.com/twbs/icons/releases
+ * 
+ * This is a placeholder file. Replace with the actual bootstrap-icons.min.css
+ * Also copy the fonts/ folder containing woff and woff2 files
+ */
+
+/* Placeholder styles - replace with actual bootstrap-icons.min.css */
+@font-face {
+  font-display: block;
+  font-family: "bootstrap-icons";
+  src: url("./fonts/bootstrap-icons.woff2") format("woff2"),
+       url("./fonts/bootstrap-icons.woff") format("woff");
+}
+
+[class^="bi-"]::before,
+[class*=" bi-"]::before {
+  display: inline-block;
+  font-family: bootstrap-icons !important;
+  font-style: normal;
+  font-weight: normal !important;
+  font-variant: normal;
+  text-transform: none;
+  line-height: 1;
+  vertical-align: -.125em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Download the full file from: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.min.css */
