@@ -19,6 +19,7 @@ namespace EmailManagementAPI.Services
         private string _lastRunStatus = "Not started";
         private int _lastSentCount = 0;
         private int _lastFailedCount = 0;
+        private readonly string _logDirectory;
 
         // Static instance for accessing from controller
         private static EmailSendingBackgroundService? _instance;
@@ -37,6 +38,39 @@ namespace EmailManagementAPI.Services
             // Load initial settings
             _sendingIntervalSeconds = configuration.GetValue<int>("EmailSending:IntervalSeconds", 60);
             _isEnabled = configuration.GetValue<bool>("EmailSending:Enabled", false);
+            
+            // Setup log directory
+            _logDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
+            Directory.CreateDirectory(_logDirectory);
+        }
+        
+        private void LogToFile(string message)
+        {
+            try
+            {
+                var logFile = Path.Combine(_logDirectory, $"EmailSending_{DateTime.Now:yyyyMMdd}.log");
+                var logLine = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}";
+                File.AppendAllText(logFile, logLine + Environment.NewLine);
+            }
+            catch { /* Ignore file logging errors */ }
+        }
+        
+        private void LogInfo(string message)
+        {
+            _logger.LogInformation(message);
+            LogToFile($"INF] {message}");
+        }
+        
+        private void LogError(string message, Exception? ex = null)
+        {
+            _logger.LogError(ex, message);
+            LogToFile($"ERR] {message}" + (ex != null ? $" - {ex.Message}" : ""));
+        }
+        
+        private void LogWarning(string message)
+        {
+            _logger.LogWarning(message);
+            LogToFile($"WRN] {message}");
         }
 
         public bool IsEnabled => _isEnabled;
@@ -52,12 +86,12 @@ namespace EmailManagementAPI.Services
             if (enabled)
             {
                 StartTimer();
-                _logger.LogInformation("Email sending service enabled");
+                LogInfo("Email sending service enabled");
             }
             else
             {
                 StopTimer();
-                _logger.LogInformation("Email sending service disabled");
+                LogInfo("Email sending service disabled");
             }
         }
 
@@ -72,18 +106,18 @@ namespace EmailManagementAPI.Services
                 // Restart timer with new interval
                 StartTimer();
             }
-            _logger.LogInformation("Email sending interval set to {Seconds} seconds", seconds);
+            LogInfo($"Email sending interval set to {seconds} seconds");
         }
 
         public async Task TriggerManualSend()
         {
-            _logger.LogInformation("Manual email send triggered");
+            LogInfo("Manual email send triggered");
             await DoSendingWork();
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            _logger.LogInformation("Email Sending Background Service starting");
+            LogInfo("Email Sending Background Service starting");
 
             // Wait a bit before first execution
             await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
@@ -130,12 +164,11 @@ namespace EmailManagementAPI.Services
                     _sendingIntervalSeconds = interval;
                 }
 
-                _logger.LogInformation("Email sending settings loaded: Enabled={Enabled}, Interval={Interval}s", 
-                    _isEnabled, _sendingIntervalSeconds);
+                LogInfo($"Email sending settings loaded: Enabled={_isEnabled}, Interval={_sendingIntervalSeconds}s");
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Could not load email sending settings from database, using defaults");
+                LogWarning($"Could not load email sending settings from database, using defaults: {ex.Message}");
             }
         }
 
@@ -155,7 +188,7 @@ namespace EmailManagementAPI.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error saving email sending settings to database");
+                LogError("Error saving email sending settings to database", ex);
             }
         }
 
@@ -181,14 +214,14 @@ namespace EmailManagementAPI.Services
                 TimeSpan.FromSeconds(5), // Start after 5 seconds
                 TimeSpan.FromSeconds(_sendingIntervalSeconds)
             );
-            _logger.LogInformation("Email sending timer started with interval {Seconds} seconds", _sendingIntervalSeconds);
+            LogInfo($"Email sending timer started with interval {_sendingIntervalSeconds} seconds");
         }
 
         private void StopTimer()
         {
             _timer?.Dispose();
             _timer = null;
-            _logger.LogInformation("Email sending timer stopped");
+            LogInfo("Email sending timer stopped");
         }
 
         private async Task DoSendingWork()
@@ -198,7 +231,7 @@ namespace EmailManagementAPI.Services
                 return;
             }
 
-            _logger.LogInformation("Email sending cycle started at {Time}", DateTime.UtcNow);
+            LogInfo($"Email sending cycle started at {DateTime.UtcNow}");
             _lastRunTime = DateTime.UtcNow;
             _lastSentCount = 0;
             _lastFailedCount = 0;
@@ -209,6 +242,7 @@ namespace EmailManagementAPI.Services
                 if (string.IsNullOrEmpty(connectionString))
                 {
                     _lastRunStatus = "Error: No connection string";
+                    LogError("No connection string configured");
                     return;
                 }
 
@@ -218,14 +252,21 @@ namespace EmailManagementAPI.Services
                 if (pendingEmails.Count == 0)
                 {
                     _lastRunStatus = "Completed: No pending emails";
-                    _logger.LogInformation("No pending outgoing emails to send");
+                    LogInfo("No pending outgoing emails to send");
                     return;
                 }
 
-                _logger.LogInformation("Found {Count} pending outgoing emails to send", pendingEmails.Count);
+                LogInfo($"Found {pendingEmails.Count} pending outgoing emails to send");
 
                 // Get email configurations for sending
                 var emailConfigs = await GetActiveEmailConfigurations(connectionString);
+                
+                if (emailConfigs.Count == 0)
+                {
+                    _lastRunStatus = "Error: No email configurations";
+                    LogError("No active email configurations found");
+                    return;
+                }
 
                 foreach (var email in pendingEmails)
                 {
@@ -237,10 +278,12 @@ namespace EmailManagementAPI.Services
                         
                         if (config == null)
                         {
-                            _logger.LogWarning("No active email configuration found for sending");
+                            LogWarning("No active email configuration found for sending");
                             _lastFailedCount++;
                             continue;
                         }
+
+                        LogInfo($"Sending email to {email.ToEmailId}: {email.Subject}");
 
                         // Send the email via Graph API
                         await SendEmailViaGraph(config, email);
@@ -252,12 +295,12 @@ namespace EmailManagementAPI.Services
                         await CreateSendActionRecord(connectionString, email);
 
                         _lastSentCount++;
-                        _logger.LogInformation("Successfully sent email: {Subject}", email.Subject);
+                        LogInfo($"Successfully sent email: {email.Subject}");
                     }
                     catch (Exception ex)
                     {
                         _lastFailedCount++;
-                        _logger.LogError(ex, "Error sending email: {Subject}", email.Subject);
+                        LogError($"Error sending email: {email.Subject}", ex);
                     }
                 }
 
@@ -266,10 +309,10 @@ namespace EmailManagementAPI.Services
             catch (Exception ex)
             {
                 _lastRunStatus = $"Error: {ex.Message}";
-                _logger.LogError(ex, "Error in email sending cycle");
+                LogError("Error in email sending cycle", ex);
             }
 
-            _logger.LogInformation("Email sending cycle completed at {Time}", DateTime.UtcNow);
+            LogInfo($"Email sending cycle completed at {DateTime.UtcNow}");
         }
 
         private async Task<List<PendingEmailData>> GetPendingOutgoingEmails(string connectionString)
@@ -338,6 +381,8 @@ namespace EmailManagementAPI.Services
 
         private async Task SendEmailViaGraph(EmailConfigData config, PendingEmailData email)
         {
+            LogInfo($"Creating Graph client for {config.MailboxUserPrincipalName}");
+            
             // Create Graph client with the email configuration
             var credential = new ClientSecretCredential(
                 config.TenantId,
@@ -377,7 +422,7 @@ namespace EmailManagementAPI.Services
                     SaveToSentItems = true
                 });
 
-            _logger.LogInformation("Email sent via Graph API to {ToEmail}", email.ToEmailId);
+            LogInfo($"Email sent via Graph API to {email.ToEmailId}");
         }
 
         private async Task MarkEmailAsSent(string connectionString, string emailId)
@@ -421,7 +466,7 @@ namespace EmailManagementAPI.Services
 
         public override async Task StopAsync(CancellationToken cancellationToken)
         {
-            _logger.LogInformation("Email Sending Background Service stopping");
+            LogInfo("Email Sending Background Service stopping");
             StopTimer();
             await base.StopAsync(cancellationToken);
         }
