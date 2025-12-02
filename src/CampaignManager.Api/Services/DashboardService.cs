@@ -55,7 +55,7 @@ public class DashboardService : IDashboardService
                 QueuedCount = c.Leads?.Count(l => l.Status == LeadStatus.Queued) ?? 0,
                 EmailPendingCount = c.Leads?.Count(l => l.Status == LeadStatus.EmailPending) ?? 0,
                 EmailSentCount = c.Leads?.Count(l => l.Status == LeadStatus.EmailSent) ?? 0,
-                EmailFailedCount = c.Leads?.Count(l => l.EmailStatus == EmailStatus.Failed) ?? 0,
+                EmailFailedCount = c.Leads?.Count(l => l.Status == LeadStatus.Failed) ?? 0,
                 CallPendingCount = c.Leads?.Count(l => l.Status == LeadStatus.CallPending) ?? 0,
                 DialedCount = c.Leads?.Count(l => l.Status == LeadStatus.Dialed) ?? 0,
                 ConnectedCount = c.Leads?.Count(l => l.Status == LeadStatus.Connected) ?? 0,

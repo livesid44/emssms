@@ -178,7 +178,7 @@
 }
 
 @code {
-    private PlatformSettings settings = new();
+    private PlatformSettingsModel settings = new();
     private SystemTemplates templates = new();
     private string activeTab = "forgot";
     private string? successMessage;
@@ -194,7 +194,7 @@
     {
         try
         {
-            var result = await ApiService.GetAsync<ApiResponse<PlatformSettings>>("settings/platform");
+            var result = await ApiService.GetAsync<ApiResponse<PlatformSettingsModel>>("settings/platform");
             if (result?.Data != null) settings = result.Data;
             
             var templatesResult = await ApiService.GetAsync<ApiResponse<SystemTemplates>>("settings/templates");
@@ -312,7 +312,7 @@
         showPreview = true;
     }
 
-    private class PlatformSettings
+    private class PlatformSettingsModel
     {
         public string? SendGridApiKey { get; set; }
         public string? SendGridFromEmail { get; set; }
