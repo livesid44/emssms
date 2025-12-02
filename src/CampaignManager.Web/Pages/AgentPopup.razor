@@ -183,48 +183,69 @@ else if (lead != null)
                 return;
             }
             
-            // Load lead details
+            // Load lead details - API endpoint: GET /api/leads/{LeadId}
             try
             {
-                var response = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
-                if (response == null)
+                // Get raw response for debugging
+                var token = await LocalStorage.GetItemAsync<string>("authToken");
+                using var httpClient = new System.Net.Http.HttpClient();
+                httpClient.BaseAddress = new Uri(Navigation.BaseUri.Replace("localhost:7110", "localhost:7123")); // API port
+                if (!string.IsNullOrEmpty(token))
                 {
-                    errorMessage = $"API returned null response for Lead ID: {LeadId}. The API may not be reachable or returned an invalid response.";
+                    httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
                 }
-                else if (response.Success && response.Data != null)
+                
+                var apiUrl = $"api/leads/{LeadId}";
+                var httpResponse = await httpClient.GetAsync(apiUrl);
+                var rawContent = await httpResponse.Content.ReadAsStringAsync();
+                
+                if (httpResponse.IsSuccessStatusCode)
                 {
-                    lead = response.Data;
-                    
-                    // Parse lead data
-                    if (!string.IsNullOrEmpty(lead.Data))
+                    if (!string.IsNullOrEmpty(rawContent))
                     {
-                        try
+                        var response = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<CampaignLeadDto>>(rawContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        if (response?.Success == true && response.Data != null)
                         {
-                            leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                            lead = response.Data;
+                            
+                            // Parse lead data
+                            if (!string.IsNullOrEmpty(lead.Data))
+                            {
+                                try
+                                {
+                                    leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                                }
+                                catch
+                                {
+                                    leadData = new Dictionary<string, object?>();
+                                }
+                            }
+                            
+                            // Load dispositions for the campaign
+                            var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
+                            if (dispResponse?.Success == true)
+                            {
+                                dispositions = dispResponse.Data;
+                            }
                         }
-                        catch
+                        else
                         {
-                            leadData = new Dictionary<string, object?>();
+                            errorMessage = $"API returned unsuccessful response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}\nRaw Response:\n{rawContent}";
                         }
                     }
-                    
-                    // Load dispositions for the campaign
-                    var dispResponse = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
-                    if (dispResponse?.Success == true)
+                    else
                     {
-                        dispositions = dispResponse.Data;
+                        errorMessage = $"API returned empty response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}";
                     }
                 }
                 else
                 {
-                    var apiMessage = response.Message ?? "No message from API";
-                    var apiErrors = response.Errors != null ? string.Join(", ", response.Errors) : "No errors";
-                    errorMessage = $"Lead not found. Lead ID: {LeadId}\n\nAPI Response:\n- Success: {response.Success}\n- Message: {apiMessage}\n- Errors: {apiErrors}";
+                    errorMessage = $"API Error\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode} ({(int)httpResponse.StatusCode})\nResponse:\n{rawContent}";
                 }
             }
             catch (System.Net.Http.HttpRequestException httpEx)
             {
-                errorMessage = $"HTTP Request Error:\n- Message: {httpEx.Message}\n- Status: {httpEx.StatusCode}\n- Lead ID: {LeadId}\n\nPlease verify:\n1. You are logged in\n2. The API is running\n3. The lead exists in the database";
+                errorMessage = $"HTTP Request Error:\n- Message: {httpEx.Message}\n- Status: {httpEx.StatusCode}\n- Lead ID: {LeadId}\n\nPlease verify:\n1. You are logged in\n2. The API is running at https://localhost:7123\n3. The lead exists in the database";
             }
         }
         catch (Exception ex)
