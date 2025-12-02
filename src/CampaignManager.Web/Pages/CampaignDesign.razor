@@ -272,13 +272,13 @@ else if (campaign != null)
                                         <div class="card-body py-2">
                                             <small class="text-muted d-block mb-1">Click to insert dynamic field placeholders:</small>
                                             <div class="d-flex flex-wrap gap-1">
-                                                <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => InsertFieldToVoiceTemplate(\"LeadId\")">
-                                                    {{LeadId}}
+                                                <button type="button" class="btn btn-sm btn-outline-warning" @onclick="@(() => InsertFieldToVoiceTemplate("LeadId"))">
+                                                    @("{{")}LeadId@("}}") 
                                                 </button>
                                                 @foreach (var field in campaign.Fields)
                                                 {
-                                                    <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => InsertFieldToVoiceTemplate(field.FieldName)">
-                                                        {{@field.FieldName}}
+                                                    <button type="button" class="btn btn-sm btn-outline-success" @onclick="@(() => InsertFieldToVoiceTemplate(field.FieldName))">
+                                                        @("{{")}@field.FieldName@("}}")
                                                     </button>
                                                 }
                                             </div>
@@ -286,15 +286,8 @@ else if (campaign != null)
                                     </div>
 
                                     <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.VoiceRequestTemplate" rows="10" 
-                                                   placeholder='{
-  "destination": "{{Phone}}",
-  "entryPointId": "your-entry-point-id",
-  "outboundType": "OUTDIAL",
-  "mediaType": "telephony",
-  "origin": "+441753944970",
-  "customAttributes": {"leadid": "{{LeadId}}"}
-}'/>
-                                    <small class="text-muted">Use {{FieldName}} for lead data and {{LeadId}} for the lead ID. This JSON will be sent as the request body.</small>
+                                                   placeholder="Enter JSON request template with field placeholders like {{Phone}} and {{LeadId}}"/>
+                                    <small class="text-muted">Use @("{{FieldName}}") for lead data and @("{{LeadId}}") for the lead ID. This JSON will be sent as the request body.</small>
                                 </div>
 
                                 <div class="d-flex gap-2">
@@ -466,6 +459,47 @@ else if (campaign != null)
                     <button type="button" class="btn btn-secondary" @onclick="CloseTestEmailModal">Close</button>
                     <button type="button" class="btn btn-primary" @onclick="SendTestEmail" disabled="@isTestingApi">
                         <i class="bi bi-send me-1"></i>Send Test Email
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Test Voice Modal *@
+@if (showTestVoiceModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Test Voice API</h5>
+                    <button type="button" class="btn-close" @onclick="CloseTestVoiceModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Send a test call to verify your Voice API configuration.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Test Phone Number</label>
+                        <input type="tel" class="form-control" @bind="testPhoneNumber" placeholder="+1234567890" />
+                    </div>
+                    @if (isTestingVoiceApi)
+                    {
+                        <div class="d-flex align-items-center">
+                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                            <span>Testing Voice API...</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(testVoiceApiResult))
+                    {
+                        <div class="alert @(testVoiceApiSuccess ? "alert-success" : "alert-danger") mt-3">
+                            @testVoiceApiResult
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseTestVoiceModal">Close</button>
+                    <button type="button" class="btn btn-success" @onclick="SendTestVoiceCall" disabled="@isTestingVoiceApi">
+                        <i class="bi bi-telephone me-1"></i>Test Voice Call
                     </button>
                 </div>
             </div>
@@ -864,6 +898,60 @@ else if (campaign != null)
         finally
         {
             isTestingApi = false;
+        }
+    }
+
+    // Test Voice Modal Methods
+    private void ShowTestVoiceModal()
+    {
+        testPhoneNumber = "";
+        testVoiceApiResult = null;
+        testVoiceApiSuccess = false;
+        showTestVoiceModal = true;
+    }
+
+    private void CloseTestVoiceModal()
+    {
+        showTestVoiceModal = false;
+    }
+
+    private async Task SendTestVoiceCall()
+    {
+        if (string.IsNullOrWhiteSpace(testPhoneNumber))
+        {
+            testVoiceApiResult = "Please enter a test phone number";
+            testVoiceApiSuccess = false;
+            return;
+        }
+
+        isTestingVoiceApi = true;
+        testVoiceApiResult = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new { TestPhone = testPhoneNumber };
+            var (result, error) = await ApiService.PostWithErrorAsync<TestApiResponse>($"campaigns/{CampaignId}/test-voice", request);
+            
+            if (result != null)
+            {
+                testVoiceApiSuccess = result.Success;
+                testVoiceApiResult = result.Message;
+            }
+            else
+            {
+                testVoiceApiSuccess = false;
+                testVoiceApiResult = error ?? "Failed to send test voice call";
+            }
+        }
+        catch (Exception ex)
+        {
+            testVoiceApiSuccess = false;
+            testVoiceApiResult = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isTestingVoiceApi = false;
         }
     }
 
