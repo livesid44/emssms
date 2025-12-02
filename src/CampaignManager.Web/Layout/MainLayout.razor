@@ -12,14 +12,6 @@
             <!-- SIDEBAR -->
             <div class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
                 <div class="logo-area d-flex align-items-center justify-content-between">
-                    @if (!_sidebarCollapsed)
-                    {
-                        <img src="images/protonect_logo_white.png" alt="logo" class="logo">
-                    }
-                    else
-                    {
-                        <img src="images/protonect_logo_white.png" alt="logo" style="width: 40px;">
-                    }
                     <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(_sidebarCollapsed ? "Expand menu" : "Collapse menu")">
                         <i class="bi @(_sidebarCollapsed ? "bi-chevron-right" : "bi-chevron-left")"></i>
                     </button>
