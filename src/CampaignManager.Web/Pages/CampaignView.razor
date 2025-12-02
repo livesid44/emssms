@@ -91,15 +91,15 @@
                                 <div class="small text-muted">Queued</div>
                             </div>
                             <div class="col">
-                                <div class="fs-3 fw-bold text-info">@(leads?.Count(l => l.EmailStatus == 1) ?? 0)</div>
+                                <div class="fs-3 fw-bold text-info">@(leads?.Count(l => l.EmailStatus == LeadEmailStatus.Sent) ?? 0)</div>
                                 <div class="small text-muted">Email Sent</div>
                             </div>
                             <div class="col">
-                                <div class="fs-3 fw-bold text-success">@(leads?.Count(l => l.CallStatus == 2) ?? 0)</div>
+                                <div class="fs-3 fw-bold text-success">@(leads?.Count(l => l.CallStatus == LeadCallStatus.Connected) ?? 0)</div>
                                 <div class="small text-muted">Connected</div>
                             </div>
                             <div class="col">
-                                <div class="fs-3 fw-bold text-secondary">@(leads?.Count(l => l.Status == 8) ?? 0)</div>
+                                <div class="fs-3 fw-bold text-secondary">@(leads?.Count(l => l.Status == LeadStatus.Disposed) ?? 0)</div>
                                 <div class="small text-muted">Disposed</div>
                             </div>
                         </div>
@@ -141,13 +141,13 @@
                                     <td><code class="small">@lead.Id.ToString().Substring(0, 8)...</code></td>
                                     <td class="small">@GetLeadPreview(lead)</td>
                                     <td>
-                                        <span class="badge @GetEmailStatusBadge(lead.EmailStatus)">@((EmailStatus)lead.EmailStatus)</span>
+                                        <span class="badge @GetEmailStatusBadge(lead.EmailStatus)">@lead.EmailStatus</span>
                                     </td>
                                     <td>
-                                        <span class="badge @GetCallStatusBadge(lead.CallStatus)">@((CallStatus)lead.CallStatus)</span>
+                                        <span class="badge @GetCallStatusBadge(lead.CallStatus)">@lead.CallStatus</span>
                                     </td>
                                     <td>
-                                        <span class="badge @GetLeadStatusBadge(lead.Status)">@((LeadStatus)lead.Status)</span>
+                                        <span class="badge @GetLeadStatusBadge(lead.Status)">@lead.Status</span>
                                     </td>
                                     <td class="small text-muted">@lead.CreatedAt.ToString("MMM dd, HH:mm")</td>
                                     <td>
@@ -243,9 +243,9 @@
         leadFilter = filter;
         filteredLeads = filter switch
         {
-            "pending" => leads?.Where(l => l.Status == 0).ToList(),
-            "sent" => leads?.Where(l => l.EmailStatus == 1).ToList(),
-            "disposed" => leads?.Where(l => l.Status == 8).ToList(),
+            "pending" => leads?.Where(l => l.Status == LeadStatus.Queued).ToList(),
+            "sent" => leads?.Where(l => l.EmailStatus == LeadEmailStatus.Sent).ToList(),
+            "disposed" => leads?.Where(l => l.Status == LeadStatus.Disposed).ToList(),
             _ => leads
         };
     }
@@ -281,28 +281,28 @@
         _ => "bg-secondary"
     };
 
-    private string GetEmailStatusBadge(int status) => status switch
+    private string GetEmailStatusBadge(LeadEmailStatus status) => status switch
     {
-        0 => "bg-secondary",
-        1 => "bg-success",
-        2 => "bg-danger",
+        LeadEmailStatus.Pending => "bg-secondary",
+        LeadEmailStatus.Sent => "bg-success",
+        LeadEmailStatus.Failed => "bg-danger",
         _ => "bg-light text-dark"
     };
 
-    private string GetCallStatusBadge(int status) => status switch
+    private string GetCallStatusBadge(LeadCallStatus status) => status switch
     {
-        0 => "bg-secondary",
-        1 => "bg-primary",
-        2 => "bg-success",
-        3 => "bg-warning",
+        LeadCallStatus.Pending => "bg-secondary",
+        LeadCallStatus.Dialed => "bg-primary",
+        LeadCallStatus.Connected => "bg-success",
+        LeadCallStatus.RightPartyContact => "bg-warning",
         _ => "bg-light text-dark"
     };
 
-    private string GetLeadStatusBadge(int status) => status switch
+    private string GetLeadStatusBadge(LeadStatus status) => status switch
     {
-        0 => "bg-warning",
-        8 => "bg-success",
-        9 => "bg-danger",
+        LeadStatus.Queued => "bg-warning",
+        LeadStatus.Disposed => "bg-success",
+        LeadStatus.Failed => "bg-danger",
         _ => "bg-info"
     };
 }
