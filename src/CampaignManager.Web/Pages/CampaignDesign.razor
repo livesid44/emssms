@@ -233,28 +233,79 @@ else if (campaign != null)
                     @if (HasChannel(ChannelType.Call))
                     {
                         <div class="mb-4">
-                            <h6 class="text-success"><i class="bi bi-telephone"></i> Voice Configuration (WebEx)</h6>
+                            <h6 class="text-success"><i class="bi bi-telephone"></i> Voice Configuration (WebEx/Custom API)</h6>
                             <hr />
                             <EditForm Model="@apiConfig" OnValidSubmit="SaveApiConfig">
-                                <div class="mb-3">
-                                    <label class="form-label">API Endpoint</label>
-                                    <InputText class="form-control" @bind-Value="apiConfig.WebExApiEndpoint" />
+                                <div class="row">
+                                    <div class="col-md-8 mb-3">
+                                        <label class="form-label">API Endpoint</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.WebExApiEndpoint" placeholder="https://api.wxcc-us1.cisco.com/v1/tasks" />
+                                    </div>
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">HTTP Method</label>
+                                        <InputSelect class="form-select" @bind-Value="apiConfig.VoiceHttpMethod">
+                                            <option value="POST">POST</option>
+                                            <option value="PUT">PUT</option>
+                                            <option value="PATCH">PATCH</option>
+                                        </InputSelect>
+                                    </div>
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">Auth Token</label>
-                                    <InputText class="form-control" @bind-Value="apiConfig.WebExAuthToken" type="password" />
+                                    <label class="form-label">Authorization Token (Bearer)</label>
+                                    <InputText class="form-control" @bind-Value="apiConfig.WebExAuthToken" type="password" placeholder="Your API token" />
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">CURL Command</label>
-                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.WebExCurl" rows="4" />
+                                    <label class="form-label">Additional Headers (JSON - optional)</label>
+                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.VoiceHeaders" rows="3" 
+                                                   placeholder='{"X-Custom-Header": "value", "X-Another": "value2"}'/>
+                                    <small class="text-muted">Additional headers as JSON object. Authorization header is added automatically from token above.</small>
                                 </div>
+
+                                @* Voice Request Template with Field Picker *@
                                 <div class="mb-3">
-                                    <label class="form-label">Parameter Mappings (JSON)</label>
-                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.ParameterMappings" rows="6" 
-                                                   placeholder='{"phone_number": "{{PhoneNumber}}", "customer_name": "{{FirstName}} {{LastName}}"}'/>
-                                    <small class="text-muted">Map API parameters to lead fields using {{FieldName}} syntax</small>
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label mb-0">Request Template (JSON Body)</label>
+                                    </div>
+                                    
+                                    @* Field Picker Panel for Voice *@
+                                    <div class="card mb-2 bg-light">
+                                        <div class="card-body py-2">
+                                            <small class="text-muted d-block mb-1">Click to insert dynamic field placeholders:</small>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                <button type="button" class="btn btn-sm btn-outline-warning" @onclick="() => InsertFieldToVoiceTemplate(\"LeadId\")">
+                                                    {{LeadId}}
+                                                </button>
+                                                @foreach (var field in campaign.Fields)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-success" @onclick="() => InsertFieldToVoiceTemplate(field.FieldName)">
+                                                        {{@field.FieldName}}
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.VoiceRequestTemplate" rows="10" 
+                                                   placeholder='{
+  "destination": "{{Phone}}",
+  "entryPointId": "your-entry-point-id",
+  "outboundType": "OUTDIAL",
+  "mediaType": "telephony",
+  "origin": "+441753944970",
+  "customAttributes": {"leadid": "{{LeadId}}"}
+}'/>
+                                    <small class="text-muted">Use {{FieldName}} for lead data and {{LeadId}} for the lead ID. This JSON will be sent as the request body.</small>
                                 </div>
-                                <button type="submit" class="btn btn-success">Save Voice Configuration</button>
+
+                                <div class="d-flex gap-2">
+                                    <button type="submit" class="btn btn-success">Save Voice Configuration</button>
+                                    <button type="button" class="btn btn-outline-success" @onclick="ShowTestVoiceModal">
+                                        <i class="bi bi-telephone-outbound me-1"></i>Test Voice API
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowSchedulerLogs()">
+                                        <i class="bi bi-journal-text me-1"></i>View Logs
+                                    </button>
+                                </div>
                             </EditForm>
                         </div>
                     }
@@ -526,6 +577,13 @@ else if (campaign != null)
     private string? testApiResult;
     private bool testApiSuccess = false;
     
+    // Test Voice Modal
+    private bool showTestVoiceModal = false;
+    private string testPhoneNumber = "";
+    private bool isTestingVoiceApi = false;
+    private string? testVoiceApiResult;
+    private bool testVoiceApiSuccess = false;
+    
     // Scheduler Logs Modal
     private bool showLogsModal = false;
     private bool isLoadingLogs = false;
@@ -624,6 +682,11 @@ else if (campaign != null)
     private void InsertFieldToTemplate(string fieldName)
     {
         apiConfig.EmailTemplateHtml = (apiConfig.EmailTemplateHtml ?? "") + "{{" + fieldName + "}}";
+    }
+
+    private void InsertFieldToVoiceTemplate(string fieldName)
+    {
+        apiConfig.VoiceRequestTemplate = (apiConfig.VoiceRequestTemplate ?? "") + "{{" + fieldName + "}}";
     }
 
     private string GetPreviewHtml()
