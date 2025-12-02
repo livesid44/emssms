@@ -29,8 +29,15 @@ public class Project
 
     public bool IsActive { get; set; } = true;
 
+    // Timezone setting
+    [MaxLength(100)]
+    public string TimeZoneId { get; set; } = "UTC";
+
     // Authentication settings
     public AuthenticationType AuthenticationType { get; set; } = AuthenticationType.Password;
+    
+    // Two-Factor Authentication
+    public bool Enable2FA { get; set; } = false;
     
     // LDAP Configuration
     [MaxLength(500)]

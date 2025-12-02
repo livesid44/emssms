@@ -1,0 +1,308 @@
+@page "/campaigns/{CampaignId:guid}"
+@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Campaign Details - Campaign Manager</PageTitle>
+
+<div class="container-fluid px-4">
+    @if (isLoading)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (campaign == null)
+    {
+        <div class="alert alert-warning">Campaign not found.</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <button class="btn btn-link text-decoration-none p-0 me-2" @onclick="GoBack">
+                    <i class="bi bi-arrow-left"></i> Back
+                </button>
+                <h4 class="d-inline mb-0">@campaign.Name</h4>
+                <span class="badge @GetStatusBadgeClass(campaign.Status) ms-2">@campaign.Status</span>
+            </div>
+            <div class="btn-group">
+                <button class="btn btn-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/design\")">
+                    <i class="bi bi-gear me-1"></i> Design
+                </button>
+                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/templates\")">
+                    <i class="bi bi-envelope me-1"></i> Templates
+                </button>
+                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/dispositions\")">
+                    <i class="bi bi-list-check me-1"></i> Dispositions
+                </button>
+                <button class="btn btn-outline-primary" @onclick="() => Navigation.NavigateTo($\"/campaigns/{CampaignId}/script\")">
+                    <i class="bi bi-file-text me-1"></i> Script
+                </button>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            @* Campaign Overview *@
+            <div class="col-md-4">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-transparent border-0">
+                        <h6 class="mb-0"><i class="bi bi-info-circle me-2"></i>Campaign Info</h6>
+                    </div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-5 text-muted">Description</dt>
+                            <dd class="col-7">@(campaign.Description ?? "-")</dd>
+                            
+                            <dt class="col-5 text-muted">Channels</dt>
+                            <dd class="col-7">@GetChannelsDisplay(campaign.Channels)</dd>
+                            
+                            <dt class="col-5 text-muted">Created</dt>
+                            <dd class="col-7">@campaign.CreatedAt.ToString("MMM dd, yyyy")</dd>
+                            
+                            <dt class="col-5 text-muted">Scheduler</dt>
+                            <dd class="col-7">
+                                <span class="badge @(campaign.IsSchedulerEnabled ? "bg-success" : "bg-secondary")">
+                                    @(campaign.IsSchedulerEnabled ? "Enabled" : "Disabled")
+                                </span>
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            @* Lead Statistics *@
+            <div class="col-md-8">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
+                        <h6 class="mb-0"><i class="bi bi-bar-chart me-2"></i>Lead Statistics</h6>
+                        <button class="btn btn-sm btn-outline-primary" @onclick="LoadLeads">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col">
+                                <div class="fs-3 fw-bold text-primary">@campaign.LeadCount</div>
+                                <div class="small text-muted">Total Leads</div>
+                            </div>
+                            <div class="col">
+                                <div class="fs-3 fw-bold text-warning">@(leads?.Count(l => l.Status == 0) ?? 0)</div>
+                                <div class="small text-muted">Queued</div>
+                            </div>
+                            <div class="col">
+                                <div class="fs-3 fw-bold text-info">@(leads?.Count(l => l.EmailStatus == 1) ?? 0)</div>
+                                <div class="small text-muted">Email Sent</div>
+                            </div>
+                            <div class="col">
+                                <div class="fs-3 fw-bold text-success">@(leads?.Count(l => l.CallStatus == 2) ?? 0)</div>
+                                <div class="small text-muted">Connected</div>
+                            </div>
+                            <div class="col">
+                                <div class="fs-3 fw-bold text-secondary">@(leads?.Count(l => l.Status == 8) ?? 0)</div>
+                                <div class="small text-muted">Disposed</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* Leads Table *@
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-transparent border-0 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0"><i class="bi bi-people me-2"></i>Leads (@(leads?.Count ?? 0))</h6>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn @(leadFilter == "all" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"all\")">All</button>
+                    <button class="btn @(leadFilter == "pending" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"pending\")">Pending</button>
+                    <button class="btn @(leadFilter == "sent" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"sent\")">Sent</button>
+                    <button class="btn @(leadFilter == "disposed" ? "btn-primary" : "btn-outline-primary")" @onclick="() => FilterLeads(\"disposed\")">Disposed</button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Lead ID</th>
+                            <th>Data Preview</th>
+                            <th>Email Status</th>
+                            <th>Call Status</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (filteredLeads != null && filteredLeads.Any())
+                        {
+                            @foreach (var lead in filteredLeads.Take(50))
+                            {
+                                <tr>
+                                    <td><code class="small">@lead.Id.ToString().Substring(0, 8)...</code></td>
+                                    <td class="small">@GetLeadPreview(lead)</td>
+                                    <td>
+                                        <span class="badge @GetEmailStatusBadge(lead.EmailStatus)">@((EmailStatus)lead.EmailStatus)</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge @GetCallStatusBadge(lead.CallStatus)">@((CallStatus)lead.CallStatus)</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge @GetLeadStatusBadge(lead.Status)">@((LeadStatus)lead.Status)</span>
+                                    </td>
+                                    <td class="small text-muted">@lead.CreatedAt.ToString("MMM dd, HH:mm")</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-info" @onclick="() => ViewLeadDetails(lead)">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">No leads found</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@* Lead Details Modal *@
+@if (showLeadModal && selectedLead != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Lead Details</h5>
+                    <button type="button" class="btn-close" @onclick="() => showLeadModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <pre class="bg-light p-3 rounded">@System.Text.Json.JsonSerializer.Serialize(selectedLead.Data, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" @onclick="() => Navigation.NavigateTo($\"/agent-popup?leadId={selectedLead.Id}\")">
+                        Open in Agent View
+                    </button>
+                    <button class="btn btn-secondary" @onclick="() => showLeadModal = false">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid CampaignId { get; set; }
+    
+    private CampaignDto? campaign;
+    private List<LeadDto>? leads;
+    private List<LeadDto>? filteredLeads;
+    private bool isLoading = true;
+    private string leadFilter = "all";
+    private bool showLeadModal = false;
+    private LeadDto? selectedLead;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCampaign();
+        await LoadLeads();
+    }
+
+    private async Task LoadCampaign()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await ApiService.GetAsync<ApiResponse<CampaignDto>>($"campaigns/{CampaignId}");
+            campaign = result?.Data;
+        }
+        catch { }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadLeads()
+    {
+        try
+        {
+            var result = await ApiService.GetAsync<PagedResult<LeadDto>>($"campaigns/{CampaignId}/leads?pageSize=100");
+            leads = result?.Items?.ToList();
+            FilterLeads(leadFilter);
+        }
+        catch { }
+    }
+
+    private void FilterLeads(string filter)
+    {
+        leadFilter = filter;
+        filteredLeads = filter switch
+        {
+            "pending" => leads?.Where(l => l.Status == 0).ToList(),
+            "sent" => leads?.Where(l => l.EmailStatus == 1).ToList(),
+            "disposed" => leads?.Where(l => l.Status == 8).ToList(),
+            _ => leads
+        };
+    }
+
+    private void ViewLeadDetails(LeadDto lead)
+    {
+        selectedLead = lead;
+        showLeadModal = true;
+    }
+
+    private void GoBack() => Navigation.NavigateTo("/campaigns");
+
+    private string GetLeadPreview(LeadDto lead)
+    {
+        if (lead.Data == null) return "-";
+        var preview = lead.Data.ToString()?.Trim('{', '}');
+        return preview?.Length > 50 ? preview.Substring(0, 50) + "..." : preview ?? "-";
+    }
+
+    private string GetChannelsDisplay(ChannelType channels)
+    {
+        var list = new List<string>();
+        if ((channels & ChannelType.Email) != 0) list.Add("Email");
+        if ((channels & ChannelType.Call) != 0) list.Add("Call");
+        return list.Count > 0 ? string.Join(", ") : "None";
+    }
+
+    private string GetStatusBadgeClass(CampaignStatus status) => status switch
+    {
+        CampaignStatus.Active => "bg-success",
+        CampaignStatus.Paused => "bg-warning",
+        CampaignStatus.Draft => "bg-secondary",
+        _ => "bg-secondary"
+    };
+
+    private string GetEmailStatusBadge(int status) => status switch
+    {
+        0 => "bg-secondary",
+        1 => "bg-success",
+        2 => "bg-danger",
+        _ => "bg-light text-dark"
+    };
+
+    private string GetCallStatusBadge(int status) => status switch
+    {
+        0 => "bg-secondary",
+        1 => "bg-primary",
+        2 => "bg-success",
+        3 => "bg-warning",
+        _ => "bg-light text-dark"
+    };
+
+    private string GetLeadStatusBadge(int status) => status switch
+    {
+        0 => "bg-warning",
+        8 => "bg-success",
+        9 => "bg-danger",
+        _ => "bg-info"
+    };
+}
