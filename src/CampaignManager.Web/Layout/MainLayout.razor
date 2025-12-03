@@ -12,24 +12,33 @@
             <!-- SIDEBAR -->
             <div class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
                 <div class="logo-area d-flex align-items-center justify-content-between">
+                    @if (_sidebarCollapsed)
+                    {
+                        <img src="/images/smlogo.png" alt="Logo" class="logo-sm" />
+                    }
+                    else
+                    {
+                        <img src="/images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Protonect" class="logo" />
+                    }
                     <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(_sidebarCollapsed ? "Expand menu" : "Collapse menu")">
-                        <i class="bi @(_sidebarCollapsed ? "bi-chevron-right" : "bi-chevron-left")"></i>
+                        <i class="bi bi-list"></i>
                     </button>
                 </div>
                 <NavMenu />
             </div>
 
-            <!-- MAIN PAGE -->
-            <div class="main">
-                <div class="dashboard_header d-flex justify-content-between align-items-center px-4">
-                    <div class="d-flex align-items-center">
-                        @* Logo in header *@
-                        <img src="/images/protonect_logo_white.png" alt="Protonect" class="header-logo me-3" style="height: 32px;" />
+                <div class="main">
+                <div class="dashboard_header d-flex justify-content-between align-items-center px-3 px-md-4 flex-wrap gap-2">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        @* Mobile menu toggle *@
+                        <button class="sidebar-toggle-mobile d-md-none" @onclick="ToggleSidebar">
+                            <i class="bi bi-list fs-4"></i>
+                        </button>
                         @if (_isSuperAdmin)
                         {
-                            <div class="tenant-selector d-flex align-items-center">
-                                <label class="me-2 secondarytextcolor">Tenant:</label>
-                                <select class="form-select form-select-sm" style="width: 200px;"
+                            <div class="tenant-selector d-flex align-items-center flex-wrap gap-2">
+                                <label class="me-1 secondarytextcolor d-none d-sm-inline">Tenant:</label>
+                                <select class="form-select form-select-sm tenant-select"
                                         value="@_selectedProjectId" 
                                         @onchange="OnProjectChanged">
                                     <option value="">-- Select Tenant --</option>
@@ -43,16 +52,16 @@
                                 </select>
                                 @if (!string.IsNullOrEmpty(_selectedProjectName))
                                 {
-                                    <span class="badge bg-success ms-2">@_selectedProjectName</span>
+                                    <span class="badge bg-success d-none d-lg-inline">@_selectedProjectName</span>
                                 }
                             </div>
                         }
                     </div>
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-1 gap-md-2">
                         @* Theme Toggle *@
                         <button class="theme-toggle" @onclick="ToggleTheme" title="Toggle theme">
                             <i class="bi @(_isDarkMode ? "bi-sun-fill" : "bi-moon-fill")"></i>
-                            <span class="d-none d-md-inline">@(_isDarkMode ? "Light" : "Dark")</span>
+                            <span class="d-none d-lg-inline">@(_isDarkMode ? "Light" : "Dark")</span>
                         </button>
                         
                         @* Notification Bell *@

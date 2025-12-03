@@ -304,24 +304,37 @@ a.forgot-pass {
 ----------------------------------- */
 
 .sidebar {
-    width: 240px;
-    min-width: 240px;
+    width: 220px;
+    min-width: 220px;
     background-color: var(--bg-sidebar);
     height: 100vh;
     overflow: auto;
-    padding: 20px;
+    padding: 15px;
     color: white;
     transition: all 0.3s ease;
+    position: relative;
+    z-index: 100;
 }
 
 .sidebar.collapsed {
-    width: 50px;
-    min-width: 50px;
-    padding: 10px 5px;
+    width: 60px;
+    min-width: 60px;
+    padding: 10px 8px;
 }
 
 .sidebar.collapsed .logo {
-    width: 40px;
+    display: none;
+}
+
+.sidebar.collapsed .logo-sm {
+    display: block;
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+}
+
+.logo-sm {
+    display: none;
 }
 
 .sidebar.collapsed .sb_nav_item span {
@@ -330,11 +343,21 @@ a.forgot-pass {
 
 .sidebar.collapsed .sb_nav_item {
     justify-content: center;
-    padding: 10px 4px;
+    padding: 10px 8px;
+}
+
+.sidebar.collapsed .sb_nav_item i {
+    margin: 0;
+    font-size: 18px;
 }
 
 .sidebar.collapsed .sb_nav_item svg:last-child {
     display: none;
+}
+
+.sidebar.collapsed .submenu,
+.sidebar.collapsed .submenu-arrow {
+    display: none !important;
 }
 
 .sidebar-toggle {
@@ -345,21 +368,38 @@ a.forgot-pass {
     padding: 8px;
     border-radius: 6px;
     transition: background 0.2s;
+    font-size: 20px;
 }
 
 .sidebar-toggle:hover {
     background: rgba(255,255,255,0.1);
 }
 
+.sidebar-toggle-mobile {
+    background: transparent;
+    border: none;
+    color: var(--primary-text);
+    padding: 4px 8px;
+    cursor: pointer;
+}
+
 .logo-area {
     text-align: left;
-    margin-bottom: 30px;
+    margin-bottom: 20px;
+    gap: 10px;
 }
 
 .logo {
-    width: 180px;
+    width: 140px;
+    max-height: 40px;
+    object-fit: contain;
     display: block;
     transition: width 0.3s ease;
+}
+
+.tenant-select {
+    width: 160px;
+    max-width: 200px;
 }
 
 .menu {
@@ -535,6 +575,113 @@ padding: 0px 10px;
     background-color: var(--bg-main);
     border-color: var(--primary-color);
     color: var(--primary-text);
+}
+
+/* -----------------------------------
+   RESPONSIVE STYLES
+----------------------------------- */
+
+/* Mobile first - small screens */
+@media (max-width: 576px) {
+    .dashboard_header {
+        height: auto;
+        min-height: 60px;
+        padding: 10px 12px !important;
+    }
+    
+    .tenant-select {
+        width: 120px !important;
+    }
+    
+    .theme-toggle {
+        padding: 6px 10px;
+    }
+    
+    .dashboard_body {
+        padding: 15px;
+    }
+    
+    .btn {
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+    
+    .main-sec {
+        padding: 20px;
+    }
+}
+
+/* Tablet */
+@media (max-width: 768px) {
+    .sidebar {
+        position: fixed;
+        left: -220px;
+        z-index: 1000;
+    }
+    
+    .sidebar.collapsed {
+        left: -60px;
+    }
+    
+    .sidebar.show {
+        left: 0;
+    }
+    
+    .dashboard {
+        flex-direction: column;
+    }
+    
+    .main {
+        width: 100%;
+    }
+    
+    .db_cards {
+        margin-bottom: 15px;
+    }
+    
+    .table-responsive {
+        font-size: 13px;
+    }
+}
+
+/* Medium screens */
+@media (max-width: 992px) {
+    .dashboard_header .btn-group {
+        flex-wrap: wrap;
+    }
+    
+    .card-body {
+        padding: 15px;
+    }
+}
+
+/* Prevent button overlap */
+.btn-group-responsive {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.btn-group-responsive .btn {
+    white-space: nowrap;
+}
+
+/* Mobile overlay when sidebar is open */
+.sidebar-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 99;
+}
+
+@media (max-width: 768px) {
+    .sidebar-overlay.show {
+        display: block;
+    }
 }
 
 

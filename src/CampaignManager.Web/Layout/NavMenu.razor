@@ -103,6 +103,7 @@
         list-style: none;
         padding: 0;
         margin: 0;
+        margin-top: 20px;
     }
     
     .menu li {
@@ -112,13 +113,14 @@
     .sb_nav_item {
         display: flex;
         align-items: center;
-        gap: 10px;
-        padding: 10px 15px;
+        gap: 8px;
+        padding: 10px 12px;
         color: var(--nav-text, #a0a0a0);
         text-decoration: none;
         border-radius: 6px;
         transition: all 0.2s ease;
-        font-size: 14px;
+        font-size: 13px;
+        white-space: nowrap;
     }
     
     .sb_nav_item:hover, .sb_nav_item.active {
@@ -127,28 +129,30 @@
     }
     
     .sb_nav_item i {
-        font-size: 18px;
-        width: 20px;
+        font-size: 16px;
+        width: 18px;
+        min-width: 18px;
         text-align: center;
     }
     
     .submenu-arrow {
-        font-size: 12px !important;
+        font-size: 11px !important;
+        margin-left: auto;
     }
     
     .submenu {
         list-style: none;
-        padding: 5px 0 5px 25px;
+        padding: 5px 0 5px 20px;
         margin: 0;
     }
     
     .submenu .sb_nav_item {
-        padding: 8px 12px;
-        font-size: 13px;
+        padding: 7px 10px;
+        font-size: 12px;
     }
     
     .submenu .sb_nav_item i {
-        font-size: 14px;
+        font-size: 13px;
     }
     
     .has-submenu.open > .sb_nav_item {
@@ -164,7 +168,7 @@
     
     .sidebar.collapsed .sb_nav_item {
         justify-content: center;
-        padding: 12px;
+        padding: 10px 8px;
     }
     
     .sidebar.collapsed .sb_nav_item i {
