@@ -1,12 +1,14 @@
 -- =============================================
 -- SQL Script: Update EmailConfigId for Existing Data
 -- Description: Backfills EmailConfigId for all EmailDump and Interactions where it is NULL
+-- Run each section separately if running in parts
 -- =============================================
 
 USE MailDb
 GO
 
 PRINT 'Starting EmailConfigId backfill...'
+GO
 
 -- Step 1: Add EmailConfigId column to EmailDump if it doesn't exist
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'EmailConfigId')
@@ -14,6 +16,7 @@ BEGIN
     ALTER TABLE dbo.EmailDump ADD EmailConfigId INT NULL;
     PRINT 'Added EmailConfigId column to EmailDump table';
 END
+GO
 
 -- Step 2: Update EmailConfigId in EmailDump based on which mailbox the email was sent TO
 -- This handles cases like: email to xyz@abc.com, xyz.crm@abc.com, or xyz@abc.com;123@abc.com
@@ -32,6 +35,7 @@ WHERE e.EmailConfigId IS NULL
     AND e.Direction = 'Incoming';
 
 PRINT 'Updated ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' EmailDump records with EmailConfigId';
+GO
 
 -- Step 3: Update EmailConfigId in Interactions from their linked EmailDump
 UPDATE i 
