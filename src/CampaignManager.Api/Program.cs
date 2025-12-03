@@ -98,11 +98,24 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Configure path base for sub-application hosting (e.g., https://domain.com/api)
+var pathBase = builder.Configuration["PathBase"] ?? "";
+if (!string.IsNullOrEmpty(pathBase))
+{
+    app.UsePathBase(pathBase);
+}
+
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
+else
+{
+    // Enable Swagger in production for API testing
+    app.UseSwagger(c => c.RouteTemplate = "swagger/{documentName}/swagger.json");
+    app.UseSwaggerUI(c => c.SwaggerEndpoint("/api/swagger/v1/swagger.json", "Campaign Manager API v1"));
 }
 
 app.UseHttpsRedirection();
