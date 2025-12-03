@@ -183,7 +183,8 @@ public class GraphHelper
                             CreatedBy = "API",
                             SentDateTimeUtc = msg.SentDateTime?.UtcDateTime,
                             ReceivedDateTimeUtc = msg.ReceivedDateTime?.UtcDateTime,
-                            RawJson = rawJson
+                            RawJson = rawJson,
+                            EmailConfigId = configId > 0 ? configId : null // Set EmailConfigId from the config that fetched this email
                         };
 
                         // Insert the email into database first

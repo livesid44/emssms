@@ -73,7 +73,8 @@ BEGIN
         SentDateTimeUtc DATETIME2,
         ReceivedDateTimeUtc DATETIME2,
         InteractionId NVARCHAR(50),
-        RawJson NVARCHAR(MAX)
+        RawJson NVARCHAR(MAX),
+        EmailConfigId INT NULL
     );
 END
 
@@ -81,6 +82,12 @@ END
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'ConversationId')
 BEGIN
     ALTER TABLE dbo.EmailDump ADD ConversationId NVARCHAR(500) NULL;
+END
+
+-- Add EmailConfigId column if it doesn't exist
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'EmailConfigId')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD EmailConfigId INT NULL;
 END
 
 -- Attachments table
@@ -285,9 +292,9 @@ END
         // Idempotent insert: only insert if a row with same MessageId does not exist.
         var sql = @"
 INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
-    Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson)
+    Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson, EmailConfigId)
 SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
-    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson
+    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
 SELECT @@ROWCOUNT;
 ";
@@ -314,6 +321,7 @@ SELECT @@ROWCOUNT;
         cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)(email.ReceivedDateTimeUtc.HasValue ? (object)email.ReceivedDateTimeUtc.Value : DBNull.Value) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@InteractionId", (object?)email.InteractionId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@RawJson", (object)email.RawJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@EmailConfigId", (object?)email.EmailConfigId ?? DBNull.Value);
 
         var rowsAffected = Convert.ToInt32(cmd.ExecuteScalar());
         tran.Commit();
