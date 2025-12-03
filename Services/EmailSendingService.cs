@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
@@ -123,8 +124,27 @@ namespace MailGraphSqlite.Services
                 {
                     try
                     {
-                        // Find the appropriate email config to send from
-                        var config = emailConfigs[0]; // Use first active config
+                        // Find the appropriate email config to send from based on EmailConfigId
+                        EmailConfigData? config = null;
+                        
+                        if (email.EmailConfigId.HasValue)
+                        {
+                            config = emailConfigs.FirstOrDefault(c => c.Id == email.EmailConfigId.Value);
+                        }
+                        
+                        // Fallback to first active config if no match
+                        if (config == null)
+                        {
+                            config = emailConfigs[0];
+                            Log.Warning("No matching email config for EmailConfigId {ConfigId}, using default: {Email}", 
+                                email.EmailConfigId, config.MailboxUserPrincipalName);
+                            LogToFile($"WRN] No matching email config for EmailConfigId {email.EmailConfigId}, using default: {config.MailboxUserPrincipalName}");
+                        }
+                        else
+                        {
+                            Log.Information("Using email config {ConfigId}: {Email} to send", config.Id, config.MailboxUserPrincipalName);
+                            LogToFile($"INF] Using email config {config.Id}: {config.MailboxUserPrincipalName} to send");
+                        }
 
                         Log.Information("Sending email to {To}: {Subject}", email.ToEmailId, email.Subject);
                         LogToFile($"INF] Sending email to {email.ToEmailId}: {email.Subject}");
@@ -176,10 +196,12 @@ namespace MailGraphSqlite.Services
             await conn.OpenAsync();
 
             using var cmd = conn.CreateCommand();
+            // Join with Interactions to get the EmailConfigId so we know which mailbox to send from
             cmd.CommandText = @"
                 SELECT TOP 50 e.Id, e.FromEmailId, e.ToEmailId, e.Subject, e.BodyHtml, e.BodyPlainText, 
-                       e.InteractionId, e.CreatedBy
+                       e.InteractionId, e.CreatedBy, i.EmailConfigId
                 FROM dbo.EmailDump e
+                LEFT JOIN dbo.Interactions i ON e.InteractionId = i.Id
                 WHERE e.Direction = 'Outgoing' AND e.IsPendingSend = 1
                 ORDER BY e.CreatedAt ASC";
 
@@ -195,7 +217,8 @@ namespace MailGraphSqlite.Services
                     BodyHtml = reader.IsDBNull(4) ? "" : reader.GetString(4),
                     BodyPlainText = reader.IsDBNull(5) ? "" : reader.GetString(5),
                     InteractionId = reader.IsDBNull(6) ? null : reader.GetString(6),
-                    CreatedBy = reader.IsDBNull(7) ? "System" : reader.GetString(7)
+                    CreatedBy = reader.IsDBNull(7) ? "System" : reader.GetString(7),
+                    EmailConfigId = reader.IsDBNull(8) ? (int?)null : reader.GetInt32(8)
                 });
             }
 
@@ -344,6 +367,7 @@ namespace MailGraphSqlite.Services
             public string BodyPlainText { get; set; } = "";
             public string? InteractionId { get; set; }
             public string CreatedBy { get; set; } = "";
+            public int? EmailConfigId { get; set; }
         }
 
         private class EmailConfigData
