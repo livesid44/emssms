@@ -680,8 +680,19 @@ public class CampaignsController : ControllerBase
 
     private Guid? GetCurrentProjectId()
     {
+        // First, check for X-Project-Id header (used by SuperAdmin to select tenant)
+        if (Request.Headers.TryGetValue("X-Project-Id", out var projectIdHeader))
+        {
+            var headerValue = projectIdHeader.ToString();
+            if (!string.IsNullOrEmpty(headerValue) && Guid.TryParse(headerValue, out var headerProjectId))
+            {
+                return headerProjectId;
+            }
+        }
+
+        // Fallback to JWT claim
         var projectIdClaim = User.FindFirst("ProjectId");
-        if (projectIdClaim != null && Guid.TryParse(projectIdClaim.Value, out var projectId))
+        if (projectIdClaim != null && !string.IsNullOrEmpty(projectIdClaim.Value) && Guid.TryParse(projectIdClaim.Value, out var projectId))
         {
             return projectId;
         }
