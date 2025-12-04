@@ -14,11 +14,11 @@
                 <div class="logo-area d-flex align-items-center justify-content-between">
                     @if (_sidebarCollapsed)
                     {
-                        <img src="/images/smlogo.png" alt="Logo" class="logo-sm" />
+                        <img src="images/smlogo.png" alt="Logo" class="logo-sm" />
                     }
                     else
                     {
-                        <img src="/images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Protonect" class="logo" />
+                        <img src="images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Protonect" class="logo" />
                     }
                     <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(_sidebarCollapsed ? "Expand menu" : "Collapse menu")">
                         <i class="bi bi-list"></i>
