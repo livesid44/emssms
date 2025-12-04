@@ -93,10 +93,13 @@
                 return;
             }
             
-            // If already initialized, don't reinitialize
-            if (simpleEditors[elementId]) {
+            // If already initialized, just return
+            if (simpleEditors[elementId] && simpleEditors[elementId].content) {
+                console.log('Editor already initialized:', elementId);
                 return;
             }
+            
+            console.log('Initializing editor:', elementId);
             
             // Create editor structure
             container.innerHTML = '';
@@ -154,6 +157,8 @@
                 toolbar: toolbar,
                 content: content
             };
+            
+            console.log('Editor initialized successfully:', elementId);
         }
 
         function simpleEditorCommand(elementId, command, value) {
@@ -170,8 +175,21 @@
         function getQuillContent(elementId) {
             var editor = simpleEditors[elementId];
             if (editor && editor.content) {
-                return editor.content.innerHTML;
+                var html = editor.content.innerHTML;
+                console.log('getQuillContent:', elementId, 'length:', html.length);
+                return html;
             }
+            // Fallback: try to find the element directly
+            var container = document.getElementById(elementId);
+            if (container) {
+                var contentDiv = container.querySelector('.simple-editor-content');
+                if (contentDiv) {
+                    var html = contentDiv.innerHTML;
+                    console.log('getQuillContent (fallback):', elementId, 'length:', html.length);
+                    return html;
+                }
+            }
+            console.warn('getQuillContent: editor not found:', elementId);
             return '';
         }
 
@@ -179,6 +197,14 @@
             var editor = simpleEditors[elementId];
             if (editor && editor.content) {
                 return editor.content.innerText || editor.content.textContent || '';
+            }
+            // Fallback: try to find the element directly
+            var container = document.getElementById(elementId);
+            if (container) {
+                var contentDiv = container.querySelector('.simple-editor-content');
+                if (contentDiv) {
+                    return contentDiv.innerText || contentDiv.textContent || '';
+                }
             }
             return '';
         }
