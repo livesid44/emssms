@@ -24,8 +24,14 @@ echo Web Deploy: %WEB_DEPLOY_DIR%
 echo API Deploy: %API_DEPLOY_DIR%
 echo.
 
+REM Step 0: Install required .NET workloads
+echo [Step 0/7] Installing required .NET workloads...
+dotnet workload install wasm-tools-net8
+echo Done.
+echo.
+
 REM Step 1: Clean and remove old deployments
-echo [Step 1/6] Cleaning old deployments...
+echo [Step 1/7] Cleaning old deployments...
 if exist "%WEB_DEPLOY_DIR%" (
     echo Removing %WEB_DEPLOY_DIR%...
     rmdir /s /q "%WEB_DEPLOY_DIR%"
@@ -38,7 +44,7 @@ echo Done.
 echo.
 
 REM Step 2: Restore NuGet packages
-echo [Step 2/6] Restoring NuGet packages...
+echo [Step 2/7] Restoring NuGet packages...
 cd /d "%SOURCE_DIR%\CampaignManager.Web"
 dotnet restore
 if errorlevel 1 (
