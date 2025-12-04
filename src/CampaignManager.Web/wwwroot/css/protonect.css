@@ -611,6 +611,28 @@ padding: 0px 10px;
     .main-sec {
         padding: 20px;
     }
+    
+    .btn-sm {
+        padding: 4px 8px;
+        font-size: 12px;
+    }
+    
+    .action-buttons .btn {
+        padding: 4px 8px;
+    }
+    
+    .action-buttons .btn i {
+        margin-right: 0 !important;
+    }
+    
+    .action-buttons .btn span.d-none {
+        display: none !important;
+    }
+    
+    td .btn + .btn {
+        margin-left: 2px;
+        margin-top: 2px;
+    }
 }
 
 /* Tablet */
@@ -681,26 +703,6 @@ padding: 0px 10px;
     margin: 2px 0;
 }
 
-/* Button sizes for responsive design */
-@media (max-width: 576px) {
-    .btn-sm {
-        padding: 4px 8px;
-        font-size: 12px;
-    }
-    
-    .action-buttons .btn {
-        padding: 4px 8px;
-    }
-    
-    .action-buttons .btn i {
-        margin-right: 0 !important;
-    }
-    
-    .action-buttons .btn span.d-none {
-        display: none !important;
-    }
-}
-
 /* Form action buttons */
 .form-actions {
     display: flex;
@@ -722,13 +724,6 @@ padding: 0px 10px;
 /* Table cell buttons */
 td .btn + .btn {
     margin-left: 4px;
-}
-
-@media (max-width: 576px) {
-    td .btn + .btn {
-        margin-left: 2px;
-        margin-top: 2px;
-    }
 }
 
 /* Mobile overlay when sidebar is open */
@@ -759,7 +754,5 @@ td .btn + .btn {
 .nav-tabs .nav-link {
     white-space: nowrap;
 }
-
-
 
 
