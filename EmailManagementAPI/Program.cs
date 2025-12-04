@@ -80,11 +80,12 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<DatabaseService>();
 builder.Services.AddScoped<AuthService>();
 
-// Register background email polling service
-builder.Services.AddHostedService<EmailPollingBackgroundService>();
-
-// Register background email sending service
-builder.Services.AddHostedService<EmailSendingBackgroundService>();
+// NOTE: Email polling and sending services are DISABLED in API
+// These are now handled by the Console App (mail-graph-sqlite.exe) for better reliability
+// The Console App runs: EmailPollingService, EmailSendingHostedService
+// Uncomment below if you need API to handle these instead:
+// builder.Services.AddHostedService<EmailPollingBackgroundService>();
+// builder.Services.AddHostedService<EmailSendingBackgroundService>();
 
 // Register auto-assignment background service
 builder.Services.AddSingleton<AutoAssignmentBackgroundService>();
