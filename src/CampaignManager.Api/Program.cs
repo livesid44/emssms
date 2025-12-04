@@ -110,15 +110,17 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 else
 {
     // Enable Swagger in production for API testing
     app.UseSwagger(c => c.RouteTemplate = "swagger/{documentName}/swagger.json");
     app.UseSwaggerUI(c => c.SwaggerEndpoint("/api/swagger/v1/swagger.json", "Campaign Manager API v1"));
+    
+    // Don't use HTTPS redirection in production when behind a reverse proxy (IIS/nginx)
+    // The reverse proxy handles HTTPS termination
 }
-
-app.UseHttpsRedirection();
 app.UseCors("AllowBlazor");
 app.UseAuthentication();
 app.UseAuthorization();
