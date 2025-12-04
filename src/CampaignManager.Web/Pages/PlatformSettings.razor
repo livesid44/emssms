@@ -80,20 +80,25 @@
             <h5 class="mb-0"><i class="bi bi-file-earmark-text text-info me-2"></i>System Email Templates</h5>
         </div>
         <div class="card-body">
-            <ul class="nav nav-tabs" role="tablist">
+            <ul class="nav nav-tabs flex-nowrap overflow-auto" role="tablist">
                 <li class="nav-item">
                     <button class="nav-link @(activeTab == "forgot" ? "active" : "")" @onclick="@(() => activeTab = "forgot")">
-                        <i class="bi bi-key me-1"></i> Forgot Password
+                        <i class="bi bi-key me-1"></i><span class="d-none d-sm-inline">Forgot Password</span>
                     </button>
                 </li>
                 <li class="nav-item">
                     <button class="nav-link @(activeTab == "welcome" ? "active" : "")" @onclick="@(() => activeTab = "welcome")">
-                        <i class="bi bi-person-plus me-1"></i> Welcome Email
+                        <i class="bi bi-person-plus me-1"></i><span class="d-none d-sm-inline">Welcome Email</span>
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == "registration" ? "active" : "")" @onclick="@(() => activeTab = "registration")">
+                        <i class="bi bi-person-add me-1"></i><span class="d-none d-sm-inline">New User Registration</span>
                     </button>
                 </li>
                 <li class="nav-item">
                     <button class="nav-link @(activeTab == "onboarding" ? "active" : "")" @onclick="@(() => activeTab = "onboarding")">
-                        <i class="bi bi-building me-1"></i> Project Onboarding
+                        <i class="bi bi-building me-1"></i><span class="d-none d-sm-inline">Project Onboarding</span>
                     </button>
                 </li>
             </ul>
@@ -138,6 +143,20 @@
                             <label class="form-label">Email Body (HTML)</label>
                             <textarea class="form-control font-monospace" rows="10" @bind="templates.OnboardingBody"></textarea>
                             <small class="text-muted">Available placeholders: {{ProjectName}}, {{LicenseKey}}, {{ExpiryDate}}, {{MaxUsers}}, {{MaxCampaigns}}, {{ActivationUrl}}</small>
+                        </div>
+                    </div>
+                }
+                @if (activeTab == "registration")
+                {
+                    <div>
+                        <div class="mb-3">
+                            <label class="form-label">Subject</label>
+                            <input type="text" class="form-control" @bind="templates.RegistrationSubject" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email Body (HTML)</label>
+                            <textarea class="form-control font-monospace" rows="10" @bind="templates.RegistrationBody"></textarea>
+                            <small class="text-muted">Available placeholders: {{UserName}}, {{Email}}, {{TempPassword}}, {{LoginUrl}}, {{Role}}, {{ProjectName}}</small>
                         </div>
                     </div>
                 }
@@ -235,6 +254,30 @@
 <p><a href='{{LoginUrl}}' style='background: #5F46F8; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Login Now</a></p>
 </body>
 </html>",
+            RegistrationSubject = "Your New Account - {{ProjectName}}",
+            RegistrationBody = @"<html>
+<body style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
+<div style='background: linear-gradient(135deg, #5F46F8 0%, #3a0647 100%); padding: 30px; text-align: center;'>
+    <h1 style='color: white; margin: 0;'>Welcome to Protonect</h1>
+</div>
+<div style='padding: 30px; background: #f9f9f9;'>
+    <h2>Hello {{UserName}}!</h2>
+    <p>An account has been created for you in <strong>{{ProjectName}}</strong>.</p>
+    <div style='background: white; padding: 20px; border-radius: 8px; margin: 20px 0;'>
+        <h3 style='margin-top: 0;'>Your Login Credentials:</h3>
+        <p><strong>Email:</strong> {{Email}}</p>
+        <p><strong>Temporary Password:</strong> <code style='background: #f0f0f0; padding: 4px 8px; border-radius: 4px;'>{{TempPassword}}</code></p>
+        <p><strong>Role:</strong> {{Role}}</p>
+    </div>
+    <p style='color: #e74c3c;'><strong>Important:</strong> Please change your password immediately after first login.</p>
+    <p style='text-align: center;'>
+        <a href='{{LoginUrl}}' style='display: inline-block; background: #5F46F8; color: white; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: bold;'>Login to Your Account</a>
+    </p>
+    <hr style='border: none; border-top: 1px solid #ddd; margin: 30px 0;'>
+    <p style='color: #666; font-size: 12px;'>If you did not expect this email, please contact your administrator.</p>
+</div>
+</body>
+</html>",
             OnboardingSubject = "Your New Project is Ready - {{ProjectName}}",
             OnboardingBody = @"<html>
 <body style='font-family: Arial, sans-serif;'>
@@ -300,6 +343,13 @@
                 .Replace("{{Email}}", "john@example.com")
                 .Replace("{{Role}}", "Agent")
                 .Replace("{{LoginUrl}}", "#"),
+            "registration" => templates.RegistrationBody
+                .Replace("{{UserName}}", "John Doe")
+                .Replace("{{Email}}", "john@example.com")
+                .Replace("{{TempPassword}}", "Welcome@123")
+                .Replace("{{Role}}", "Agent")
+                .Replace("{{ProjectName}}", "Demo Project")
+                .Replace("{{LoginUrl}}", "#"),
             "onboarding" => templates.OnboardingBody
                 .Replace("{{ProjectName}}", "Demo Project")
                 .Replace("{{LicenseKey}}", "XXXX-XXXX-XXXX-XXXX")
@@ -328,6 +378,8 @@
         public string ForgotPasswordBody { get; set; } = "";
         public string WelcomeSubject { get; set; } = "";
         public string WelcomeBody { get; set; } = "";
+        public string RegistrationSubject { get; set; } = "";
+        public string RegistrationBody { get; set; } = "";
         public string OnboardingSubject { get; set; } = "";
         public string OnboardingBody { get; set; } = "";
     }

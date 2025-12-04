@@ -306,6 +306,7 @@ a.forgot-pass {
 .sidebar {
     width: 220px;
     min-width: 220px;
+    max-width: 220px;
     background-color: var(--bg-sidebar);
     height: 100vh;
     overflow: auto;
@@ -317,8 +318,9 @@ a.forgot-pass {
 }
 
 .sidebar.collapsed {
-    width: 60px;
-    min-width: 60px;
+    width: 60px !important;
+    min-width: 60px !important;
+    max-width: 60px !important;
     padding: 10px 8px;
 }
 
@@ -666,6 +668,69 @@ padding: 0px 10px;
     white-space: nowrap;
 }
 
+/* Action buttons in tables and cards */
+.action-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: flex-end;
+}
+
+.action-buttons .btn {
+    flex-shrink: 0;
+    margin: 2px 0;
+}
+
+/* Button sizes for responsive design */
+@media (max-width: 576px) {
+    .btn-sm {
+        padding: 4px 8px;
+        font-size: 12px;
+    }
+    
+    .action-buttons .btn {
+        padding: 4px 8px;
+    }
+    
+    .action-buttons .btn i {
+        margin-right: 0 !important;
+    }
+    
+    .action-buttons .btn span.d-none {
+        display: none !important;
+    }
+}
+
+/* Form action buttons */
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.form-actions .btn {
+    white-space: nowrap;
+}
+
+/* Modal action buttons */
+.modal-footer .btn-group,
+.modal-footer .btn {
+    margin: 2px;
+}
+
+/* Table cell buttons */
+td .btn + .btn {
+    margin-left: 4px;
+}
+
+@media (max-width: 576px) {
+    td .btn + .btn {
+        margin-left: 2px;
+        margin-top: 2px;
+    }
+}
+
 /* Mobile overlay when sidebar is open */
 .sidebar-overlay {
     display: none;
@@ -684,6 +749,16 @@ padding: 0px 10px;
     }
 }
 
+/* Tab navigation responsive */
+.nav-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.nav-tabs .nav-link {
+    white-space: nowrap;
+}
 
 
 
