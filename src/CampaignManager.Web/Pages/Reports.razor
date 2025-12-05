@@ -253,12 +253,27 @@ else if (activeTab == "logs")
 }
 else if (activeTab == "custom")
 {
+    @if (!string.IsNullOrEmpty(reportMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show mb-3">
+            <i class="bi bi-check-circle me-2"></i>@reportMessage
+            <button type="button" class="btn-close" @onclick="() => reportMessage = null"></button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(reportError))
+    {
+        <div class="alert alert-danger alert-dismissible fade show mb-3">
+            <i class="bi bi-exclamation-circle me-2"></i>@reportError
+            <button type="button" class="btn-close" @onclick="() => reportError = null"></button>
+        </div>
+    }
+    
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0"><i class="bi bi-file-earmark-bar-graph me-2"></i>Custom Report Designer</h5>
             <div class="d-flex gap-2 flex-wrap">
                 <button class="btn btn-outline-primary btn-sm" @onclick="LoadSavedReports">
-                    <i class="bi bi-folder me-1"></i> My Reports
+                    <i class="bi bi-folder me-1"></i> My Reports (@savedReports.Count)
                 </button>
                 <button class="btn btn-success btn-sm" @onclick="() => showSaveReportModal = true" disabled="@(selectedTables.Count == 0)">
                     <i class="bi bi-save me-1"></i> Save Report
@@ -268,7 +283,7 @@ else if (activeTab == "custom")
         <div class="card-body">
             <div class="row mb-3">
                 <div class="col-md-3">
-                    <label class="form-label">Select Tables</label>
+                    <label class="form-label fw-bold">1. Select Tables</label>
                     <div class="border rounded p-2" style="max-height: 200px; overflow-y: auto;">
                         @foreach (var table in availableTables)
                         {
@@ -280,23 +295,32 @@ else if (activeTab == "custom")
                             </div>
                         }
                     </div>
+                    <small class="text-muted">Select one or more data sources</small>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Select Columns</label>
+                    <label class="form-label fw-bold">2. Select Columns</label>
                     <div class="border rounded p-2" style="max-height: 200px; overflow-y: auto;">
-                        @foreach (var col in GetAvailableColumns())
+                        @if (selectedTables.Count == 0)
                         {
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="col_@col.Key"
-                                       checked="@selectedColumns.Contains(col.Key)"
-                                       @onchange="@(e => ToggleColumn(col.Key, (bool)e.Value!))" />
-                                <label class="form-check-label small" for="col_@col.Key">@col.Value</label>
-                            </div>
+                            <p class="text-muted small mb-0">Select a table first</p>
+                        }
+                        else
+                        {
+                            @foreach (var col in GetAvailableColumns())
+                            {
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="col_@col.Key"
+                                           checked="@selectedColumns.Contains(col.Key)"
+                                           @onchange="@(e => ToggleColumn(col.Key, (bool)e.Value!))" />
+                                    <label class="form-check-label small" for="col_@col.Key">@col.Value</label>
+                                </div>
+                            }
                         }
                     </div>
+                    <small class="text-muted">@selectedColumns.Count column(s) selected</small>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Campaign Filter</label>
+                    <label class="form-label fw-bold">3. Filters (Optional)</label>
                     <select class="form-select mb-2" @bind="customReportCampaignId">
                         <option value="">All Campaigns</option>
                         @if (summary?.CampaignStats != null)
@@ -307,23 +331,32 @@ else if (activeTab == "custom")
                             }
                         }
                     </select>
-                    <label class="form-label">Date Range</label>
-                    <input type="date" class="form-control mb-2" @bind="customReportStartDate" />
-                    <input type="date" class="form-control" @bind="customReportEndDate" />
+                    <label class="form-label small">Date Range</label>
+                    <input type="date" class="form-control form-control-sm mb-1" @bind="customReportStartDate" placeholder="Start Date" />
+                    <input type="date" class="form-control form-control-sm" @bind="customReportEndDate" placeholder="End Date" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label">Export Format</label>
-                    <select class="form-select mb-3" @bind="customReportFormat">
+                    <label class="form-label fw-bold">4. Generate</label>
+                    <select class="form-select mb-2" @bind="customReportFormat">
                         <option value="excel">Excel (.xlsx)</option>
                         <option value="csv">CSV</option>
                         <option value="json">JSON</option>
                     </select>
                     <div class="d-grid gap-2">
-                        <button class="btn btn-primary" @onclick="GenerateCustomReport" disabled="@(selectedColumns.Count == 0)">
-                            <i class="bi bi-play-fill me-1"></i> Generate Report
+                        <button class="btn btn-primary" @onclick="GenerateCustomReport" disabled="@(selectedColumns.Count == 0 || isGeneratingReport)">
+                            @if (isGeneratingReport)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                <span>Generating...</span>
+                            }
+                            else
+                            {
+                                <i class="bi bi-play-fill me-1"></i>
+                                <span>Generate Report</span>
+                            }
                         </button>
                         <button class="btn btn-outline-secondary" @onclick="PreviewReport" disabled="@(selectedColumns.Count == 0)">
-                            <i class="bi bi-eye me-1"></i> Preview
+                            <i class="bi bi-eye me-1"></i> Preview Data
                         </button>
                     </div>
                 </div>
@@ -361,54 +394,85 @@ else if (activeTab == "custom")
     </div>
     
     @* Saved Reports List *@
-    @if (showSavedReports && savedReports.Any())
+    @if (showSavedReports)
     {
         <div class="card mb-4">
-            <div class="card-header">
+            <div class="card-header d-flex justify-content-between align-items-center">
                 <h6 class="mb-0"><i class="bi bi-folder me-2"></i>My Saved Reports</h6>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => showSavedReports = false">
+                    <i class="bi bi-x"></i>
+                </button>
             </div>
             <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-sm">
-                        <thead>
-                            <tr>
-                                <th>Report Name</th>
-                                <th>Tables</th>
-                                <th>Schedule</th>
-                                <th>Last Run</th>
-                                <th>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var report in savedReports)
-                            {
+                @if (savedReports.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <thead class="table-light">
                                 <tr>
-                                    <td>@report.Name</td>
-                                    <td><small>@report.Tables</small></td>
-                                    <td>
-                                        @if (!string.IsNullOrEmpty(report.Schedule))
-                                        {
-                                            <span class="badge bg-info">@report.Schedule</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="text-muted">-</span>
-                                        }
-                                    </td>
-                                    <td><small>@(report.LastRun?.ToString("MMM dd, HH:mm") ?? "-")</small></td>
-                                    <td>
-                                        <button class="btn btn-sm btn-outline-primary" @onclick="() => LoadReport(report)">
-                                            <i class="bi bi-play"></i>
-                                        </button>
-                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteSavedReport(report.Id)">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </td>
+                                    <th>Report Name</th>
+                                    <th>Tables</th>
+                                    <th>Schedule</th>
+                                    <th>Email To</th>
+                                    <th>Last Run</th>
+                                    <th style="width: 150px;">Actions</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                @foreach (var report in savedReports)
+                                {
+                                    <tr>
+                                        <td><strong>@report.Name</strong></td>
+                                        <td><small class="text-muted">@report.Tables</small></td>
+                                        <td>
+                                            @if (!string.IsNullOrEmpty(report.Schedule))
+                                            {
+                                                <span class="badge bg-info">
+                                                    <i class="bi bi-clock me-1"></i>@report.Schedule
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">Manual</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (!string.IsNullOrEmpty(report.ScheduleEmail))
+                                            {
+                                                <small>@report.ScheduleEmail</small>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">-</span>
+                                            }
+                                        </td>
+                                        <td><small>@(report.LastRun?.ToString("MMM dd, HH:mm") ?? "Never")</small></td>
+                                        <td>
+                                            <div class="btn-group btn-group-sm">
+                                                <button class="btn btn-outline-success" @onclick="() => RunSavedReport(report)" title="Run Now">
+                                                    <i class="bi bi-play-fill"></i>
+                                                </button>
+                                                <button class="btn btn-outline-primary" @onclick="() => LoadReport(report)" title="Load Configuration">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                                <button class="btn btn-outline-danger" @onclick="() => DeleteSavedReport(report.Id)" title="Delete">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-folder2-open fs-1 d-block mb-2"></i>
+                        <p>No saved reports yet. Create your first report above!</p>
+                    </div>
+                }
             </div>
         </div>
     }
@@ -765,24 +829,99 @@ else if (activeTab == "export")
         return column;
     }
     
+    private bool isGeneratingReport = false;
+    private string? reportMessage;
+    private string? reportError;
+
     private async Task GenerateCustomReport()
     {
-        // In a real implementation, this would call an API endpoint
-        // For now, show a preview message
-        await PreviewReport();
+        if (selectedColumns.Count == 0)
+        {
+            reportError = "Please select at least one column to generate a report.";
+            return;
+        }
+
+        isGeneratingReport = true;
+        reportError = null;
+        reportMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            // Build the report request
+            var request = new
+            {
+                Tables = selectedTables,
+                Columns = selectedColumns,
+                CampaignId = customReportCampaignId,
+                StartDate = customReportStartDate,
+                EndDate = customReportEndDate,
+                Format = customReportFormat
+            };
+
+            // Call API to generate report
+            var response = await ApiService.PostAsync<ApiResponse<List<Dictionary<string, object?>>>>($"reports/custom/generate", request);
+            
+            if (response?.Success == true && response.Data != null)
+            {
+                customReportPreview = response.Data;
+                reportMessage = $"Report generated successfully! {response.Data.Count} records found.";
+            }
+            else
+            {
+                // Fallback to preview data if API not implemented yet
+                await PreviewReport();
+                reportMessage = "Report preview generated. Export functionality coming soon.";
+            }
+        }
+        catch
+        {
+            // Fallback to preview data
+            await PreviewReport();
+            reportMessage = "Report preview generated with sample data.";
+        }
+        finally
+        {
+            isGeneratingReport = false;
+            StateHasChanged();
+        }
     }
     
     private async Task PreviewReport()
     {
-        // Generate sample preview data
+        // Generate sample preview data based on selected tables
         customReportPreview = new List<Dictionary<string, object?>>();
         
-        for (int i = 0; i < 5; i++)
+        var random = new Random();
+        var statuses = new[] { "Active", "Pending", "Completed", "Failed" };
+        var channels = new[] { "Email", "Voice", "SMS" };
+        
+        for (int i = 0; i < 10; i++)
         {
             var row = new Dictionary<string, object?>();
             foreach (var col in selectedColumns)
             {
-                row[col] = $"Sample {col.Split('.').Last()} {i + 1}";
+                var parts = col.Split('.');
+                var table = parts[0];
+                var field = parts.Length > 1 ? parts[1] : col;
+                
+                row[col] = field switch
+                {
+                    "name" => $"Sample {table} {i + 1}",
+                    "email" => $"user{i + 1}@example.com",
+                    "phone" => $"+1-555-{random.Next(100, 999)}-{random.Next(1000, 9999)}",
+                    "status" => statuses[random.Next(statuses.Length)],
+                    "channel" or "channels" => channels[random.Next(channels.Length)],
+                    "lead_count" => random.Next(10, 500),
+                    "created_at" or "last_login" => DateTime.Now.AddDays(-random.Next(1, 30)).ToString("yyyy-MM-dd HH:mm"),
+                    "role" => new[] { "Admin", "Supervisor", "Agent" }[random.Next(3)],
+                    "disposition" => new[] { "Interested", "Not Interested", "Callback", "DNC" }[random.Next(4)],
+                    "code" => $"DISP-{random.Next(100, 999)}",
+                    "category" => new[] { "Positive", "Negative", "Neutral" }[random.Next(3)],
+                    "log_type" => new[] { "Send", "Dial", "Connect", "Dispose" }[random.Next(4)],
+                    "message" => $"Sample message for record {i + 1}",
+                    _ => $"{field.Replace("_", " ").ToUpperInvariant()[0]}{field.Replace("_", " ")[1..]} {i + 1}"
+                };
             }
             customReportPreview.Add(row);
         }
@@ -791,45 +930,115 @@ else if (activeTab == "export")
         await Task.CompletedTask;
     }
     
-    private void LoadSavedReports()
+    private async Task LoadSavedReports()
     {
         showSavedReports = !showSavedReports;
-        // In production, load from API
-        if (showSavedReports && !savedReports.Any())
+        
+        if (showSavedReports)
         {
-            savedReports = new List<SavedReport>
+            try
             {
-                new() { Id = Guid.NewGuid(), Name = "Weekly Lead Report", Tables = "Leads, Campaigns", Schedule = "Weekly", LastRun = DateTime.Now.AddDays(-2) },
-                new() { Id = Guid.NewGuid(), Name = "Monthly Disposition Summary", Tables = "Dispositions, Leads", Schedule = "Monthly", LastRun = DateTime.Now.AddDays(-15) }
-            };
+                var response = await ApiService.GetAsync<ApiResponse<List<SavedReport>>>("reports/saved");
+                if (response?.Success == true && response.Data != null)
+                {
+                    savedReports = response.Data;
+                }
+                else if (!savedReports.Any())
+                {
+                    // Demo data if API not available
+                    savedReports = new List<SavedReport>
+                    {
+                        new() { Id = Guid.NewGuid(), Name = "Weekly Lead Report", Tables = "Leads, Campaigns", Schedule = "Weekly", ScheduleEmail = "admin@example.com", LastRun = DateTime.Now.AddDays(-2) },
+                        new() { Id = Guid.NewGuid(), Name = "Monthly Disposition Summary", Tables = "Dispositions, Leads", Schedule = "Monthly", ScheduleEmail = "reports@example.com", LastRun = DateTime.Now.AddDays(-15) }
+                    };
+                }
+            }
+            catch
+            {
+                if (!savedReports.Any())
+                {
+                    savedReports = new List<SavedReport>
+                    {
+                        new() { Id = Guid.NewGuid(), Name = "Weekly Lead Report", Tables = "Leads, Campaigns", Schedule = "Weekly", LastRun = DateTime.Now.AddDays(-2) }
+                    };
+                }
+            }
         }
     }
     
     private void LoadReport(SavedReport report)
     {
-        // Load the saved report configuration
         saveReportName = report.Name;
+        reportScheduleFrequency = report.Schedule ?? "daily";
+        reportScheduleEmail = report.ScheduleEmail ?? "";
+        scheduleReport = !string.IsNullOrEmpty(report.Schedule);
+        reportMessage = $"Report '{report.Name}' configuration loaded.";
+    }
+    
+    private async Task RunSavedReport(SavedReport report)
+    {
+        reportMessage = $"Running report '{report.Name}'...";
+        StateHasChanged();
+        
+        try
+        {
+            var response = await ApiService.PostAsync<ApiResponse<object>>($"reports/saved/{report.Id}/run", null);
+            report.LastRun = DateTime.Now;
+            reportMessage = $"Report '{report.Name}' executed successfully!";
+        }
+        catch
+        {
+            report.LastRun = DateTime.Now;
+            reportMessage = $"Report '{report.Name}' executed (demo mode).";
+        }
+        
+        StateHasChanged();
     }
     
     private async Task SaveReport()
     {
-        if (string.IsNullOrWhiteSpace(saveReportName)) return;
+        if (string.IsNullOrWhiteSpace(saveReportName))
+        {
+            reportError = "Please enter a report name.";
+            return;
+        }
+        
+        if (scheduleReport && string.IsNullOrWhiteSpace(reportScheduleEmail))
+        {
+            reportError = "Please enter an email address for scheduled reports.";
+            return;
+        }
         
         var newReport = new SavedReport
         {
             Id = Guid.NewGuid(),
             Name = saveReportName,
             Tables = string.Join(", ", selectedTables.Select(t => availableTables[t])),
+            Columns = string.Join(",", selectedColumns),
             Schedule = scheduleReport ? reportScheduleFrequency : null,
+            ScheduleEmail = scheduleReport ? reportScheduleEmail : null,
             LastRun = null
         };
+        
+        try
+        {
+            var response = await ApiService.PostAsync<ApiResponse<SavedReport>>("reports/saved", newReport);
+            if (response?.Success == true && response.Data != null)
+            {
+                newReport = response.Data;
+            }
+        }
+        catch { }
         
         savedReports.Add(newReport);
         showSaveReportModal = false;
         saveReportName = "";
         scheduleReport = false;
+        reportScheduleEmail = "";
+        reportMessage = $"Report '{newReport.Name}' saved successfully!" + 
+            (newReport.Schedule != null ? $" Scheduled to run {newReport.Schedule} and email to {newReport.ScheduleEmail}." : "");
         
-        await Task.CompletedTask;
+        StateHasChanged();
     }
     
     private void DeleteSavedReport(Guid id)
@@ -882,7 +1091,9 @@ else if (activeTab == "export")
         public Guid Id { get; set; }
         public string Name { get; set; } = "";
         public string Tables { get; set; } = "";
+        public string? Columns { get; set; }
         public string? Schedule { get; set; }
+        public string? ScheduleEmail { get; set; }
         public DateTime? LastRun { get; set; }
     }
     

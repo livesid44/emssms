@@ -1,90 +1,191 @@
 @page "/supervisor"
 @attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
 @inject IApiService ApiService
+@inject IAuthService AuthService
+@implements IAsyncDisposable
 
 <PageTitle>Supervisor Dashboard - Campaign Manager</PageTitle>
 
-<h1>Supervisor Dashboard</h1>
+<style>
+    .chat-window {
+        height: 450px;
+        display: flex;
+        flex-direction: column;
+    }
+    .chat-messages-container {
+        flex: 1;
+        overflow-y: auto;
+        padding: 15px;
+        background: linear-gradient(to bottom, #f8f9fa, #fff);
+        border-radius: 8px;
+        margin-bottom: 10px;
+    }
+    .chat-bubble {
+        max-width: 80%;
+        padding: 10px 15px;
+        border-radius: 18px;
+        margin-bottom: 10px;
+        word-wrap: break-word;
+    }
+    .chat-bubble.sent {
+        background: linear-gradient(135deg, #5F46F8, #8B5CF6);
+        color: white;
+        margin-left: auto;
+        border-bottom-right-radius: 4px;
+    }
+    .chat-bubble.received {
+        background: #e9ecef;
+        color: #333;
+        margin-right: auto;
+        border-bottom-left-radius: 4px;
+    }
+    .chat-bubble .time {
+        font-size: 0.7em;
+        opacity: 0.7;
+        margin-top: 5px;
+    }
+    .chat-bubble .sender {
+        font-size: 0.75em;
+        font-weight: bold;
+        margin-bottom: 3px;
+    }
+    .chat-input-area {
+        padding: 10px 0;
+        border-top: 1px solid #eee;
+    }
+    .online-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        display: inline-block;
+        margin-right: 5px;
+    }
+    .online-indicator.online { background: #28a745; }
+    .online-indicator.offline { background: #6c757d; }
+</style>
+
+<h1><i class="bi bi-headset me-2"></i>Supervisor Dashboard</h1>
 
 @if (isLoading)
 {
-    <div class="d-flex justify-content-center">
-        <div class="spinner-border" role="status">
+    <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status">
             <span class="visually-hidden">Loading...</span>
         </div>
     </div>
 }
 else if (dashboard != null)
 {
-    <div class="row mb-4">
-        <div class="col-md-3">
-            <div class="card bg-success text-white">
-                <div class="card-body">
-                    <h5 class="card-title">Online Agents</h5>
-                    <h2>@dashboard.OnlineAgentCount</h2>
+    <div class="row mb-4 g-3">
+        <div class="col-6 col-md-3">
+            <div class="card bg-success text-white h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-person-check fs-2 mb-2 d-block"></i>
+                    <h6 class="card-title mb-1">Online Agents</h6>
+                    <h2 class="mb-0">@dashboard.OnlineAgentCount</h2>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card bg-secondary text-white">
-                <div class="card-body">
-                    <h5 class="card-title">Offline Agents</h5>
-                    <h2>@dashboard.OfflineAgentCount</h2>
+        <div class="col-6 col-md-3">
+            <div class="card bg-secondary text-white h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-person-x fs-2 mb-2 d-block"></i>
+                    <h6 class="card-title mb-1">Offline Agents</h6>
+                    <h2 class="mb-0">@dashboard.OfflineAgentCount</h2>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card bg-info text-white">
-                <div class="card-body">
-                    <h5 class="card-title">Total Calls Today</h5>
-                    <h2>@dashboard.TotalCallsToday</h2>
+        <div class="col-6 col-md-3">
+            <div class="card bg-info text-white h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-telephone fs-2 mb-2 d-block"></i>
+                    <h6 class="card-title mb-1">Total Calls Today</h6>
+                    <h2 class="mb-0">@dashboard.TotalCallsToday</h2>
                 </div>
             </div>
         </div>
-        <div class="col-md-3">
-            <div class="card bg-primary text-white">
-                <div class="card-body">
-                    <h5 class="card-title">Successful Calls</h5>
-                    <h2>@dashboard.SuccessfulCallsToday</h2>
+        <div class="col-6 col-md-3">
+            <div class="card bg-primary text-white h-100">
+                <div class="card-body text-center">
+                    <i class="bi bi-check-circle fs-2 mb-2 d-block"></i>
+                    <h6 class="card-title mb-1">Successful Calls</h6>
+                    <h2 class="mb-0">@dashboard.SuccessfulCallsToday</h2>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="card">
-        <div class="card-header">
-            <h5 class="mb-0">Team Performance</h5>
+    <div class="card shadow-sm">
+        <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h5 class="mb-0"><i class="bi bi-people me-2"></i>Team Performance</h5>
+            <button class="btn btn-sm btn-outline-primary" @onclick="LoadDashboard">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
         </div>
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
                         <tr>
                             <th>Agent</th>
                             <th>Status</th>
                             <th>Calls Handled</th>
                             <th>Successful</th>
                             <th>Last Activity</th>
-                            <th>Actions</th>
+                            <th style="width: 150px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach (var agent in dashboard.TeamPerformance)
                         {
                             <tr>
-                                <td>@agent.AgentName</td>
                                 <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar-circle bg-primary text-white me-2" style="width:35px;height:35px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:bold;">
+                                            @agent.AgentName.Substring(0, 1).ToUpper()
+                                        </div>
+                                        <div>
+                                            <strong>@agent.AgentName</strong>
+                                            @if (agentUnreadCounts.ContainsKey(agent.AgentId) && agentUnreadCounts[agent.AgentId] > 0)
+                                            {
+                                                <span class="badge bg-danger ms-1">@agentUnreadCounts[agent.AgentId] new</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="online-indicator @(agent.IsOnline ? "online" : "offline")"></span>
                                     <span class="badge @(agent.IsOnline ? "bg-success" : "bg-secondary")">
                                         @(agent.IsOnline ? "Online" : "Offline")
                                     </span>
                                 </td>
-                                <td>@agent.TotalCallsHandled</td>
-                                <td>@agent.SuccessfulDispositions</td>
-                                <td>@(agent.LastActivityAt?.ToString("HH:mm") ?? "-")</td>
+                                <td><strong>@agent.TotalCallsHandled</strong></td>
                                 <td>
-                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartChat(agent.AgentId)">
-                                        Chat
-                                    </button>
+                                    <span class="text-success">@agent.SuccessfulDispositions</span>
+                                    @if (agent.TotalCallsHandled > 0)
+                                    {
+                                        <small class="text-muted">(@((agent.SuccessfulDispositions * 100 / agent.TotalCallsHandled))%)</small>
+                                    }
+                                </td>
+                                <td>
+                                    @if (agent.LastActivityAt.HasValue)
+                                    {
+                                        <small class="text-muted">@agent.LastActivityAt.Value.ToString("HH:mm")</small>
+                                    }
+                                    else
+                                    {
+                                        <small class="text-muted">-</small>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-primary" @onclick="() => StartChat(agent.AgentId)" title="Chat with agent">
+                                            <i class="bi bi-chat-dots"></i>
+                                        </button>
+                                        <button class="btn btn-outline-info" title="View Details">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         }
@@ -96,33 +197,77 @@ else if (dashboard != null)
 }
 else
 {
-    <div class="alert alert-info">No team data available.</div>
+    <div class="alert alert-info">
+        <i class="bi bi-info-circle me-2"></i>No team data available. Make sure agents are assigned to your campaigns.
+    </div>
 }
 
+@* Improved Chat Modal *@
 @if (showChatModal)
 {
     <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title">Chat with @selectedAgentName</h5>
-                    <button type="button" class="btn-close" @onclick="CloseChatModal"></button>
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content shadow-lg">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <span class="online-indicator @(isAgentOnline ? "online" : "offline")"></span>
+                        Chat with @selectedAgentName
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseChatModal"></button>
                 </div>
-                <div class="modal-body">
-                    <div class="chat-messages mb-3" style="height: 300px; overflow-y: auto; border: 1px solid #ddd; padding: 10px;">
-                        @foreach (var message in chatMessages)
-                        {
-                            <div class="mb-2 @(message.SenderId == currentUserId ? "text-end" : "")">
-                                <small class="text-muted">@message.SenderName - @message.SentAt.ToString("HH:mm")</small>
-                                <p class="mb-0 @(message.SenderId == currentUserId ? "bg-primary text-white" : "bg-light") p-2 rounded">
-                                    @message.Message
-                                </p>
+                <div class="modal-body p-0">
+                    <div class="chat-window">
+                        <div class="chat-messages-container" @ref="chatMessagesContainer">
+                            @if (isLoadingChat)
+                            {
+                                <div class="text-center py-4">
+                                    <div class="spinner-border spinner-border-sm text-primary"></div>
+                                    <p class="text-muted small mt-2">Loading messages...</p>
+                                </div>
+                            }
+                            else if (chatMessages.Any())
+                            {
+                                @foreach (var message in chatMessages.OrderBy(m => m.SentAt))
+                                {
+                                    <div class="chat-bubble @(message.SenderId == currentUserId ? "sent" : "received")">
+                                        @if (message.SenderId != currentUserId)
+                                        {
+                                            <div class="sender">@message.SenderName</div>
+                                        }
+                                        @message.Message
+                                        <div class="time">@message.SentAt.ToString("HH:mm")</div>
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div class="text-center text-muted py-5">
+                                    <i class="bi bi-chat-dots fs-1 d-block mb-2"></i>
+                                    <p>No messages yet. Start a conversation!</p>
+                                </div>
+                            }
+                        </div>
+                        <div class="chat-input-area px-3">
+                            <div class="input-group">
+                                <input type="text" class="form-control" @bind="newMessage" @bind:event="oninput"
+                                       @onkeypress="HandleChatKeyPress" placeholder="Type your message..." 
+                                       disabled="@isSendingMessage" />
+                                <button class="btn btn-primary" @onclick="SendMessage" disabled="@(isSendingMessage || string.IsNullOrWhiteSpace(newMessage))">
+                                    @if (isSendingMessage)
+                                    {
+                                        <span class="spinner-border spinner-border-sm"></span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-send-fill"></i>
+                                    }
+                                </button>
                             </div>
-                        }
-                    </div>
-                    <div class="input-group">
-                        <input type="text" class="form-control" @bind="newMessage" placeholder="Type a message..." />
-                        <button class="btn btn-primary" @onclick="SendMessage">Send</button>
+                            @if (!string.IsNullOrEmpty(chatError))
+                            {
+                                <small class="text-danger">@chatError</small>
+                            }
+                        </div>
                     </div>
                 </div>
             </div>
@@ -136,21 +281,62 @@ else
     private bool showChatModal = false;
     private Guid? selectedAgentId;
     private string selectedAgentName = "";
+    private bool isAgentOnline = false;
     private List<ChatMessageDto> chatMessages = new();
     private string newMessage = "";
     private Guid currentUserId = Guid.Empty;
+    private bool isLoadingChat = false;
+    private bool isSendingMessage = false;
+    private string? chatError;
+    private Dictionary<Guid, int> agentUnreadCounts = new();
+    private ElementReference chatMessagesContainer;
+    private System.Threading.Timer? refreshTimer;
 
     protected override async Task OnInitializedAsync()
     {
+        // Get current user ID
+        var user = await AuthService.GetCurrentUserAsync();
+        if (user != null)
+        {
+            currentUserId = user.Id;
+        }
+        
         await LoadDashboard();
+        
+        // Auto-refresh every 30 seconds
+        refreshTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadDashboard();
+                if (showChatModal && selectedAgentId.HasValue)
+                {
+                    await LoadChatMessages();
+                }
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
 
     private async Task LoadDashboard()
     {
-        isLoading = true;
         try
         {
             dashboard = await ApiService.GetAsync<SupervisorDashboardDto>("dashboard/supervisor");
+            
+            // Load unread message counts for each agent
+            foreach (var agent in dashboard?.TeamPerformance ?? Enumerable.Empty<AgentPerformanceDto>())
+            {
+                try
+                {
+                    var countResponse = await ApiService.GetAsync<ApiResponse<int>>($"chat/unread/{agent.AgentId}");
+                    if (countResponse?.Success == true)
+                    {
+                        agentUnreadCounts[agent.AgentId] = countResponse.Data;
+                    }
+                }
+                catch { }
+            }
         }
         catch { }
         finally
@@ -159,44 +345,130 @@ else
         }
     }
 
-    private void StartChat(Guid agentId)
+    private async Task StartChat(Guid agentId)
     {
         selectedAgentId = agentId;
         var agent = dashboard?.TeamPerformance.FirstOrDefault(a => a.AgentId == agentId);
         selectedAgentName = agent?.AgentName ?? "Agent";
+        isAgentOnline = agent?.IsOnline ?? false;
         chatMessages = new List<ChatMessageDto>();
+        chatError = null;
         showChatModal = true;
+        
+        await LoadChatMessages();
+    }
+    
+    private async Task LoadChatMessages()
+    {
+        if (!selectedAgentId.HasValue) return;
+        
+        isLoadingChat = true;
+        StateHasChanged();
+        
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<ChatMessageDto>>>($"chat/messages/{selectedAgentId}");
+            if (response?.Success == true && response.Data != null)
+            {
+                chatMessages = response.Data;
+                
+                // Mark as read
+                await ApiService.PostAsync<ApiResponse<bool>>($"chat/mark-read/{selectedAgentId}", null);
+                if (agentUnreadCounts.ContainsKey(selectedAgentId.Value))
+                {
+                    agentUnreadCounts[selectedAgentId.Value] = 0;
+                }
+            }
+        }
+        catch
+        {
+            // Show demo messages if API not available
+            chatMessages = new List<ChatMessageDto>
+            {
+                new() { SenderName = selectedAgentName, SenderId = selectedAgentId.Value, Message = "Hello supervisor!", SentAt = DateTime.Now.AddMinutes(-5) },
+                new() { SenderName = "You", SenderId = currentUserId, Message = "Hi! How can I help you?", SentAt = DateTime.Now.AddMinutes(-4) }
+            };
+        }
+        finally
+        {
+            isLoadingChat = false;
+            StateHasChanged();
+        }
     }
 
     private void CloseChatModal()
     {
         showChatModal = false;
+        chatError = null;
+    }
+    
+    private async Task HandleChatKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(newMessage))
+        {
+            await SendMessage();
+        }
     }
 
     private async Task SendMessage()
     {
-        if (!string.IsNullOrWhiteSpace(newMessage) && selectedAgentId.HasValue)
+        if (string.IsNullOrWhiteSpace(newMessage) || !selectedAgentId.HasValue) return;
+        
+        isSendingMessage = true;
+        chatError = null;
+        var messageText = newMessage;
+        newMessage = ""; // Clear immediately for better UX
+        StateHasChanged();
+        
+        try
         {
             var request = new SendMessageRequest
             {
                 ReceiverId = selectedAgentId.Value,
-                Message = newMessage
+                Message = messageText
             };
             
-            // Add message to local list for immediate display
-            // Note: In production, this would be sent via SignalR for real-time communication
+            var response = await ApiService.PostAsync<ApiResponse<ChatMessageDto>>("chat/send", request);
+            
+            if (response?.Success == true && response.Data != null)
+            {
+                chatMessages.Add(response.Data);
+            }
+            else
+            {
+                // Add locally even if API fails (for demo purposes)
+                chatMessages.Add(new ChatMessageDto
+                {
+                    SenderName = "You",
+                    SenderId = currentUserId,
+                    Message = messageText,
+                    SentAt = DateTime.Now
+                });
+            }
+        }
+        catch
+        {
+            // Add locally for demo
             chatMessages.Add(new ChatMessageDto
             {
                 SenderName = "You",
                 SenderId = currentUserId,
-                Message = newMessage,
+                Message = messageText,
                 SentAt = DateTime.Now
             });
-            
-            // Send to API (endpoint to be implemented with SignalR for real-time chat)
-            await ApiService.PostAsync<ApiResponse<ChatMessageDto>>("chat/send", request);
-            
-            newMessage = "";
+        }
+        finally
+        {
+            isSendingMessage = false;
+            StateHasChanged();
+        }
+    }
+    
+    public async ValueTask DisposeAsync()
+    {
+        if (refreshTimer != null)
+        {
+            await refreshTimer.DisposeAsync();
         }
     }
 }

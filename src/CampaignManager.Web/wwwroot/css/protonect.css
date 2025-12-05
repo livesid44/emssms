@@ -768,34 +768,52 @@ td .btn + .btn {
     justify-content: flex-end;
 }
 
-/* Ensure sidebar stays collapsed properly */
+/* Ensure sidebar stays collapsed properly - CRITICAL FIX */
 .sidebar.collapsed {
     width: 60px !important;
     min-width: 60px !important;
     max-width: 60px !important;
     padding: 10px 5px !important;
-    overflow-x: hidden;
+    overflow-x: hidden !important;
+    flex-shrink: 0 !important;
 }
 
 .sidebar.collapsed .menu {
-    padding: 0;
+    padding: 0 !important;
+    width: 100% !important;
 }
 
 .sidebar.collapsed .sb_nav_item {
-    justify-content: center;
-    padding: 12px 5px;
-    text-align: center;
+    justify-content: center !important;
+    padding: 12px 5px !important;
+    text-align: center !important;
+    width: 100% !important;
 }
 
 .sidebar.collapsed .sb_nav_item span,
 .sidebar.collapsed .sb_nav_item .nav-text,
-.sidebar.collapsed .submenu {
+.sidebar.collapsed .submenu,
+.sidebar.collapsed .menu-text,
+.sidebar.collapsed .nav-link-text {
     display: none !important;
+    visibility: hidden !important;
+    width: 0 !important;
+    overflow: hidden !important;
 }
 
 .sidebar.collapsed .sb_nav_item i,
 .sidebar.collapsed .sb_nav_item svg {
     margin: 0 !important;
+    font-size: 20px !important;
+}
+
+.sidebar.collapsed .logo-area {
+    justify-content: center !important;
+    padding: 5px !important;
+}
+
+.sidebar.collapsed .sidebar-toggle {
+    margin: 0 auto !important;
 }
 
 /* Platform settings and configuration page button fixes */
