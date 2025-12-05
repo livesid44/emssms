@@ -7,7 +7,7 @@ using System.Security.Claims;
 namespace CampaignManager.Api.Controllers;
 
 [ApiController]
-[Route("[controller]")]
+[Route("api/[controller]")]
 [Authorize]
 public class ChatController : ControllerBase
 {

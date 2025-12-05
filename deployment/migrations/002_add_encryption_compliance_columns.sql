@@ -147,3 +147,67 @@ END
 GO
 
 PRINT 'All migrations completed successfully!';
+
+-- =============================================
+-- DncEntries Table - Create if not exists
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'DncEntries')
+BEGIN
+    CREATE TABLE [DncEntries] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [ProjectId] UNIQUEIDENTIFIER NOT NULL,
+        [CampaignId] UNIQUEIDENTIFIER NULL,
+        [Value] NVARCHAR(255) NOT NULL,
+        [Type] NVARCHAR(20) NOT NULL DEFAULT 'Email',
+        [Scope] NVARCHAR(20) NOT NULL DEFAULT 'Tenant',
+        [Source] NVARCHAR(100) NULL,
+        [Reason] NVARCHAR(500) NULL,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [CreatedBy] UNIQUEIDENTIFIER NULL,
+        [IsActive] BIT NOT NULL DEFAULT 1
+    );
+    
+    CREATE INDEX [IX_DncEntries_ProjectId] ON [DncEntries]([ProjectId]);
+    CREATE INDEX [IX_DncEntries_Value] ON [DncEntries]([Value]);
+    CREATE INDEX [IX_DncEntries_CampaignId] ON [DncEntries]([CampaignId]);
+    
+    PRINT 'Created DncEntries table';
+END
+GO
+
+-- =============================================
+-- AuditLogs Table - Create if not exists
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'AuditLogs')
+BEGIN
+    CREATE TABLE [AuditLogs] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [ProjectId] UNIQUEIDENTIFIER NOT NULL,
+        [UserId] UNIQUEIDENTIFIER NULL,
+        [UserEmail] NVARCHAR(100) NULL,
+        [UserRole] NVARCHAR(50) NULL,
+        [Action] NVARCHAR(50) NOT NULL,
+        [EntityType] NVARCHAR(100) NOT NULL,
+        [EntityId] UNIQUEIDENTIFIER NULL,
+        [EntityName] NVARCHAR(255) NULL,
+        [OldValues] NVARCHAR(MAX) NULL,
+        [NewValues] NVARCHAR(MAX) NULL,
+        [IpAddress] NVARCHAR(50) NULL,
+        [UserAgent] NVARCHAR(500) NULL,
+        [Timestamp] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [Description] NVARCHAR(500) NULL
+    );
+    
+    CREATE INDEX [IX_AuditLogs_ProjectId] ON [AuditLogs]([ProjectId]);
+    CREATE INDEX [IX_AuditLogs_UserId] ON [AuditLogs]([UserId]);
+    CREATE INDEX [IX_AuditLogs_Timestamp] ON [AuditLogs]([Timestamp]);
+    CREATE INDEX [IX_AuditLogs_Action] ON [AuditLogs]([Action]);
+    CREATE INDEX [IX_AuditLogs_EntityType] ON [AuditLogs]([EntityType]);
+    
+    PRINT 'Created AuditLogs table';
+END
+GO
+
+PRINT 'DNC and Audit Log migrations completed successfully!';

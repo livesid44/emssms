@@ -72,6 +72,20 @@
             <span class="nav-tooltip">Settings</span>
         </NavLink>
     </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin,SubAdmin">
+        <NavLink class="nav-icon" href="dnc" title="DNC Management">
+            <i class="bi bi-shield-x"></i>
+            <span class="nav-tooltip">DNC List</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin,SubAdmin">
+        <NavLink class="nav-icon" href="audit-logs" title="Audit Logs">
+            <i class="bi bi-journal-text"></i>
+            <span class="nav-tooltip">Audit Logs</span>
+        </NavLink>
+    </AuthorizeView>
 </nav>
 
 <style>

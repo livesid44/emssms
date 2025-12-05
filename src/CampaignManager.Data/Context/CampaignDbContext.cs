@@ -25,6 +25,8 @@ public class CampaignDbContext : DbContext
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
     public DbSet<SmtpSettings> SmtpSettings => Set<SmtpSettings>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
+    public DbSet<DncEntry> DncEntries => Set<DncEntry>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
