@@ -1,186 +1,245 @@
 @inject NavigationManager Navigation
 
-<ul class="menu">
+<nav class="slim-nav">
     <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor,Agent">
-        <li>
-            <NavLink class="sb_nav_item" href="" Match="NavLinkMatch.All">
-                <i class="bi bi-house-door-fill"></i>
-                <span>Dashboard</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="" Match="NavLinkMatch.All" title="Dashboard">
+            <i class="bi bi-house-door-fill"></i>
+            <span class="nav-tooltip">Dashboard</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="SuperAdmin">
-        <li>
-            <NavLink class="sb_nav_item" href="projects">
-                <i class="bi bi-building"></i>
-                <span>Projects</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="projects" title="Projects">
+            <i class="bi bi-building"></i>
+            <span class="nav-tooltip">Projects</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="SuperAdmin,SubAdmin">
-        <li>
-            <NavLink class="sb_nav_item" href="users">
-                <i class="bi bi-people-fill"></i>
-                <span>Users</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="users" title="Users">
+            <i class="bi bi-people-fill"></i>
+            <span class="nav-tooltip">Users</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor">
-        <li class="has-submenu @(_campaignMenuOpen ? "open" : "")">
-            <a class="sb_nav_item" @onclick="ToggleCampaignMenu" @onclick:preventDefault="true" style="cursor: pointer;">
+        <div class="nav-icon-group">
+            <div class="nav-icon has-submenu" title="Manage Campaign">
                 <i class="bi bi-megaphone-fill"></i>
-                <span>Manage Campaign</span>
-                <i class="bi @(_campaignMenuOpen ? "bi-chevron-down" : "bi-chevron-right") ms-auto submenu-arrow"></i>
-            </a>
-            @if (_campaignMenuOpen)
-            {
-                <ul class="submenu">
-                    <li>
-                        <NavLink class="sb_nav_item sub-item" href="campaigns">
-                            <i class="bi bi-list-ul"></i>
-                            <span>All Campaigns</span>
-                        </NavLink>
-                    </li>
-                    <li>
-                        <NavLink class="sb_nav_item sub-item" href="scheduler">
-                            <i class="bi bi-calendar-check"></i>
-                            <span>Scheduler</span>
-                        </NavLink>
-                    </li>
-                    <li>
-                        <NavLink class="sb_nav_item sub-item" href="data-upload">
-                            <i class="bi bi-cloud-upload"></i>
-                            <span>Manage Data</span>
-                        </NavLink>
-                    </li>
-                </ul>
-            }
-        </li>
+                <span class="nav-tooltip">Campaigns</span>
+            </div>
+            <div class="nav-submenu">
+                <NavLink class="submenu-item" href="campaigns">
+                    <i class="bi bi-list-ul"></i>
+                    <span>All Campaigns</span>
+                </NavLink>
+                <NavLink class="submenu-item" href="scheduler">
+                    <i class="bi bi-calendar-check"></i>
+                    <span>Scheduler</span>
+                </NavLink>
+                <NavLink class="submenu-item" href="data-upload">
+                    <i class="bi bi-cloud-upload"></i>
+                    <span>Manage Data</span>
+                </NavLink>
+            </div>
+        </div>
     </AuthorizeView>
 
     <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor">
-        <li>
-            <NavLink class="sb_nav_item" href="reports">
-                <i class="bi bi-graph-up"></i>
-                <span>Reports & Logs</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="reports" title="Reports">
+            <i class="bi bi-graph-up"></i>
+            <span class="nav-tooltip">Reports</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="Agent">
-        <li>
-            <NavLink class="sb_nav_item" href="agent">
-                <i class="bi bi-headset"></i>
-                <span>Agent UI</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="agent" title="Agent UI">
+            <i class="bi bi-headset"></i>
+            <span class="nav-tooltip">Agent UI</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="Supervisor">
-        <li>
-            <NavLink class="sb_nav_item" href="supervisor">
-                <i class="bi bi-person-badge"></i>
-                <span>Supervisor</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="supervisor" title="Supervisor">
+            <i class="bi bi-person-badge"></i>
+            <span class="nav-tooltip">Supervisor</span>
+        </NavLink>
     </AuthorizeView>
 
     <AuthorizeView Roles="SuperAdmin">
-        <li>
-            <NavLink class="sb_nav_item" href="settings">
-                <i class="bi bi-gear-fill"></i>
-                <span>Platform Settings</span>
-            </NavLink>
-        </li>
+        <NavLink class="nav-icon" href="settings" title="Settings">
+            <i class="bi bi-gear-fill"></i>
+            <span class="nav-tooltip">Settings</span>
+        </NavLink>
     </AuthorizeView>
-</ul>
+</nav>
 
 <style>
-    .menu {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-        margin-top: 20px;
+    .slim-nav {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 15px 0;
+        gap: 5px;
     }
-    
-    .menu li {
-        margin-bottom: 2px;
-    }
-    
-    .sb_nav_item {
+
+    .nav-icon {
+        width: 44px;
+        height: 44px;
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 10px 12px;
-        color: var(--nav-text, #a0a0a0);
+        justify-content: center;
+        border-radius: 10px;
+        color: var(--text-sidebar);
         text-decoration: none;
-        border-radius: 6px;
         transition: all 0.2s ease;
-        font-size: 13px;
-        white-space: nowrap;
+        position: relative;
+        cursor: pointer;
     }
-    
-    .sb_nav_item:hover, .sb_nav_item.active {
+
+    .nav-icon i {
+        font-size: 20px;
+    }
+
+    .nav-icon:hover {
         background: rgba(95, 70, 248, 0.15);
         color: #5F46F8;
     }
-    
-    .sb_nav_item i {
-        font-size: 16px;
-        width: 18px;
-        min-width: 18px;
-        text-align: center;
+
+    .nav-icon.active {
+        background: var(--primary-color);
+        color: white;
     }
-    
-    .submenu-arrow {
-        font-size: 11px !important;
-        margin-left: auto;
-    }
-    
-    .submenu {
-        list-style: none;
-        padding: 5px 0 5px 20px;
-        margin: 0;
-    }
-    
-    .submenu .sb_nav_item {
-        padding: 7px 10px;
-        font-size: 12px;
-    }
-    
-    .submenu .sb_nav_item i {
+
+    /* Tooltip on hover */
+    .nav-tooltip {
+        position: absolute;
+        left: 100%;
+        margin-left: 15px;
+        padding: 8px 14px;
+        background: #1f2937;
+        color: white;
         font-size: 13px;
+        font-weight: 500;
+        border-radius: 6px;
+        white-space: nowrap;
+        opacity: 0;
+        visibility: hidden;
+        transition: all 0.2s ease;
+        pointer-events: none;
+        z-index: 1000;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
     }
-    
-    .has-submenu.open > .sb_nav_item {
+
+    .nav-tooltip::before {
+        content: '';
+        position: absolute;
+        left: -6px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 6px solid transparent;
+        border-right-color: #1f2937;
+    }
+
+    .nav-icon:hover .nav-tooltip {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* Icon Group with Submenu */
+    .nav-icon-group {
+        position: relative;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+    }
+
+    .nav-icon-group .nav-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* Submenu appears on hover to the right */
+    .nav-submenu {
+        position: absolute;
+        left: 100%;
+        top: 0;
+        margin-left: 10px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-light);
+        border-radius: 8px;
+        padding: 8px;
+        min-width: 180px;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateX(-10px);
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 1001;
+    }
+
+    .nav-icon-group:hover .nav-submenu {
+        opacity: 1;
+        visibility: visible;
+        transform: translateX(0);
+    }
+
+    .nav-icon-group:hover .nav-icon {
+        background: rgba(95, 70, 248, 0.15);
         color: #5F46F8;
     }
-    
-    /* When sidebar is collapsed */
-    .sidebar.collapsed .sb_nav_item span,
-    .sidebar.collapsed .submenu-arrow,
-    .sidebar.collapsed .submenu {
+
+    /* Hide tooltip when submenu is shown */
+    .nav-icon-group:hover .nav-tooltip {
         display: none;
     }
-    
-    .sidebar.collapsed .sb_nav_item {
-        justify-content: center;
-        padding: 10px 8px;
+
+    .submenu-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        color: var(--primary-text);
+        text-decoration: none;
+        border-radius: 6px;
+        font-size: 13px;
+        transition: all 0.2s ease;
     }
-    
-    .sidebar.collapsed .sb_nav_item i {
-        margin: 0;
+
+    .submenu-item:hover {
+        background: rgba(95, 70, 248, 0.1);
+        color: #5F46F8;
+    }
+
+    .submenu-item.active {
+        background: rgba(95, 70, 248, 0.15);
+        color: #5F46F8;
+        font-weight: 600;
+    }
+
+    .submenu-item i {
+        font-size: 16px;
+        width: 20px;
+        text-align: center;
+    }
+
+    /* Mobile adjustments */
+    @@media (max-width: 768px) {
+        .nav-icon {
+            width: 38px;
+            height: 38px;
+        }
+
+        .nav-icon i {
+            font-size: 18px;
+        }
+
+        .nav-submenu {
+            min-width: 160px;
+        }
     }
 </style>
 
 @code {
-    private bool _campaignMenuOpen = true;
-    
-    private void ToggleCampaignMenu()
-    {
-        _campaignMenuOpen = !_campaignMenuOpen;
-    }
+    // No toggle needed - submenu appears on hover
 }

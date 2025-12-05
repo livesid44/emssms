@@ -728,6 +728,7 @@ else if (lead != null)
         public string Message { get; set; } = string.Empty;
         public bool IsSent { get; set; }
         public DateTime SentAt { get; set; }
+        public Guid SenderId { get; set; }
     }
     
     private class CampaignLeadDto
@@ -739,6 +740,7 @@ else if (lead != null)
         public int CallStatus { get; set; }
         public int EmailAttempts { get; set; }
         public int CallAttempts { get; set; }
+        public Guid? SupervisorId { get; set; }
     }
     
     private class ApiResponse<T>

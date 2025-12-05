@@ -8,126 +8,98 @@
 
 <AuthorizeView>
     <Authorized>
-        <div class="dashboard">
-            <!-- SIDEBAR -->
-            <div class="sidebar @(_sidebarCollapsed ? "collapsed" : "")">
-                <div class="logo-area d-flex align-items-center justify-content-between">
-                    @if (_sidebarCollapsed)
+        <div class="app-container">
+            <!-- STICKY HEADER WITH LOGO -->
+            <header class="app-header">
+                <div class="header-left">
+                    <img src="./images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Campaign Manager" class="header-logo" />
+                    @if (_isSuperAdmin)
                     {
-                        <img src="./images/smlogo.png" alt="Logo" class="logo-sm" />
-                    }
-                    else
-                    {
-                        <img src="./images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Protonect" class="logo" />
-                    }
-                    <button class="sidebar-toggle" @onclick="ToggleSidebar" title="@(_sidebarCollapsed ? "Expand menu" : "Collapse menu")">
-                        <i class="bi bi-list"></i>
-                    </button>
-                </div>
-                <NavMenu />
-            </div>
-
-                <div class="main">
-                <div class="dashboard_header d-flex justify-content-between align-items-center px-3 px-md-4 flex-wrap gap-2">
-                    <div class="d-flex align-items-center flex-wrap gap-2">
-                        @* Mobile menu toggle *@
-                        <button class="sidebar-toggle-mobile d-md-none" @onclick="ToggleSidebar">
-                            <i class="bi bi-list fs-4"></i>
-                        </button>
-                        @if (_isSuperAdmin)
-                        {
-                            <div class="tenant-selector d-flex align-items-center flex-wrap gap-2">
-                                <label class="me-1 secondarytextcolor d-none d-sm-inline">Tenant:</label>
-                                <select class="form-select form-select-sm tenant-select"
-                                        value="@_selectedProjectId" 
-                                        @onchange="OnProjectChanged">
-                                    <option value="">-- Select Tenant --</option>
-                                    @if (_projects != null)
-                                    {
-                                        @foreach (var project in _projects)
-                                        {
-                                            <option value="@project.Id">@project.Name</option>
-                                        }
-                                    }
-                                </select>
-                                @if (!string.IsNullOrEmpty(_selectedProjectName))
+                        <div class="tenant-selector">
+                            <select class="form-select form-select-sm"
+                                    value="@_selectedProjectId" 
+                                    @onchange="OnProjectChanged">
+                                <option value="">-- Select Tenant --</option>
+                                @if (_projects != null)
                                 {
-                                    <span class="badge bg-success d-none d-lg-inline">@_selectedProjectName</span>
+                                    @foreach (var project in _projects)
+                                    {
+                                        <option value="@project.Id">@project.Name</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                    }
+                </div>
+                <div class="header-right">
+                    <button class="header-btn" @onclick="ToggleTheme" title="Toggle theme">
+                        <i class="bi @(_isDarkMode ? "bi-sun-fill" : "bi-moon-fill")"></i>
+                    </button>
+                    
+                    <div class="notification-wrapper">
+                        <button class="header-btn" @onclick="ToggleNotifications">
+                            <i class="bi bi-bell"></i>
+                            @if (_notificationCount > 0)
+                            {
+                                <span class="notification-badge">@(_notificationCount > 9 ? "9+" : _notificationCount.ToString())</span>
+                            }
+                        </button>
+                        @if (_showNotifications)
+                        {
+                            <div class="notification-dropdown">
+                                <div class="notification-header">
+                                    <strong>Notifications</strong>
+                                    @if (_notifications.Any())
+                                    {
+                                        <button class="btn-link-sm" @onclick="ClearNotifications">Clear All</button>
+                                    }
+                                </div>
+                                @if (_notifications.Any())
+                                {
+                                    @foreach (var notif in _notifications.Take(10))
+                                    {
+                                        <div class="notification-item @(notif.IsRead ? "" : "unread")">
+                                            <i class="bi @GetNotificationIcon(notif.Type) @GetNotificationIconColor(notif.Type)"></i>
+                                            <div class="notification-content">
+                                                <div class="notification-title">@notif.Title</div>
+                                                <div class="notification-message">@notif.Message</div>
+                                                <div class="notification-time">@notif.CreatedAt.ToString("MMM dd, HH:mm")</div>
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <div class="notification-empty">
+                                        <i class="bi bi-bell-slash"></i>
+                                        <span>No notifications</span>
+                                    </div>
                                 }
                             </div>
                         }
                     </div>
-                    <div class="d-flex align-items-center gap-1 gap-md-2">
-                        @* Theme Toggle *@
-                        <button class="theme-toggle" @onclick="ToggleTheme" title="Toggle theme">
-                            <i class="bi @(_isDarkMode ? "bi-sun-fill" : "bi-moon-fill")"></i>
-                            <span class="d-none d-lg-inline">@(_isDarkMode ? "Light" : "Dark")</span>
-                        </button>
-                        
-                        @* Notification Bell *@
-                        <div class="notification-wrapper position-relative">
-                            <button class="btn btn-link text-decoration-none position-relative p-2" type="button" 
-                                    @onclick="ToggleNotifications" @onclick:stopPropagation="true">
-                                <i class="bi bi-bell fs-5" style="color: var(--primary-text);"></i>
-                                @if (_notificationCount > 0)
-                                {
-                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" style="font-size: 10px;">
-                                        @(_notificationCount > 9 ? "9+" : _notificationCount.ToString())
-                                    </span>
-                                }
-                            </button>
-                            @if (_showNotifications)
-                            {
-                                <div class="notification-dropdown show" style="position: absolute; right: 0; top: 100%; width: 320px; max-height: 400px; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 1050;">
-                                    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-                                        <strong>Notifications</strong>
-                                        @if (_notifications.Any())
-                                        {
-                                            <button class="btn btn-link btn-sm p-0" @onclick="ClearNotifications">Clear All</button>
-                                        }
-                                    </div>
-                                    @if (_notifications.Any())
-                                    {
-                                        @foreach (var notif in _notifications.Take(10))
-                                        {
-                                            <div class="p-3 border-bottom @(notif.IsRead ? "" : "bg-light")">
-                                                <div class="d-flex align-items-start">
-                                                    <i class="bi @GetNotificationIcon(notif.Type) me-2 mt-1 @GetNotificationIconColor(notif.Type)"></i>
-                                                    <div class="flex-grow-1">
-                                                        <div class="small fw-semibold">@notif.Title</div>
-                                                        <div class="small text-muted">@notif.Message</div>
-                                                        <div class="small text-muted">@notif.CreatedAt.ToString("MMM dd, HH:mm")</div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        }
-                                    }
-                                    else
-                                    {
-                                        <div class="text-center text-muted py-4">
-                                            <i class="bi bi-bell-slash fs-4 d-block mb-2"></i>
-                                            No notifications
-                                        </div>
-                                    }
-                                </div>
-                            }
-                        </div>
-                        <span class="secondarytextcolor d-none d-md-inline">Welcome, @context.User.Identity?.Name</span>
-                        <button class="btn btn-primary btn-sm" @onclick="Logout">Logout</button>
-                    </div>
+                    
+                    <span class="user-name">@context.User.Identity?.Name</span>
+                    <button class="btn btn-primary btn-sm" @onclick="Logout">Logout</button>
                 </div>
+            </header>
 
-                <div class="dashboard_body">
-                    @if (_isSuperAdmin && string.IsNullOrEmpty(_selectedProjectId))
-                    {
-                        <div class="alert alert-warning">
-                            <h5 class="alert-heading mb-2">Select a Tenant</h5>
-                            <p class="mb-0">As a SuperAdmin, please select a tenant (project) from the dropdown above to perform tenant-specific actions.</p>
-                        </div>
-                    }
-                    @Body
-                </div>
-            </div>
+            <!-- SLIM SIDEBAR (Icon Only) -->
+            <aside class="slim-sidebar">
+                <NavMenu />
+            </aside>
+
+            <!-- MAIN CONTENT -->
+            <main class="app-main">
+                @if (_isSuperAdmin && string.IsNullOrEmpty(_selectedProjectId))
+                {
+                    <div class="alert alert-warning m-3">
+                        <h5 class="alert-heading mb-2">Select a Tenant</h5>
+                        <p class="mb-0">Please select a tenant from the header to manage tenant-specific data.</p>
+                    </div>
+                }
+                @Body
+            </main>
         </div>
     </Authorized>
     <NotAuthorized>
@@ -135,12 +107,223 @@
     </NotAuthorized>
 </AuthorizeView>
 
+<style>
+    /* New Layout Container */
+    .app-container {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        background: var(--bg-main);
+    }
+
+    /* Sticky Header */
+    .app-header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 60px;
+        background: var(--bg-card);
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        z-index: 1000;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    }
+
+    .header-left {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+
+    .header-logo {
+        height: 32px;
+        width: auto;
+    }
+
+    .header-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .header-btn {
+        background: none;
+        border: none;
+        width: 36px;
+        height: 36px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: var(--secondary-text);
+        transition: all 0.2s;
+        position: relative;
+    }
+
+    .header-btn:hover {
+        background: var(--border-light);
+        color: var(--primary-color);
+    }
+
+    .header-btn i {
+        font-size: 18px;
+    }
+
+    .notification-badge {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        background: #dc3545;
+        color: white;
+        font-size: 10px;
+        padding: 2px 5px;
+        border-radius: 10px;
+        line-height: 1;
+    }
+
+    .tenant-selector select {
+        min-width: 180px;
+        border-radius: 6px;
+    }
+
+    .user-name {
+        color: var(--secondary-text);
+        font-size: 13px;
+    }
+
+    .notification-wrapper {
+        position: relative;
+    }
+
+    .notification-dropdown {
+        position: absolute;
+        right: 0;
+        top: 100%;
+        margin-top: 8px;
+        width: 320px;
+        max-height: 400px;
+        overflow-y: auto;
+        background: var(--bg-card);
+        border: 1px solid var(--border-light);
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 1050;
+    }
+
+    .notification-header {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .notification-item {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border-light);
+        display: flex;
+        gap: 12px;
+    }
+
+    .notification-item.unread {
+        background: rgba(95, 70, 248, 0.05);
+    }
+
+    .notification-content {
+        flex: 1;
+    }
+
+    .notification-title {
+        font-weight: 600;
+        font-size: 13px;
+    }
+
+    .notification-message {
+        font-size: 12px;
+        color: var(--secondary-text);
+    }
+
+    .notification-time {
+        font-size: 11px;
+        color: var(--secondary-text);
+        margin-top: 4px;
+    }
+
+    .notification-empty {
+        padding: 30px;
+        text-align: center;
+        color: var(--secondary-text);
+    }
+
+    .notification-empty i {
+        font-size: 24px;
+        display: block;
+        margin-bottom: 8px;
+    }
+
+    .btn-link-sm {
+        background: none;
+        border: none;
+        color: var(--primary-color);
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    /* Slim Sidebar */
+    .slim-sidebar {
+        position: fixed;
+        top: 60px;
+        left: 0;
+        bottom: 0;
+        width: 60px;
+        background: var(--bg-sidebar);
+        z-index: 999;
+        overflow: visible;
+    }
+
+    /* Main Content */
+    .app-main {
+        margin-left: 60px;
+        margin-top: 60px;
+        min-height: calc(100vh - 60px);
+        padding: 20px;
+    }
+
+    /* Mobile Responsive */
+    @@media (max-width: 768px) {
+        .user-name {
+            display: none;
+        }
+
+        .tenant-selector select {
+            min-width: 120px;
+        }
+
+        .header-logo {
+            height: 28px;
+        }
+
+        .slim-sidebar {
+            width: 50px;
+        }
+
+        .app-main {
+            margin-left: 50px;
+            padding: 15px;
+        }
+    }
+</style>
+
 @code {
     private List<ProjectDto>? _projects;
     private string _selectedProjectId = "";
     private string? _selectedProjectName;
     private bool _isSuperAdmin = false;
-    private bool _sidebarCollapsed = true;  // Start collapsed
     private bool _isDarkMode = false;
     private bool _showNotifications = false;
     private int _notificationCount = 0;
@@ -156,7 +339,6 @@
     {
         if (firstRender)
         {
-            // Load saved theme preference
             try
             {
                 var savedTheme = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "theme");
@@ -166,12 +348,6 @@
                     await JSRuntime.InvokeVoidAsync("eval", "document.documentElement.setAttribute('data-theme', 'dark')");
                     StateHasChanged();
                 }
-                
-                // Load sidebar state - default to collapsed if not set
-                var sidebarState = await JSRuntime.InvokeAsync<string>("localStorage.getItem", "sidebarCollapsed");
-                // Default collapsed = true, only expand if explicitly set to "false"
-                _sidebarCollapsed = sidebarState != "false";
-                StateHasChanged();
             }
             catch { }
         }
@@ -194,10 +370,7 @@
             
             if (_isSuperAdmin)
             {
-                // Load projects for SuperAdmin
                 await LoadProjects();
-                
-                // Restore previously selected project
                 var savedProjectId = await AuthService.GetSelectedProjectIdAsync();
                 if (savedProjectId.HasValue)
                 {
@@ -235,8 +408,6 @@
             var project = _projects?.FirstOrDefault(p => p.Id == guid);
             _selectedProjectName = project?.Name ?? "";
             await AuthService.SetSelectedProjectAsync(guid, _selectedProjectName);
-            
-            // Refresh the current page to reload data with new tenant context
             Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
         }
         else
@@ -245,12 +416,6 @@
             _selectedProjectName = null;
             await AuthService.ClearSelectedProjectAsync();
         }
-    }
-
-    private async Task ToggleSidebar()
-    {
-        _sidebarCollapsed = !_sidebarCollapsed;
-        await JSRuntime.InvokeVoidAsync("localStorage.setItem", "sidebarCollapsed", _sidebarCollapsed.ToString().ToLower());
     }
 
     private async Task ToggleNotifications()
@@ -266,8 +431,6 @@
     {
         try
         {
-            // Get recent scheduler logs as notifications (for demo purposes)
-            // In production, this would be a dedicated notifications endpoint
             var campaigns = await ApiService.GetAsync<PagedResult<CampaignDto>>("campaigns?pageSize=5");
             _notifications.Clear();
             
@@ -275,7 +438,6 @@
             {
                 foreach (var campaign in campaigns.Items.Where(c => c.IsSchedulerEnabled))
                 {
-                    // Check for scheduler logs
                     var logs = await ApiService.GetAsync<PagedResult<SchedulerLogDto>>($"campaigns/{campaign.Id}/logs?pageSize=5");
                     if (logs?.Items != null)
                     {
@@ -293,7 +455,6 @@
                     }
                 }
             }
-
             _notificationCount = _notifications.Count(n => !n.IsRead);
         }
         catch
@@ -306,10 +467,7 @@
 
     private void ClearNotifications()
     {
-        foreach (var n in _notifications)
-        {
-            n.IsRead = true;
-        }
+        foreach (var n in _notifications) n.IsRead = true;
         _notificationCount = 0;
         _showNotifications = false;
         StateHasChanged();
