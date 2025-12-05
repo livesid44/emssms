@@ -26,6 +26,17 @@ public class ProjectDto
     public string? SamlSsoUrl { get; set; }
     public string? SamlCertificate { get; set; }
     
+    // Compliance Requirements
+    public bool ComplianceHipaa { get; set; }
+    public bool ComplianceGdpr { get; set; }
+    public bool ComplianceDpdpa { get; set; }
+    public string? ComplianceNotes { get; set; }
+    
+    // Encryption Configuration
+    public bool EnableDataEncryption { get; set; }
+    public string? EncryptionKey { get; set; }
+    public string? EncryptionAlgorithm { get; set; }
+    
     public DateTime CreatedAt { get; set; }
     public LicenseDto? License { get; set; }
     public int UserCount { get; set; }
@@ -42,6 +53,17 @@ public class CreateProjectRequest
     public int MaxUsers { get; set; }
     public int MaxCampaigns { get; set; }
     public DateTime LicenseExpiryDate { get; set; }
+    
+    // Compliance
+    public bool ComplianceHipaa { get; set; }
+    public bool ComplianceGdpr { get; set; }
+    public bool ComplianceDpdpa { get; set; }
+    public string? ComplianceNotes { get; set; }
+    
+    // Encryption
+    public bool EnableDataEncryption { get; set; }
+    public string? EncryptionKey { get; set; }
+    public string? EncryptionAlgorithm { get; set; } = "AES-256";
 }
 
 public class UpdateProjectRequest
@@ -52,6 +74,17 @@ public class UpdateProjectRequest
     public int? AuthenticationType { get; set; }
     public bool? Enable2FA { get; set; }
     public bool? IsActive { get; set; }
+    
+    // Compliance
+    public bool? ComplianceHipaa { get; set; }
+    public bool? ComplianceGdpr { get; set; }
+    public bool? ComplianceDpdpa { get; set; }
+    public string? ComplianceNotes { get; set; }
+    
+    // Encryption
+    public bool? EnableDataEncryption { get; set; }
+    public string? EncryptionKey { get; set; }
+    public string? EncryptionAlgorithm { get; set; }
 }
 
 public class LicenseDto

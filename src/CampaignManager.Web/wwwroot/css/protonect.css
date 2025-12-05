@@ -755,4 +755,89 @@ td .btn + .btn {
     white-space: nowrap;
 }
 
+/* Configuration and settings page button fixes */
+.card-body .btn-group,
+.card-body .d-flex.gap-2 {
+    flex-wrap: wrap;
+}
+
+.modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+/* Ensure sidebar stays collapsed properly */
+.sidebar.collapsed {
+    width: 60px !important;
+    min-width: 60px !important;
+    max-width: 60px !important;
+    padding: 10px 5px !important;
+    overflow-x: hidden;
+}
+
+.sidebar.collapsed .menu {
+    padding: 0;
+}
+
+.sidebar.collapsed .sb_nav_item {
+    justify-content: center;
+    padding: 12px 5px;
+    text-align: center;
+}
+
+.sidebar.collapsed .sb_nav_item span,
+.sidebar.collapsed .sb_nav_item .nav-text,
+.sidebar.collapsed .submenu {
+    display: none !important;
+}
+
+.sidebar.collapsed .sb_nav_item i,
+.sidebar.collapsed .sb_nav_item svg {
+    margin: 0 !important;
+}
+
+/* Platform settings and configuration page button fixes */
+.settings-actions,
+.config-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+/* Table action column buttons */
+td:last-child {
+    white-space: nowrap;
+}
+
+td .btn-group {
+    display: inline-flex;
+    flex-wrap: nowrap;
+}
+
+td .btn-group-sm > .btn {
+    padding: 0.25rem 0.5rem;
+}
+
+/* Responsive button stacking in forms */
+@media (max-width: 576px) {
+    .modal-footer {
+        flex-direction: column-reverse;
+    }
+    
+    .modal-footer .btn {
+        width: 100%;
+    }
+    
+    td .btn-group {
+        flex-direction: column;
+        gap: 2px;
+    }
+    
+    td .btn-group > .btn {
+        border-radius: 4px !important;
+    }
+}
 

@@ -69,6 +69,20 @@ public class CampaignApiConfig
 
     // Token generation configuration
     public string? TokenGenerationConfig { get; set; }
+    
+    // Encryption settings for campaign delivery
+    public bool EnableDeliveryEncryption { get; set; } = false;
+    
+    /// <summary>
+    /// Comma-separated list of field names to encrypt during delivery
+    /// </summary>
+    [MaxLength(2000)]
+    public string? EncryptedFields { get; set; }
+    
+    /// <summary>
+    /// When true, encrypts the entire payload instead of individual fields
+    /// </summary>
+    public bool EncryptEntirePayload { get; set; } = false;
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

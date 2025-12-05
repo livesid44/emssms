@@ -68,6 +68,23 @@ public class Project
     
     [MaxLength(5000)]
     public string? SamlCertificate { get; set; }
+    
+    // Compliance Requirements
+    public bool ComplianceHipaa { get; set; } = false;
+    public bool ComplianceGdpr { get; set; } = false;
+    public bool ComplianceDpdpa { get; set; } = false;
+    
+    [MaxLength(2000)]
+    public string? ComplianceNotes { get; set; }
+    
+    // Encryption Configuration
+    public bool EnableDataEncryption { get; set; } = false;
+    
+    [MaxLength(500)]
+    public string? EncryptionKey { get; set; }
+    
+    [MaxLength(100)]
+    public string? EncryptionAlgorithm { get; set; } = "AES-256";
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

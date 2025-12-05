@@ -141,6 +141,68 @@
                             </div>
                         </div>
 
+                        <hr />
+                        <h6><i class="bi bi-shield-check me-2"></i>Compliance Requirements</h6>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceHipaa" id="hipaa">
+                                    <label class="form-check-label fw-bold" for="hipaa">HIPAA</label>
+                                    <small class="d-block text-muted">Health Insurance Portability and Accountability Act - Required for healthcare data in the US.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceGdpr" id="gdpr">
+                                    <label class="form-check-label fw-bold" for="gdpr">GDPR</label>
+                                    <small class="d-block text-muted">General Data Protection Regulation - Required for EU citizen data.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceDpdpa" id="dpdpa">
+                                    <label class="form-check-label fw-bold" for="dpdpa">DPDPA</label>
+                                    <small class="d-block text-muted">Digital Personal Data Protection Act - Required for India data protection.</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Compliance Notes</label>
+                            <InputTextArea class="form-control" @bind-Value="newProject.ComplianceNotes" rows="2" placeholder="Additional compliance notes or requirements..." />
+                        </div>
+                        
+                        <hr />
+                        <h6><i class="bi bi-lock me-2"></i>Data Encryption</h6>
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.EnableDataEncryption" id="enableEncryption">
+                                    <label class="form-check-label" for="enableEncryption">Enable Data Encryption</label>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Encryption Algorithm</label>
+                                <select class="form-select" @bind="newProject.EncryptionAlgorithm">
+                                    <option value="AES-256">AES-256 (Recommended)</option>
+                                    <option value="AES-128">AES-128</option>
+                                    <option value="RSA-2048">RSA-2048</option>
+                                </select>
+                            </div>
+                        </div>
+                        @if (newProject.EnableDataEncryption)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">Encryption Key</label>
+                                <div class="input-group">
+                                    <InputText class="form-control font-monospace" @bind-Value="newProject.EncryptionKey" placeholder="Enter or generate encryption key" />
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="GenerateEncryptionKey">
+                                        <i class="bi bi-shuffle"></i> Generate
+                                    </button>
+                                </div>
+                                <small class="text-muted">Sample key format: <code>aG9tZV9ydW5uZXJfa2V5XzEyMzQ1Njc4OTAxMjM0NTY=</code></small>
+                            </div>
+                        }
+
                         @if (!isEditing)
                         {
                             <hr />
@@ -161,7 +223,7 @@
                             </div>
                         }
                     </div>
-                    <div class="modal-footer">
+                    <div class="modal-footer flex-wrap gap-2">
                         <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-check-lg me-1"></i> Save
@@ -306,7 +368,8 @@
             MaxUsers = 10,
             MaxCampaigns = 5,
             LicenseExpiryDate = DateTime.Now.AddYears(1),
-            TimeZoneId = "UTC"
+            TimeZoneId = "UTC",
+            EncryptionAlgorithm = "AES-256"
         };
         isEditing = false;
         editingProjectId = null;
@@ -321,11 +384,26 @@
             Description = project.Description,
             TimeZoneId = project.TimeZoneId ?? "UTC",
             AuthenticationType = (int)project.AuthenticationType,
-            Enable2FA = project.Enable2FA
+            Enable2FA = project.Enable2FA,
+            ComplianceHipaa = project.ComplianceHipaa,
+            ComplianceGdpr = project.ComplianceGdpr,
+            ComplianceDpdpa = project.ComplianceDpdpa,
+            ComplianceNotes = project.ComplianceNotes,
+            EnableDataEncryption = project.EnableDataEncryption,
+            EncryptionKey = project.EncryptionKey,
+            EncryptionAlgorithm = project.EncryptionAlgorithm ?? "AES-256"
         };
         isEditing = true;
         editingProjectId = project.Id;
         showCreateModal = true;
+    }
+    
+    private void GenerateEncryptionKey()
+    {
+        // Generate a random 32-byte key and encode as Base64
+        var keyBytes = new byte[32];
+        Random.Shared.NextBytes(keyBytes);
+        newProject.EncryptionKey = Convert.ToBase64String(keyBytes);
     }
 
     private void ConfigureAuth(ProjectDto project)
@@ -362,7 +440,14 @@
                 Description = newProject.Description,
                 TimeZoneId = newProject.TimeZoneId,
                 AuthenticationType = newProject.AuthenticationType,
-                Enable2FA = newProject.Enable2FA
+                Enable2FA = newProject.Enable2FA,
+                ComplianceHipaa = newProject.ComplianceHipaa,
+                ComplianceGdpr = newProject.ComplianceGdpr,
+                ComplianceDpdpa = newProject.ComplianceDpdpa,
+                ComplianceNotes = newProject.ComplianceNotes,
+                EnableDataEncryption = newProject.EnableDataEncryption,
+                EncryptionKey = newProject.EncryptionKey,
+                EncryptionAlgorithm = newProject.EncryptionAlgorithm
             };
             await ApiService.PutAsync<ApiResponse<ProjectDto>>($"projects/{editingProjectId}", update);
         }

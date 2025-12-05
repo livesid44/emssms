@@ -92,6 +92,11 @@ public class CampaignApiConfigDto
     public string? VoiceHeaders { get; set; }
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
+    
+    // Encryption settings for delivery
+    public bool EnableDeliveryEncryption { get; set; }
+    public string? EncryptedFields { get; set; } // Comma-separated field names
+    public bool EncryptEntirePayload { get; set; }
 }
 
 public class UpdateApiConfigRequest
@@ -110,6 +115,11 @@ public class UpdateApiConfigRequest
     public string? VoiceHeaders { get; set; }
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
+    
+    // Encryption settings for delivery
+    public bool? EnableDeliveryEncryption { get; set; }
+    public string? EncryptedFields { get; set; }
+    public bool? EncryptEntirePayload { get; set; }
 }
 
 public class CampaignStrategyDto

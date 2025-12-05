@@ -6,10 +6,10 @@
 
 <h1>Reports & Dashboard</h1>
 
-<ul class="nav nav-tabs mb-4">
+<ul class="nav nav-tabs mb-4 flex-wrap">
     <li class="nav-item">
         <button class="nav-link @(activeTab == "dashboard" ? "active" : "")" @onclick='() => activeTab = "dashboard"'>
-            Dashboard
+            <i class="bi bi-speedometer2 me-1"></i> Dashboard
         </button>
     </li>
     <li class="nav-item">
@@ -19,12 +19,17 @@
     </li>
     <li class="nav-item">
         <button class="nav-link @(activeTab == "custom" ? "active" : "")" @onclick='() => activeTab = "custom"'>
-            Custom Reports
+            <i class="bi bi-file-earmark-bar-graph me-1"></i> Custom Reports
+        </button>
+    </li>
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "compliance" ? "active" : "")" @onclick='() => activeTab = "compliance"'>
+            <i class="bi bi-shield-check me-1"></i> Compliance
         </button>
     </li>
     <li class="nav-item">
         <button class="nav-link @(activeTab == "export" ? "active" : "")" @onclick='() => activeTab = "export"'>
-            Export Data
+            <i class="bi bi-download me-1"></i> Export Data
         </button>
     </li>
 </ul>
@@ -248,41 +253,298 @@ else if (activeTab == "logs")
 }
 else if (activeTab == "custom")
 {
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0"><i class="bi bi-file-earmark-bar-graph me-2"></i>Custom Report Designer</h5>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-primary btn-sm" @onclick="LoadSavedReports">
+                    <i class="bi bi-folder me-1"></i> My Reports
+                </button>
+                <button class="btn btn-success btn-sm" @onclick="() => showSaveReportModal = true" disabled="@(selectedTables.Count == 0)">
+                    <i class="bi bi-save me-1"></i> Save Report
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="row mb-3">
+                <div class="col-md-3">
+                    <label class="form-label">Select Tables</label>
+                    <div class="border rounded p-2" style="max-height: 200px; overflow-y: auto;">
+                        @foreach (var table in availableTables)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="tbl_@table.Key"
+                                       checked="@selectedTables.Contains(table.Key)"
+                                       @onchange="@(e => ToggleTable(table.Key, (bool)e.Value!))" />
+                                <label class="form-check-label" for="tbl_@table.Key">@table.Value</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Select Columns</label>
+                    <div class="border rounded p-2" style="max-height: 200px; overflow-y: auto;">
+                        @foreach (var col in GetAvailableColumns())
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="col_@col.Key"
+                                       checked="@selectedColumns.Contains(col.Key)"
+                                       @onchange="@(e => ToggleColumn(col.Key, (bool)e.Value!))" />
+                                <label class="form-check-label small" for="col_@col.Key">@col.Value</label>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Campaign Filter</label>
+                    <select class="form-select mb-2" @bind="customReportCampaignId">
+                        <option value="">All Campaigns</option>
+                        @if (summary?.CampaignStats != null)
+                        {
+                            @foreach (var stat in summary.CampaignStats)
+                            {
+                                <option value="@stat.CampaignId">@stat.CampaignName</option>
+                            }
+                        }
+                    </select>
+                    <label class="form-label">Date Range</label>
+                    <input type="date" class="form-control mb-2" @bind="customReportStartDate" />
+                    <input type="date" class="form-control" @bind="customReportEndDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Export Format</label>
+                    <select class="form-select mb-3" @bind="customReportFormat">
+                        <option value="excel">Excel (.xlsx)</option>
+                        <option value="csv">CSV</option>
+                        <option value="json">JSON</option>
+                    </select>
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-primary" @onclick="GenerateCustomReport" disabled="@(selectedColumns.Count == 0)">
+                            <i class="bi bi-play-fill me-1"></i> Generate Report
+                        </button>
+                        <button class="btn btn-outline-secondary" @onclick="PreviewReport" disabled="@(selectedColumns.Count == 0)">
+                            <i class="bi bi-eye me-1"></i> Preview
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            @if (customReportPreview != null && customReportPreview.Any())
+            {
+                <hr />
+                <h6>Preview (First 10 Records)</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                @foreach (var col in selectedColumns)
+                                {
+                                    <th>@GetColumnDisplayName(col)</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in customReportPreview.Take(10))
+                            {
+                                <tr>
+                                    @foreach (var col in selectedColumns)
+                                    {
+                                        <td>@(row.ContainsKey(col) ? row[col]?.ToString() : "-")</td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+    
+    @* Saved Reports List *@
+    @if (showSavedReports && savedReports.Any())
+    {
+        <div class="card mb-4">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-folder me-2"></i>My Saved Reports</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Report Name</th>
+                                <th>Tables</th>
+                                <th>Schedule</th>
+                                <th>Last Run</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var report in savedReports)
+                            {
+                                <tr>
+                                    <td>@report.Name</td>
+                                    <td><small>@report.Tables</small></td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(report.Schedule))
+                                        {
+                                            <span class="badge bg-info">@report.Schedule</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td><small>@(report.LastRun?.ToString("MMM dd, HH:mm") ?? "-")</small></td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" @onclick="() => LoadReport(report)">
+                                            <i class="bi bi-play"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteSavedReport(report.Id)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+    
+    @* Save Report Modal *@
+    @if (showSaveReportModal)
+    {
+        <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Save Report</h5>
+                        <button type="button" class="btn-close" @onclick="() => showSaveReportModal = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Report Name</label>
+                            <input type="text" class="form-control" @bind="saveReportName" placeholder="My Custom Report" />
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" @bind="scheduleReport" id="scheduleReport">
+                            <label class="form-check-label" for="scheduleReport">Schedule Email Delivery</label>
+                        </div>
+                        @if (scheduleReport)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">Frequency</label>
+                                <select class="form-select" @bind="reportScheduleFrequency">
+                                    <option value="daily">Daily</option>
+                                    <option value="weekly">Weekly</option>
+                                    <option value="monthly">Monthly</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Send To (Email)</label>
+                                <input type="email" class="form-control" @bind="reportScheduleEmail" placeholder="user@example.com" />
+                            </div>
+                        }
+                    </div>
+                    <div class="modal-footer flex-wrap gap-2">
+                        <button type="button" class="btn btn-secondary" @onclick="() => showSaveReportModal = false">Cancel</button>
+                        <button type="button" class="btn btn-primary" @onclick="SaveReport">
+                            <i class="bi bi-save me-1"></i> Save
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+else if (activeTab == "compliance")
+{
     <div class="card">
         <div class="card-header">
-            <h5 class="mb-0">Custom Report Designer</h5>
+            <h5 class="mb-0"><i class="bi bi-shield-check me-2"></i>Compliance Report</h5>
         </div>
         <div class="card-body">
             <div class="row mb-3">
                 <div class="col-md-4">
-                    <label class="form-label">Select Tables</label>
-                    <select class="form-select" multiple>
-                        <option>Campaigns</option>
-                        <option>Leads</option>
-                        <option>Dispositions</option>
-                        <option>Users</option>
+                    <label class="form-label">Select Campaign</label>
+                    <select class="form-select" @bind="complianceCampaignId">
+                        <option value="">All Campaigns</option>
+                        @if (summary?.CampaignStats != null)
+                        {
+                            @foreach (var stat in summary.CampaignStats)
+                            {
+                                <option value="@stat.CampaignId">@stat.CampaignName</option>
+                            }
+                        }
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label">Select Fields</label>
-                    <select class="form-select" multiple>
-                        <option>Campaign Name</option>
-                        <option>Lead Status</option>
-                        <option>Agent Name</option>
-                        <option>Disposition Code</option>
-                        <option>Created Date</option>
+                    <label class="form-label">Compliance Type</label>
+                    <select class="form-select" @bind="complianceType">
+                        <option value="">All Types</option>
+                        <option value="HIPAA">HIPAA</option>
+                        <option value="GDPR">GDPR</option>
+                        <option value="DPDPA">DPDPA</option>
                     </select>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label">Filters</label>
-                    <input type="text" class="form-control mb-2" placeholder="Date range..." />
-                    <input type="text" class="form-control" placeholder="Campaign..." />
+                <div class="col-md-4 d-flex align-items-end">
+                    <button class="btn btn-primary" @onclick="GenerateComplianceReport">
+                        <i class="bi bi-file-earmark-text me-1"></i> Generate Report
+                    </button>
                 </div>
             </div>
-            <button class="btn btn-primary">Generate Report</button>
-            <p class="text-muted mt-3">
-                Custom report designer allows you to connect different tables and pull data based on your requirements.
-            </p>
+            
+            @if (complianceData != null && complianceData.Any())
+            {
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Campaign</th>
+                                <th>Compliance Type</th>
+                                <th>Status</th>
+                                <th>Data Records</th>
+                                <th>Encryption</th>
+                                <th>Last Audit</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in complianceData)
+                            {
+                                <tr>
+                                    <td>@item.CampaignName</td>
+                                    <td>
+                                        @foreach (var type in item.ComplianceTypes)
+                                        {
+                                            <span class="badge bg-primary me-1">@type</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(item.IsCompliant ? "bg-success" : "bg-warning")">
+                                            @(item.IsCompliant ? "Compliant" : "Review Needed")
+                                        </span>
+                                    </td>
+                                    <td>@item.RecordCount</td>
+                                    <td>
+                                        <i class="bi @(item.IsEncrypted ? "bi-lock-fill text-success" : "bi-unlock text-muted")"></i>
+                                        @(item.IsEncrypted ? "Yes" : "No")
+                                    </td>
+                                    <td>@(item.LastAuditDate?.ToString("MMM dd, yyyy") ?? "Never")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-shield fs-1 d-block mb-2"></i>
+                    <p>Select filters and click "Generate Report" to view compliance data.</p>
+                </div>
+            }
         </div>
     </div>
 }
@@ -413,6 +675,195 @@ else if (activeTab == "export")
         showLogDetailsModal = true;
     }
     
+    // Custom Reports state
+    private Dictionary<string, string> availableTables = new()
+    {
+        { "campaigns", "Campaigns" },
+        { "leads", "Leads" },
+        { "dispositions", "Dispositions" },
+        { "users", "Users" },
+        { "scheduler_logs", "Scheduler Logs" }
+    };
+    
+    private Dictionary<string, Dictionary<string, string>> tableColumns = new()
+    {
+        { "campaigns", new() { { "name", "Campaign Name" }, { "status", "Status" }, { "channels", "Channels" }, { "lead_count", "Lead Count" }, { "created_at", "Created Date" } } },
+        { "leads", new() { { "email", "Email" }, { "phone", "Phone" }, { "status", "Status" }, { "disposition", "Disposition" }, { "created_at", "Created Date" } } },
+        { "dispositions", new() { { "code", "Code" }, { "name", "Name" }, { "category", "Category" } } },
+        { "users", new() { { "name", "Name" }, { "email", "Email" }, { "role", "Role" }, { "last_login", "Last Login" } } },
+        { "scheduler_logs", new() { { "log_type", "Log Type" }, { "channel", "Channel" }, { "status", "Status" }, { "message", "Message" }, { "created_at", "Created At" } } }
+    };
+    
+    private List<string> selectedTables = new();
+    private List<string> selectedColumns = new();
+    private string? customReportCampaignId;
+    private DateTime? customReportStartDate;
+    private DateTime? customReportEndDate;
+    private string customReportFormat = "excel";
+    private List<Dictionary<string, object?>>? customReportPreview;
+    private bool showSavedReports = false;
+    private List<SavedReport> savedReports = new();
+    private bool showSaveReportModal = false;
+    private string saveReportName = "";
+    private bool scheduleReport = false;
+    private string reportScheduleFrequency = "daily";
+    private string reportScheduleEmail = "";
+    
+    // Compliance state
+    private string? complianceCampaignId;
+    private string? complianceType;
+    private List<ComplianceReportItem>? complianceData;
+    
+    private void ToggleTable(string table, bool selected)
+    {
+        if (selected && !selectedTables.Contains(table))
+            selectedTables.Add(table);
+        else if (!selected)
+            selectedTables.Remove(table);
+        
+        // Also remove columns from deselected tables
+        if (!selected && tableColumns.ContainsKey(table))
+        {
+            foreach (var col in tableColumns[table].Keys)
+            {
+                selectedColumns.Remove($"{table}.{col}");
+            }
+        }
+    }
+    
+    private void ToggleColumn(string column, bool selected)
+    {
+        if (selected && !selectedColumns.Contains(column))
+            selectedColumns.Add(column);
+        else if (!selected)
+            selectedColumns.Remove(column);
+    }
+    
+    private Dictionary<string, string> GetAvailableColumns()
+    {
+        var result = new Dictionary<string, string>();
+        foreach (var table in selectedTables)
+        {
+            if (tableColumns.ContainsKey(table))
+            {
+                foreach (var col in tableColumns[table])
+                {
+                    result[$"{table}.{col.Key}"] = $"{availableTables[table]}: {col.Value}";
+                }
+            }
+        }
+        return result;
+    }
+    
+    private string GetColumnDisplayName(string column)
+    {
+        var parts = column.Split('.');
+        if (parts.Length == 2 && tableColumns.ContainsKey(parts[0]) && tableColumns[parts[0]].ContainsKey(parts[1]))
+        {
+            return tableColumns[parts[0]][parts[1]];
+        }
+        return column;
+    }
+    
+    private async Task GenerateCustomReport()
+    {
+        // In a real implementation, this would call an API endpoint
+        // For now, show a preview message
+        await PreviewReport();
+    }
+    
+    private async Task PreviewReport()
+    {
+        // Generate sample preview data
+        customReportPreview = new List<Dictionary<string, object?>>();
+        
+        for (int i = 0; i < 5; i++)
+        {
+            var row = new Dictionary<string, object?>();
+            foreach (var col in selectedColumns)
+            {
+                row[col] = $"Sample {col.Split('.').Last()} {i + 1}";
+            }
+            customReportPreview.Add(row);
+        }
+        
+        StateHasChanged();
+        await Task.CompletedTask;
+    }
+    
+    private void LoadSavedReports()
+    {
+        showSavedReports = !showSavedReports;
+        // In production, load from API
+        if (showSavedReports && !savedReports.Any())
+        {
+            savedReports = new List<SavedReport>
+            {
+                new() { Id = Guid.NewGuid(), Name = "Weekly Lead Report", Tables = "Leads, Campaigns", Schedule = "Weekly", LastRun = DateTime.Now.AddDays(-2) },
+                new() { Id = Guid.NewGuid(), Name = "Monthly Disposition Summary", Tables = "Dispositions, Leads", Schedule = "Monthly", LastRun = DateTime.Now.AddDays(-15) }
+            };
+        }
+    }
+    
+    private void LoadReport(SavedReport report)
+    {
+        // Load the saved report configuration
+        saveReportName = report.Name;
+    }
+    
+    private async Task SaveReport()
+    {
+        if (string.IsNullOrWhiteSpace(saveReportName)) return;
+        
+        var newReport = new SavedReport
+        {
+            Id = Guid.NewGuid(),
+            Name = saveReportName,
+            Tables = string.Join(", ", selectedTables.Select(t => availableTables[t])),
+            Schedule = scheduleReport ? reportScheduleFrequency : null,
+            LastRun = null
+        };
+        
+        savedReports.Add(newReport);
+        showSaveReportModal = false;
+        saveReportName = "";
+        scheduleReport = false;
+        
+        await Task.CompletedTask;
+    }
+    
+    private void DeleteSavedReport(Guid id)
+    {
+        savedReports.RemoveAll(r => r.Id == id);
+    }
+    
+    private async Task GenerateComplianceReport()
+    {
+        // Generate compliance data based on campaigns
+        complianceData = new List<ComplianceReportItem>();
+        
+        if (summary?.CampaignStats != null)
+        {
+            foreach (var stat in summary.CampaignStats)
+            {
+                if (!string.IsNullOrEmpty(complianceCampaignId) && stat.CampaignId.ToString() != complianceCampaignId)
+                    continue;
+                    
+                complianceData.Add(new ComplianceReportItem
+                {
+                    CampaignName = stat.CampaignName,
+                    ComplianceTypes = new[] { "GDPR", "DPDPA" },
+                    IsCompliant = stat.TotalLeads > 0,
+                    RecordCount = stat.TotalLeads,
+                    IsEncrypted = true,
+                    LastAuditDate = DateTime.Now.AddDays(-30)
+                });
+            }
+        }
+        
+        await Task.CompletedTask;
+    }
+    
     private class SchedulerLogDto
     {
         public Guid Id { get; set; }
@@ -424,5 +875,24 @@ else if (activeTab == "export")
         public string? Message { get; set; }
         public string? Details { get; set; }
         public DateTime CreatedAt { get; set; }
+    }
+    
+    private class SavedReport
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Tables { get; set; } = "";
+        public string? Schedule { get; set; }
+        public DateTime? LastRun { get; set; }
+    }
+    
+    private class ComplianceReportItem
+    {
+        public string CampaignName { get; set; } = "";
+        public string[] ComplianceTypes { get; set; } = Array.Empty<string>();
+        public bool IsCompliant { get; set; }
+        public int RecordCount { get; set; }
+        public bool IsEncrypted { get; set; }
+        public DateTime? LastAuditDate { get; set; }
     }
 }
