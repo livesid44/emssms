@@ -23,6 +23,8 @@ public class CampaignDbContext : DbContext
     public DbSet<SchedulerLog> SchedulerLogs => Set<SchedulerLog>();
     public DbSet<CampaignDisposition> CampaignDispositions => Set<CampaignDisposition>();
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
+    public DbSet<SmtpSettings> SmtpSettings => Set<SmtpSettings>();
+    public DbSet<SavedReport> SavedReports => Set<SavedReport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

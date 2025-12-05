@@ -206,6 +206,27 @@
                         @if (!isEditing)
                         {
                             <hr />
+                            <h6><i class="bi bi-person-badge me-2"></i>Tenant Admin User</h6>
+                            <div class="alert alert-info small">
+                                <i class="bi bi-info-circle me-2"></i>
+                                This user will be automatically created as a SubAdmin for this tenant with a temporary password.
+                            </div>
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin First Name *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminFirstName" placeholder="John" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin Last Name *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminLastName" placeholder="Doe" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin Email *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminEmail" type="email" placeholder="admin@company.com" />
+                                </div>
+                            </div>
+                            
+                            <hr />
                             <h6><i class="bi bi-key me-2"></i>License Configuration</h6>
                             <div class="row">
                                 <div class="col-md-4 mb-3">

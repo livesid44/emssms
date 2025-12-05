@@ -82,3 +82,68 @@ END
 GO
 
 PRINT 'Migration completed successfully!';
+GO
+
+-- =============================================
+-- Users Table - Add MustChangePassword column
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Users') AND name = 'MustChangePassword')
+BEGIN
+    ALTER TABLE [Users] ADD [MustChangePassword] BIT NOT NULL DEFAULT 0;
+    PRINT 'Added MustChangePassword column to Users';
+END
+GO
+
+-- =============================================
+-- SmtpSettings Table - Create if not exists
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'SmtpSettings')
+BEGIN
+    CREATE TABLE [SmtpSettings] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [ProjectId] UNIQUEIDENTIFIER NOT NULL,
+        [Host] NVARCHAR(255) NOT NULL,
+        [Port] INT NOT NULL DEFAULT 587,
+        [Username] NVARCHAR(255) NULL,
+        [Password] NVARCHAR(255) NULL,
+        [EnableSsl] BIT NOT NULL DEFAULT 1,
+        [FromEmail] NVARCHAR(255) NULL,
+        [FromName] NVARCHAR(255) NULL,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [UpdatedAt] DATETIME2 NULL
+    );
+    PRINT 'Created SmtpSettings table';
+END
+GO
+
+-- =============================================
+-- SavedReports Table - Create if not exists
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'SavedReports')
+BEGIN
+    CREATE TABLE [SavedReports] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [UserId] UNIQUEIDENTIFIER NOT NULL,
+        [ProjectId] UNIQUEIDENTIFIER NOT NULL,
+        [Name] NVARCHAR(255) NOT NULL,
+        [Description] NVARCHAR(500) NULL,
+        [Configuration] NVARCHAR(MAX) NULL DEFAULT '{}',
+        [SelectedTables] NVARCHAR(1000) NULL,
+        [SelectedColumns] NVARCHAR(MAX) NULL DEFAULT '{}',
+        [Filters] NVARCHAR(MAX) NULL DEFAULT '{}',
+        [ScheduleEnabled] BIT NOT NULL DEFAULT 0,
+        [ScheduleFrequency] NVARCHAR(50) NULL,
+        [ScheduleEmails] NVARCHAR(1000) NULL,
+        [NextRunAt] DATETIME2 NULL,
+        [LastRunAt] DATETIME2 NULL,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [UpdatedAt] DATETIME2 NULL
+    );
+    PRINT 'Created SavedReports table';
+END
+GO
+
+PRINT 'All migrations completed successfully!';

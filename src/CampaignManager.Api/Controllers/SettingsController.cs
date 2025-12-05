@@ -1,0 +1,268 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using CampaignManager.Data.Repositories;
+using CampaignManager.Shared.Models;
+using System.Security.Claims;
+
+namespace CampaignManager.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public class SettingsController : ControllerBase
+{
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<SettingsController> _logger;
+
+    public SettingsController(IUnitOfWork unitOfWork, ILogger<SettingsController> logger)
+    {
+        _unitOfWork = unitOfWork;
+        _logger = logger;
+    }
+
+    private Guid GetCurrentProjectId()
+    {
+        if (Request.Headers.TryGetValue("X-Project-Id", out var headerProjectId) &&
+            Guid.TryParse(headerProjectId.FirstOrDefault(), out var parsedHeaderId))
+        {
+            return parsedHeaderId;
+        }
+
+        var projectClaim = User.FindFirst("ProjectId")?.Value;
+        return Guid.TryParse(projectClaim, out var projectId) ? projectId : Guid.Empty;
+    }
+
+    // GET: api/settings/templates
+    [HttpGet("templates")]
+    public async Task<ActionResult<IEnumerable<EmailTemplate>>> GetTemplates()
+    {
+        try
+        {
+            var projectId = GetCurrentProjectId();
+            var templates = await _unitOfWork.Repository<EmailTemplate>().FindAsync(t => t.ProjectId == projectId || t.ProjectId == Guid.Empty);
+            return Ok(templates);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting email templates");
+            return StatusCode(500, "Error retrieving templates");
+        }
+    }
+
+    // GET: api/settings/templates/{id}
+    [HttpGet("templates/{id}")]
+    public async Task<ActionResult<EmailTemplate>> GetTemplate(Guid id)
+    {
+        try
+        {
+            var template = await _unitOfWork.Repository<EmailTemplate>().GetByIdAsync(id);
+            if (template == null)
+                return NotFound();
+
+            return Ok(template);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting email template {Id}", id);
+            return StatusCode(500, "Error retrieving template");
+        }
+    }
+
+    // POST: api/settings/templates
+    [HttpPost("templates")]
+    public async Task<ActionResult<EmailTemplate>> CreateTemplate([FromBody] EmailTemplate template)
+    {
+        try
+        {
+            if (template.Id == Guid.Empty)
+                template.Id = Guid.NewGuid();
+            
+            template.ProjectId = GetCurrentProjectId();
+            template.CreatedAt = DateTime.UtcNow;
+
+            await _unitOfWork.Repository<EmailTemplate>().AddAsync(template);
+            await _unitOfWork.SaveChangesAsync();
+
+            return CreatedAtAction(nameof(GetTemplate), new { id = template.Id }, template);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error creating email template");
+            return StatusCode(500, "Error creating template");
+        }
+    }
+
+    // PUT: api/settings/templates/{id}
+    [HttpPut("templates/{id}")]
+    public async Task<ActionResult<EmailTemplate>> UpdateTemplate(Guid id, [FromBody] EmailTemplate template)
+    {
+        try
+        {
+            var existing = await _unitOfWork.Repository<EmailTemplate>().GetByIdAsync(id);
+            if (existing == null)
+                return NotFound();
+
+            existing.Name = template.Name;
+            existing.Subject = template.Subject;
+            existing.Body = template.Body;
+            existing.IsActive = template.IsActive;
+
+            _unitOfWork.Repository<EmailTemplate>().Update(existing);
+            await _unitOfWork.SaveChangesAsync();
+
+            return Ok(existing);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error updating email template {Id}", id);
+            return StatusCode(500, "Error updating template");
+        }
+    }
+
+    // DELETE: api/settings/templates/{id}
+    [HttpDelete("templates/{id}")]
+    public async Task<ActionResult> DeleteTemplate(Guid id)
+    {
+        try
+        {
+            var template = await _unitOfWork.Repository<EmailTemplate>().GetByIdAsync(id);
+            if (template == null)
+                return NotFound();
+
+            _unitOfWork.Repository<EmailTemplate>().Remove(template);
+            await _unitOfWork.SaveChangesAsync();
+
+            return NoContent();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error deleting email template {Id}", id);
+            return StatusCode(500, "Error deleting template");
+        }
+    }
+
+    // GET: api/settings/smtp
+    [HttpGet("smtp")]
+    public async Task<ActionResult<SmtpSettings>> GetSmtpSettings()
+    {
+        try
+        {
+            var projectId = GetCurrentProjectId();
+            var settings = await _unitOfWork.Repository<SmtpSettings>().FirstOrDefaultAsync(s => s.ProjectId == projectId);
+            return Ok(settings ?? new SmtpSettings { ProjectId = projectId });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting SMTP settings");
+            return StatusCode(500, "Error retrieving SMTP settings");
+        }
+    }
+
+    // POST: api/settings/smtp
+    [HttpPost("smtp")]
+    public async Task<ActionResult<SmtpSettings>> SaveSmtpSettings([FromBody] SmtpSettings settings)
+    {
+        try
+        {
+            var projectId = GetCurrentProjectId();
+            var existing = await _unitOfWork.Repository<SmtpSettings>().FirstOrDefaultAsync(s => s.ProjectId == projectId);
+
+            if (existing == null)
+            {
+                settings.Id = Guid.NewGuid();
+                settings.ProjectId = projectId;
+                settings.CreatedAt = DateTime.UtcNow;
+                await _unitOfWork.Repository<SmtpSettings>().AddAsync(settings);
+            }
+            else
+            {
+                existing.Host = settings.Host;
+                existing.Port = settings.Port;
+                existing.Username = settings.Username;
+                existing.Password = settings.Password;
+                existing.EnableSsl = settings.EnableSsl;
+                existing.FromEmail = settings.FromEmail;
+                existing.FromName = settings.FromName;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _unitOfWork.Repository<SmtpSettings>().Update(existing);
+            }
+
+            await _unitOfWork.SaveChangesAsync();
+            return Ok(existing ?? settings);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving SMTP settings");
+            return StatusCode(500, "Error saving SMTP settings");
+        }
+    }
+
+    // GET: api/settings/saved-reports
+    [HttpGet("saved-reports")]
+    public async Task<ActionResult<IEnumerable<SavedReport>>> GetSavedReports()
+    {
+        try
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId) || !Guid.TryParse(userId, out var userGuid))
+                return BadRequest("Invalid user");
+
+            var reports = await _unitOfWork.Repository<SavedReport>().FindAsync(r => r.UserId == userGuid);
+            return Ok(reports);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting saved reports");
+            return StatusCode(500, "Error retrieving saved reports");
+        }
+    }
+
+    // POST: api/settings/saved-reports
+    [HttpPost("saved-reports")]
+    public async Task<ActionResult<SavedReport>> SaveReport([FromBody] SavedReport report)
+    {
+        try
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId) || !Guid.TryParse(userId, out var userGuid))
+                return BadRequest("Invalid user");
+
+            report.Id = Guid.NewGuid();
+            report.UserId = userGuid;
+            report.ProjectId = GetCurrentProjectId();
+            report.CreatedAt = DateTime.UtcNow;
+
+            await _unitOfWork.Repository<SavedReport>().AddAsync(report);
+            await _unitOfWork.SaveChangesAsync();
+
+            return CreatedAtAction(nameof(GetSavedReports), new { id = report.Id }, report);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving report");
+            return StatusCode(500, "Error saving report");
+        }
+    }
+
+    // DELETE: api/settings/saved-reports/{id}
+    [HttpDelete("saved-reports/{id}")]
+    public async Task<ActionResult> DeleteSavedReport(Guid id)
+    {
+        try
+        {
+            var report = await _unitOfWork.Repository<SavedReport>().GetByIdAsync(id);
+            if (report == null)
+                return NotFound();
+
+            _unitOfWork.Repository<SavedReport>().Remove(report);
+            await _unitOfWork.SaveChangesAsync();
+
+            return NoContent();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error deleting saved report {Id}", id);
+            return StatusCode(500, "Error deleting report");
+        }
+    }
+}

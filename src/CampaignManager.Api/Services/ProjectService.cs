@@ -62,11 +62,35 @@ public class ProjectService : IProjectService
 
     public async Task<ApiResponse<ProjectDto>> CreateProjectAsync(CreateProjectRequest request)
     {
+        // Validate admin email is provided
+        if (string.IsNullOrWhiteSpace(request.AdminEmail))
+        {
+            return ApiResponse<ProjectDto>.ErrorResponse("Admin email is required for project creation");
+        }
+
+        // Check if admin email already exists
+        var existingUser = await _unitOfWork.Repository<User>()
+            .FirstOrDefaultAsync(u => u.Email == request.AdminEmail);
+        if (existingUser != null)
+        {
+            return ApiResponse<ProjectDto>.ErrorResponse($"Email {request.AdminEmail} is already registered");
+        }
+
         var project = new Project
         {
             Name = request.Name,
             Description = request.Description,
             IsActive = true,
+            TimeZoneId = request.TimeZoneId,
+            AuthenticationType = (AuthenticationType)request.AuthenticationType,
+            Enable2FA = request.Enable2FA,
+            ComplianceHipaa = request.ComplianceHipaa,
+            ComplianceGdpr = request.ComplianceGdpr,
+            ComplianceDpdpa = request.ComplianceDpdpa,
+            ComplianceNotes = request.ComplianceNotes,
+            EnableDataEncryption = request.EnableDataEncryption,
+            EncryptionKey = request.EncryptionKey,
+            EncryptionAlgorithm = request.EncryptionAlgorithm,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -84,11 +108,33 @@ public class ProjectService : IProjectService
         };
 
         await _unitOfWork.Repository<License>().AddAsync(license);
+
+        // Create SubAdmin user for this tenant
+        var tempPassword = GenerateTemporaryPassword();
+        var adminUser = new User
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            Email = request.AdminEmail,
+            FirstName = request.AdminFirstName ?? "Admin",
+            LastName = request.AdminLastName ?? "User",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(tempPassword),
+            Role = UserRole.SubAdmin,
+            IsActive = true,
+            MustChangePassword = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await _unitOfWork.Repository<User>().AddAsync(adminUser);
         await _unitOfWork.SaveChangesAsync();
 
         project.License = license;
 
-        return ApiResponse<ProjectDto>.SuccessResponse(MapToDto(project));
+        // TODO: Send welcome email to admin with temporary password
+        // The temporary password is: tempPassword
+
+        return ApiResponse<ProjectDto>.SuccessResponse(MapToDto(project), 
+            $"Project created successfully. Admin user created with email: {request.AdminEmail}. Temporary password: {tempPassword}");
     }
 
     public async Task<ApiResponse<ProjectDto>> UpdateProjectAsync(Guid id, UpdateProjectRequest request)
@@ -108,6 +154,20 @@ public class ProjectService : IProjectService
         if (request.Name != null) project.Name = request.Name;
         if (request.Description != null) project.Description = request.Description;
         if (request.IsActive.HasValue) project.IsActive = request.IsActive.Value;
+        if (request.TimeZoneId != null) project.TimeZoneId = request.TimeZoneId;
+        if (request.AuthenticationType.HasValue) project.AuthenticationType = (AuthenticationType)request.AuthenticationType.Value;
+        if (request.Enable2FA.HasValue) project.Enable2FA = request.Enable2FA.Value;
+        
+        // Compliance
+        if (request.ComplianceHipaa.HasValue) project.ComplianceHipaa = request.ComplianceHipaa.Value;
+        if (request.ComplianceGdpr.HasValue) project.ComplianceGdpr = request.ComplianceGdpr.Value;
+        if (request.ComplianceDpdpa.HasValue) project.ComplianceDpdpa = request.ComplianceDpdpa.Value;
+        if (request.ComplianceNotes != null) project.ComplianceNotes = request.ComplianceNotes;
+        
+        // Encryption
+        if (request.EnableDataEncryption.HasValue) project.EnableDataEncryption = request.EnableDataEncryption.Value;
+        if (request.EncryptionKey != null) project.EncryptionKey = request.EncryptionKey;
+        if (request.EncryptionAlgorithm != null) project.EncryptionAlgorithm = request.EncryptionAlgorithm;
 
         project.UpdatedAt = DateTime.UtcNow;
 
@@ -180,6 +240,14 @@ public class ProjectService : IProjectService
                $"{Guid.NewGuid():N}"[..8].ToUpper();
     }
 
+    private static string GenerateTemporaryPassword()
+    {
+        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%";
+        var random = new Random();
+        return new string(Enumerable.Repeat(chars, 12)
+            .Select(s => s[random.Next(s.Length)]).ToArray());
+    }
+
     private static ProjectDto MapToDto(Project project)
     {
         return new ProjectDto
@@ -188,6 +256,16 @@ public class ProjectService : IProjectService
             Name = project.Name,
             Description = project.Description,
             IsActive = project.IsActive,
+            TimeZoneId = project.TimeZoneId,
+            AuthenticationType = project.AuthenticationType,
+            Enable2FA = project.Enable2FA,
+            ComplianceHipaa = project.ComplianceHipaa,
+            ComplianceGdpr = project.ComplianceGdpr,
+            ComplianceDpdpa = project.ComplianceDpdpa,
+            ComplianceNotes = project.ComplianceNotes,
+            EnableDataEncryption = project.EnableDataEncryption,
+            EncryptionKey = project.EncryptionKey,
+            EncryptionAlgorithm = project.EncryptionAlgorithm,
             CreatedAt = project.CreatedAt,
             License = project.License != null ? MapLicenseToDto(project.License) : null,
             UserCount = project.Users?.Count ?? 0,

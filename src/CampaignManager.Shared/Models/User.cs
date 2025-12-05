@@ -49,6 +49,8 @@ public class User
 
     public bool IsOnline { get; set; } = false;
 
+    public bool MustChangePassword { get; set; } = false;
+
     public DateTime? LastLoginAt { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

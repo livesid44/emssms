@@ -54,6 +54,11 @@ public class CreateProjectRequest
     public int MaxCampaigns { get; set; }
     public DateTime LicenseExpiryDate { get; set; }
     
+    // Admin User for the tenant
+    public string AdminEmail { get; set; } = string.Empty;
+    public string AdminFirstName { get; set; } = string.Empty;
+    public string AdminLastName { get; set; } = string.Empty;
+    
     // Compliance
     public bool ComplianceHipaa { get; set; }
     public bool ComplianceGdpr { get; set; }
