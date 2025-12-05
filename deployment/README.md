@@ -8,6 +8,27 @@
 
 2. **SQL Server** - SQL Server instance with a database for the application
 
+## Database Migrations
+
+**IMPORTANT**: After updating to a new version, run any pending migrations before starting the application.
+
+### Running Migrations
+
+Use SQL Server Management Studio (SSMS) or sqlcmd to execute migration scripts:
+
+```powershell
+# Using sqlcmd (replace connection details)
+sqlcmd -S YOUR_SERVER\SQLEXPRESS -d CampaignManagerDB -U sa -P YOUR_PASSWORD -i deployment\migrations\002_add_encryption_compliance_columns.sql
+```
+
+Or open the migration file in SSMS and execute against your database.
+
+### Available Migrations
+
+| File | Description |
+|------|-------------|
+| `002_add_encryption_compliance_columns.sql` | Adds compliance (HIPAA, GDPR, DPDPA) and encryption fields to Projects and CampaignApiConfigs tables |
+
 ## Deployment Steps
 
 ### Option 1: Using the Batch Script (Recommended)
