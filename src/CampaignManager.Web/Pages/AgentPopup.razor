@@ -464,7 +464,7 @@ else if (lead != null)
                 return;
             }
             
-            await LoadLeadData(token);
+            await LoadLeadData();
         }
         catch (Exception ex)
         {
@@ -476,80 +476,46 @@ else if (lead != null)
         }
     }
 
-    private async Task LoadLeadData(string token)
+    private async Task LoadLeadData()
     {
-        using var httpClient = new System.Net.Http.HttpClient();
-        httpClient.BaseAddress = new Uri(Navigation.BaseUri.Replace("localhost:7110", "localhost:7123"));
-        httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+        // Use the injected ApiService which has the correct API base URL from appsettings.json
+        var leadResponse = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
         
-        // Load lead
-        var apiUrl = $"api/leads/{LeadId}";
-        var httpResponse = await httpClient.GetAsync(apiUrl);
-        var rawContent = await httpResponse.Content.ReadAsStringAsync();
-        
-        if (httpResponse.IsSuccessStatusCode && !string.IsNullOrEmpty(rawContent))
+        if (leadResponse?.Success == true && leadResponse.Data != null)
         {
-            var response = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<CampaignLeadDto>>(rawContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (response?.Success == true && response.Data != null)
+            lead = leadResponse.Data;
+            
+            if (!string.IsNullOrEmpty(lead.Data))
             {
-                lead = response.Data;
-                
-                if (!string.IsNullOrEmpty(lead.Data))
+                try
                 {
-                    try
-                    {
-                        leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
-                    }
-                    catch
-                    {
-                        leadData = new Dictionary<string, object?>();
-                    }
+                    leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
                 }
-                
-                // Load dispositions
-                var dispResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/dispositions");
-                if (dispResponse.IsSuccessStatusCode)
+                catch
                 {
-                    var dispContent = await dispResponse.Content.ReadAsStringAsync();
-                    var dispResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<DispositionDto>>>(dispContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    dispositions = dispResult?.Data;
-                }
-                
-                // Load history
-                var historyResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/leads/{LeadId}/history");
-                if (historyResponse.IsSuccessStatusCode)
-                {
-                    var historyContent = await historyResponse.Content.ReadAsStringAsync();
-                    var historyResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<LeadHistoryItem>>>(historyContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    history = historyResult?.Data;
-                }
-                
-                // Load templates
-                var templatesResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/templates");
-                if (templatesResponse.IsSuccessStatusCode)
-                {
-                    var templatesContent = await templatesResponse.Content.ReadAsStringAsync();
-                    var templatesResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<List<EmailTemplateDto>>>(templatesContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    templates = templatesResult?.Data;
-                }
-                
-                // Load script
-                var scriptResponse = await httpClient.GetAsync($"api/campaigns/{lead.CampaignId}/script");
-                if (scriptResponse.IsSuccessStatusCode)
-                {
-                    var scriptContent = await scriptResponse.Content.ReadAsStringAsync();
-                    var scriptResult = System.Text.Json.JsonSerializer.Deserialize<ApiResponse<string>>(scriptContent, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                    script = scriptResult?.Data;
+                    leadData = new Dictionary<string, object?>();
                 }
             }
-            else
-            {
-                errorMessage = $"API returned unsuccessful response.\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode}\nRaw Response:\n{rawContent}";
-            }
+            
+            // Load dispositions
+            var dispResult = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
+            dispositions = dispResult?.Data;
+            
+            // Load history
+            var historyResult = await ApiService.GetAsync<ApiResponse<List<LeadHistoryItem>>>($"campaigns/{lead.CampaignId}/leads/{LeadId}/history");
+            history = historyResult?.Data;
+            
+            // Load templates
+            var templatesResult = await ApiService.GetAsync<ApiResponse<List<EmailTemplateDto>>>($"campaigns/{lead.CampaignId}/templates");
+            templates = templatesResult?.Data;
+            
+            // Load script
+            var scriptResult = await ApiService.GetAsync<ApiResponse<string>>($"campaigns/{lead.CampaignId}/script");
+            script = scriptResult?.Data;
         }
         else
         {
-            errorMessage = $"API Error\n\nAPI URL: {httpClient.BaseAddress}{apiUrl}\nStatus: {httpResponse.StatusCode} ({(int)httpResponse.StatusCode})\nResponse:\n{rawContent}";
+            errorMessage = leadResponse?.Message ?? $"Lead not found with ID: {LeadId}";
         }
     }
     
@@ -603,11 +569,7 @@ else if (lead != null)
                 saveSuccess = true;
                 
                 // Reload history
-                var token = await LocalStorage.GetItemAsync<string>("authToken");
-                if (!string.IsNullOrEmpty(token))
-                {
-                    await LoadLeadData(token);
-                }
+                await LoadLeadData();
             }
             else
             {
