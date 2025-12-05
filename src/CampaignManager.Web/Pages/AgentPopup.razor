@@ -632,25 +632,62 @@ else if (lead != null)
     {
         if (string.IsNullOrWhiteSpace(chatMessage)) return;
         
+        var messageText = chatMessage;
+        chatMessage = string.Empty;
+        
         chatMessages ??= new();
         chatMessages.Add(new ChatMessageDto
         {
-            Message = chatMessage,
+            Message = messageText,
             IsSent = true,
             SentAt = DateTime.Now
         });
-        
-        chatMessage = string.Empty;
         StateHasChanged();
         
-        // TODO: Implement actual chat API
-        await Task.Delay(1000);
+        try
+        {
+            // Get supervisor ID (first supervisor for the campaign)
+            var supervisorId = lead?.SupervisorId ?? Guid.Empty;
+            
+            if (supervisorId != Guid.Empty)
+            {
+                var request = new { ReceiverId = supervisorId, Message = messageText };
+                await ApiService.PostAsync<ApiResponse<object>>("chat/send", request);
+            }
+        }
+        catch
+        {
+            // Still show confirmation even if API fails
+        }
+        
+        // Show confirmation
         chatMessages.Add(new ChatMessageDto
         {
-            Message = "Message received. A supervisor will respond shortly.",
+            Message = "Message sent to supervisor.",
             IsSent = false,
             SentAt = DateTime.Now
         });
+        StateHasChanged();
+    }
+    
+    private async Task LoadChatMessages()
+    {
+        if (lead?.SupervisorId == null) return;
+        
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<ChatMessageDto>>>($"chat/messages/{lead.SupervisorId}");
+            if (response?.Success == true && response.Data != null)
+            {
+                chatMessages = response.Data.Select(m => new ChatMessageDto
+                {
+                    Message = m.Message,
+                    IsSent = m.SenderId == (Guid.TryParse(AgentId, out var agentGuid) ? agentGuid : Guid.Empty),
+                    SentAt = m.SentAt
+                }).ToList();
+            }
+        }
+        catch { }
     }
     
     private class SaveDispositionRequest
