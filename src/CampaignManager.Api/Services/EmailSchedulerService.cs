@@ -189,7 +189,7 @@ public class EmailSchedulerService : BackgroundService
                 if (!string.IsNullOrEmpty(leadEmail) && dncSet.Contains(leadEmail.ToLowerInvariant()))
                 {
                     lead.EmailStatus = LeadEmailStatus.Failed;
-                    lead.DispositionNotes = "Marked as DNC - email address in Do Not Contact list";
+                    lead.Status = LeadStatus.Closed;
                     unitOfWork.Repository<CampaignLead>().Update(lead);
                     await unitOfWork.SaveChangesAsync();
                     
@@ -199,9 +199,9 @@ public class EmailSchedulerService : BackgroundService
                         Id = Guid.NewGuid(),
                         CampaignId = lead.CampaignId,
                         LeadId = lead.Id,
-                        LogType = SchedulerLogType.Other,
+                        LogType = SchedulerLogType.EmailFailed,
                         Channel = "Email",
-                        Status = "Skipped",
+                        Status = "DNC",
                         Message = $"Lead {lead.Id.ToString().Substring(0,8)}... skipped - email {leadEmail} is in DNC list",
                         CreatedAt = DateTime.UtcNow
                     };

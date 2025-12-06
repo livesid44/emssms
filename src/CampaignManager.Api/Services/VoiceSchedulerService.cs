@@ -171,7 +171,7 @@ public class VoiceSchedulerService : BackgroundService
                 if (!string.IsNullOrEmpty(phoneNumber) && dncSet.Contains(phoneNumber.ToLowerInvariant()))
                 {
                     lead.CallStatus = LeadCallStatus.DNC;
-                    lead.DispositionNotes = "Marked as DNC - phone number in Do Not Call list";
+                    lead.Status = LeadStatus.Closed;
                     unitOfWork.Repository<CampaignLead>().Update(lead);
                     await unitOfWork.SaveChangesAsync();
                     
@@ -180,9 +180,9 @@ public class VoiceSchedulerService : BackgroundService
                     {
                         Id = Guid.NewGuid(),
                         CampaignId = lead.CampaignId,
-                        LogType = SchedulerLogType.Other,
+                        LogType = SchedulerLogType.CallFailed,
                         Channel = "Voice",
-                        Status = "Skipped",
+                        Status = "DNC",
                         Message = $"Lead {lead.Id.ToString().Substring(0,8)}... skipped - phone number {phoneNumber} is in DNC list",
                         CreatedAt = DateTime.UtcNow
                     };

@@ -85,9 +85,9 @@ public class ReportsController : ControllerBase
                     {
                         ["Campaigns.Name"] = c.Name,
                         ["Campaigns.Status"] = c.Status.ToString(),
-                        ["Campaigns.StartDate"] = c.StartDate,
-                        ["Campaigns.EndDate"] = c.EndDate,
-                        ["Campaigns.LeadCount"] = c.LeadCount,
+                        ["Campaigns.Description"] = c.Description,
+                        ["Campaigns.Channels"] = c.Channels.ToString(),
+                        ["Campaigns.IsSchedulerEnabled"] = c.IsSchedulerEnabled,
                         ["Campaigns.CreatedAt"] = c.CreatedAt
                     };
                     result.Rows.Add(row);
@@ -122,7 +122,7 @@ public class ReportsController : ControllerBase
                         ["Leads.Data"] = l.Data,
                         ["Leads.CallStatus"] = l.CallStatus.ToString(),
                         ["Leads.EmailStatus"] = l.EmailStatus.ToString(),
-                        ["Leads.Disposition"] = l.Disposition,
+                        ["Leads.Status"] = l.Status.ToString(),
                         ["Leads.CreatedAt"] = l.CreatedAt,
                         ["Leads.CallAttempts"] = l.CallAttempts,
                         ["Leads.EmailAttempts"] = l.EmailAttempts
@@ -140,9 +140,10 @@ public class ReportsController : ControllerBase
                     var row = new Dictionary<string, object?>
                     {
                         ["Dispositions.Name"] = d.Name,
-                        ["Dispositions.Description"] = d.Description,
-                        ["Dispositions.IsPositive"] = d.IsPositive,
-                        ["Dispositions.IsFinal"] = d.IsFinal
+                        ["Dispositions.Code"] = d.Code,
+                        ["Dispositions.IsQualified"] = d.IsQualified,
+                        ["Dispositions.RequiresCallback"] = d.RequiresCallback,
+                        ["Dispositions.IsActive"] = d.IsActive
                     };
                     result.Rows.Add(row);
                 }
@@ -230,9 +231,9 @@ public class ReportsController : ControllerBase
     {
         return tableName switch
         {
-            "Campaigns" => new List<string> { "Name", "Status", "StartDate", "EndDate", "LeadCount", "CreatedAt" },
-            "Leads" => new List<string> { "Id", "Data", "CallStatus", "EmailStatus", "Disposition", "CreatedAt", "CallAttempts", "EmailAttempts" },
-            "Dispositions" => new List<string> { "Name", "Description", "IsPositive", "IsFinal" },
+            "Campaigns" => new List<string> { "Name", "Status", "Description", "Channels", "IsSchedulerEnabled", "CreatedAt" },
+            "Leads" => new List<string> { "Id", "Data", "CallStatus", "EmailStatus", "Status", "CreatedAt", "CallAttempts", "EmailAttempts" },
+            "Dispositions" => new List<string> { "Name", "Code", "IsQualified", "RequiresCallback", "IsActive" },
             "Users" => new List<string> { "Email", "FirstName", "LastName", "Role", "IsActive", "CreatedAt", "LastLoginAt" },
             "SchedulerLogs" => new List<string> { "LogType", "Channel", "Status", "Message", "CreatedAt" },
             _ => new List<string>()
