@@ -253,3 +253,24 @@ END
 GO
 
 PRINT 'DNC, Audit Log, and Dispositions migrations completed successfully!';
+GO
+
+-- =============================================
+-- EmailTemplates Table - Add ProjectId and TemplateType columns
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'ProjectId')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [ProjectId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Added ProjectId column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'TemplateType')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [TemplateType] NVARCHAR(100) NULL;
+    PRINT 'Added TemplateType column to EmailTemplates';
+END
+GO
+
+PRINT 'EmailTemplates migration completed successfully!';
