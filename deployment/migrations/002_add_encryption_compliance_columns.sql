@@ -423,3 +423,41 @@ UPDATE [EmailTemplates] SET [Body] = '' WHERE [Body] IS NULL;
 GO
 
 PRINT 'EmailTemplates migration completed successfully!';
+
+-- =============================================
+-- CampaignApiConfigs Table - Add DialerMode column
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignApiConfigs') AND name = 'DialerMode')
+BEGIN
+    ALTER TABLE [CampaignApiConfigs] ADD [DialerMode] NVARCHAR(20) NULL DEFAULT 'Manual';
+    PRINT 'Added DialerMode column to CampaignApiConfigs';
+END
+GO
+
+-- =============================================
+-- CampaignStrategies Table - Add Working Window columns
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignStrategies') AND name = 'WorkingWindowStart')
+BEGIN
+    ALTER TABLE [CampaignStrategies] ADD [WorkingWindowStart] TIME NULL;
+    PRINT 'Added WorkingWindowStart column to CampaignStrategies';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignStrategies') AND name = 'WorkingWindowEnd')
+BEGIN
+    ALTER TABLE [CampaignStrategies] ADD [WorkingWindowEnd] TIME NULL;
+    PRINT 'Added WorkingWindowEnd column to CampaignStrategies';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignStrategies') AND name = 'AutoStartScheduler')
+BEGIN
+    ALTER TABLE [CampaignStrategies] ADD [AutoStartScheduler] BIT NOT NULL DEFAULT 1;
+    PRINT 'Added AutoStartScheduler column to CampaignStrategies';
+END
+GO
+
+PRINT 'DialerMode and Working Window columns migration completed!';

@@ -261,8 +261,12 @@ public class CampaignService : ICampaignService
         if (request.VoiceRequestTemplate != null) config.VoiceRequestTemplate = request.VoiceRequestTemplate;
         if (request.VoiceHttpMethod != null) config.VoiceHttpMethod = request.VoiceHttpMethod;
         if (request.VoiceHeaders != null) config.VoiceHeaders = request.VoiceHeaders;
+        if (request.DialerMode != null) config.DialerMode = request.DialerMode;
         if (request.ParameterMappings != null) config.ParameterMappings = request.ParameterMappings;
         if (request.TokenGenerationConfig != null) config.TokenGenerationConfig = request.TokenGenerationConfig;
+        if (request.EnableDeliveryEncryption.HasValue) config.EnableDeliveryEncryption = request.EnableDeliveryEncryption.Value;
+        if (request.EncryptedFields != null) config.EncryptedFields = request.EncryptedFields;
+        if (request.EncryptEntirePayload.HasValue) config.EncryptEntirePayload = request.EncryptEntirePayload.Value;
 
         config.UpdatedAt = DateTime.UtcNow;
 
@@ -300,6 +304,9 @@ public class CampaignService : ICampaignService
         if (request.CallRetryIntervalMinutes.HasValue) strategy.CallRetryIntervalMinutes = request.CallRetryIntervalMinutes.Value;
         if (request.CallStartTime.HasValue) strategy.CallStartTime = request.CallStartTime.Value;
         if (request.CallEndTime.HasValue) strategy.CallEndTime = request.CallEndTime.Value;
+        if (request.WorkingWindowStart.HasValue) strategy.WorkingWindowStart = request.WorkingWindowStart.Value;
+        if (request.WorkingWindowEnd.HasValue) strategy.WorkingWindowEnd = request.WorkingWindowEnd.Value;
+        if (request.AutoStartScheduler.HasValue) strategy.AutoStartScheduler = request.AutoStartScheduler.Value;
         if (request.WorkingDays != null) strategy.WorkingDays = request.WorkingDays;
         if (request.StrategyRulesJson != null) strategy.StrategyRulesJson = request.StrategyRulesJson;
         
@@ -386,8 +393,12 @@ public class CampaignService : ICampaignService
             VoiceRequestTemplate = config.VoiceRequestTemplate,
             VoiceHttpMethod = config.VoiceHttpMethod,
             VoiceHeaders = config.VoiceHeaders,
+            DialerMode = config.DialerMode,
             ParameterMappings = config.ParameterMappings,
-            TokenGenerationConfig = config.TokenGenerationConfig
+            TokenGenerationConfig = config.TokenGenerationConfig,
+            EnableDeliveryEncryption = config.EnableDeliveryEncryption,
+            EncryptedFields = config.EncryptedFields,
+            EncryptEntirePayload = config.EncryptEntirePayload
         };
     }
 
@@ -402,6 +413,9 @@ public class CampaignService : ICampaignService
             CallRetryIntervalMinutes = strategy.CallRetryIntervalMinutes,
             CallStartTime = strategy.CallStartTime,
             CallEndTime = strategy.CallEndTime,
+            WorkingWindowStart = strategy.WorkingWindowStart,
+            WorkingWindowEnd = strategy.WorkingWindowEnd,
+            AutoStartScheduler = strategy.AutoStartScheduler,
             WorkingDays = strategy.WorkingDays,
             StrategyRulesJson = strategy.StrategyRulesJson,
             ChannelSequence = strategy.ChannelSequence,

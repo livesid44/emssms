@@ -245,7 +245,16 @@ else if (campaign != null)
                             <hr />
                             <EditForm Model="@apiConfig" OnValidSubmit="SaveApiConfig">
                                 <div class="row">
-                                    <div class="col-md-8 mb-3">
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">Dialer Mode</label>
+                                        <InputSelect class="form-select" @bind-Value="apiConfig.DialerMode">
+                                            <option value="Manual">Manual</option>
+                                            <option value="Predictive">Predictive</option>
+                                            <option value="Progressive">Progressive</option>
+                                        </InputSelect>
+                                        <small class="text-muted">Select the dialing strategy</small>
+                                    </div>
+                                    <div class="col-md-4 mb-3">
                                         <label class="form-label">API Endpoint</label>
                                         <InputText class="form-control" @bind-Value="apiConfig.WebExApiEndpoint" placeholder="https://api.wxcc-us1.cisco.com/v1/tasks" />
                                     </div>
@@ -351,6 +360,35 @@ else if (campaign != null)
                             <hr />
                         }
                         
+                        <h6 class="text-muted mb-3"><i class="bi bi-clock me-2"></i>Working Window</h6>
+                        <div class="row mb-4">
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">Window Start Time</label>
+                                <input type="time" class="form-control" value="@workingWindowStartStr" @onchange="OnWorkingWindowStartChanged" />
+                                <small class="text-muted">Scheduler starts at this time</small>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">Window End Time</label>
+                                <input type="time" class="form-control" value="@workingWindowEndStr" @onchange="OnWorkingWindowEndChanged" />
+                                <small class="text-muted">Scheduler stops at this time</small>
+                            </div>
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">Working Days</label>
+                                <InputText class="form-control" @bind-Value="strategy.WorkingDays" placeholder="Mon,Tue,Wed,Thu,Fri" />
+                                <small class="text-muted">Days scheduler runs</small>
+                            </div>
+                            <div class="col-md-3 mb-3 d-flex align-items-end">
+                                <div class="form-check form-switch">
+                                    <input type="checkbox" class="form-check-input" id="autoStartScheduler" checked="@autoStartScheduler" @onchange="OnAutoStartChanged" />
+                                    <label class="form-check-label" for="autoStartScheduler">
+                                        <strong>Auto-Start in Window</strong>
+                                        <small class="text-muted d-block">Scheduler starts automatically within working window</small>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <hr />
+                        
                         <h6 class="text-muted mb-3"><i class="bi bi-repeat me-2"></i>Retry Settings</h6>
                         <div class="row">
                             @if (HasChannel(ChannelType.Email))
@@ -375,10 +413,6 @@ else if (campaign != null)
                                     <InputNumber class="form-control" @bind-Value="strategy.CallRetryIntervalMinutes" />
                                 </div>
                             }
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label">Working Days</label>
-                                <InputText class="form-control" @bind-Value="strategy.WorkingDays" placeholder="Mon,Tue,Wed,Thu,Fri" />
-                            </div>
                         </div>
                         <button type="submit" class="btn btn-success">Save Strategy</button>
                     </EditForm>
@@ -640,6 +674,28 @@ else if (campaign != null)
     private string? successMessage;
     private string? errorMessage;
     
+    // Working Window helpers for time inputs
+    private string workingWindowStartStr => strategy.WorkingWindowStart?.ToString(@"hh\:mm") ?? "09:00";
+    private string workingWindowEndStr => strategy.WorkingWindowEnd?.ToString(@"hh\:mm") ?? "18:00";
+    private bool autoStartScheduler => strategy.AutoStartScheduler ?? true;
+    
+    private void OnWorkingWindowStartChanged(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var ts))
+            strategy.WorkingWindowStart = ts;
+    }
+    
+    private void OnWorkingWindowEndChanged(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var ts))
+            strategy.WorkingWindowEnd = ts;
+    }
+    
+    private void OnAutoStartChanged(ChangeEventArgs e)
+    {
+        strategy.AutoStartScheduler = e.Value is bool b ? b : bool.TryParse(e.Value?.ToString(), out var parsed) && parsed;
+    }
+    
     // Test Email Modal
     private bool showTestEmailModal = false;
     private string testEmailAddress = "";
@@ -683,7 +739,14 @@ else if (campaign != null)
                     WebExApiEndpoint = campaign.ApiConfig.WebExApiEndpoint,
                     WebExAuthToken = campaign.ApiConfig.WebExAuthToken,
                     WebExCurl = campaign.ApiConfig.WebExCurl,
-                    ParameterMappings = campaign.ApiConfig.ParameterMappings
+                    VoiceRequestTemplate = campaign.ApiConfig.VoiceRequestTemplate,
+                    VoiceHttpMethod = campaign.ApiConfig.VoiceHttpMethod ?? "POST",
+                    VoiceHeaders = campaign.ApiConfig.VoiceHeaders,
+                    DialerMode = campaign.ApiConfig.DialerMode ?? "Manual",
+                    ParameterMappings = campaign.ApiConfig.ParameterMappings,
+                    EnableDeliveryEncryption = campaign.ApiConfig.EnableDeliveryEncryption,
+                    EncryptedFields = campaign.ApiConfig.EncryptedFields,
+                    EncryptEntirePayload = campaign.ApiConfig.EncryptEntirePayload
                 };
             }
             if (campaign?.Strategy != null)
@@ -697,7 +760,12 @@ else if (campaign != null)
                     WorkingDays = campaign.Strategy.WorkingDays,
                     ChannelSequence = campaign.Strategy.ChannelSequence ?? "Both",
                     DelayAfterUploadMinutes = campaign.Strategy.DelayAfterUploadMinutes,
-                    DelayBetweenChannelsMinutes = campaign.Strategy.DelayBetweenChannelsMinutes
+                    DelayBetweenChannelsMinutes = campaign.Strategy.DelayBetweenChannelsMinutes,
+                    WorkingWindowStart = campaign.Strategy.WorkingWindowStart,
+                    WorkingWindowEnd = campaign.Strategy.WorkingWindowEnd,
+                    AutoStartScheduler = campaign.Strategy.AutoStartScheduler,
+                    CallStartTime = campaign.Strategy.CallStartTime,
+                    CallEndTime = campaign.Strategy.CallEndTime
                 };
             }
         }

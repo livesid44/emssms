@@ -90,6 +90,7 @@ public class CampaignApiConfigDto
     public string? VoiceRequestTemplate { get; set; }
     public string? VoiceHttpMethod { get; set; }
     public string? VoiceHeaders { get; set; }
+    public string? DialerMode { get; set; } // Manual, Predictive, Progressive
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
     
@@ -113,6 +114,7 @@ public class UpdateApiConfigRequest
     public string? VoiceRequestTemplate { get; set; }
     public string? VoiceHttpMethod { get; set; }
     public string? VoiceHeaders { get; set; }
+    public string? DialerMode { get; set; } // Manual, Predictive, Progressive
     public string? ParameterMappings { get; set; }
     public string? TokenGenerationConfig { get; set; }
     
@@ -131,6 +133,9 @@ public class CampaignStrategyDto
     public int CallRetryIntervalMinutes { get; set; }
     public TimeSpan? CallStartTime { get; set; }
     public TimeSpan? CallEndTime { get; set; }
+    public TimeSpan? WorkingWindowStart { get; set; }
+    public TimeSpan? WorkingWindowEnd { get; set; }
+    public bool AutoStartScheduler { get; set; } = true;
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
     
@@ -148,6 +153,9 @@ public class UpdateStrategyRequest
     public int? CallRetryIntervalMinutes { get; set; }
     public TimeSpan? CallStartTime { get; set; }
     public TimeSpan? CallEndTime { get; set; }
+    public TimeSpan? WorkingWindowStart { get; set; }
+    public TimeSpan? WorkingWindowEnd { get; set; }
+    public bool? AutoStartScheduler { get; set; }
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
     

@@ -34,6 +34,22 @@ public class CampaignStrategy
     public TimeSpan? CallStartTime { get; set; }
     public TimeSpan? CallEndTime { get; set; }
 
+    // Working Window - Scheduler auto-start/stop settings
+    /// <summary>
+    /// Start time of working window (when scheduler should auto-start)
+    /// </summary>
+    public TimeSpan? WorkingWindowStart { get; set; }
+    
+    /// <summary>
+    /// End time of working window (when scheduler should auto-stop)
+    /// </summary>
+    public TimeSpan? WorkingWindowEnd { get; set; }
+    
+    /// <summary>
+    /// When true, scheduler will auto-start within working window
+    /// </summary>
+    public bool AutoStartScheduler { get; set; } = true;
+
     // Days of week for scheduling (stored as comma-separated: "Mon,Tue,Wed")
     [MaxLength(100)]
     public string? WorkingDays { get; set; }

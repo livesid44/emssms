@@ -63,6 +63,12 @@ public class CampaignApiConfig
     /// Additional headers for voice API as JSON object
     /// </summary>
     public string? VoiceHeaders { get; set; }
+    
+    /// <summary>
+    /// Dialer mode for voice campaigns: Manual, Predictive, Progressive
+    /// </summary>
+    [MaxLength(20)]
+    public string? DialerMode { get; set; } = "Manual";
 
     // JSON parameter mappings stored as JSON string
     public string? ParameterMappings { get; set; }
