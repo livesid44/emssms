@@ -34,18 +34,51 @@ public class SettingsController : ControllerBase
 
     // GET: api/settings/templates
     [HttpGet("templates")]
-    public async Task<ActionResult<IEnumerable<EmailTemplate>>> GetTemplates()
+    public async Task<ActionResult> GetTemplates()
     {
         try
         {
             var projectId = GetCurrentProjectId();
-            var templates = await _unitOfWork.Repository<EmailTemplate>().FindAsync(t => t.ProjectId == projectId || t.ProjectId == null);
-            return Ok(templates);
+            Guid? projectIdNullable = projectId == Guid.Empty ? null : projectId;
+            
+            // Get all templates for this project or system-wide templates
+            List<EmailTemplate> templates;
+            if (projectIdNullable == null)
+            {
+                templates = (await _unitOfWork.Repository<EmailTemplate>()
+                    .FindAsync(t => t.ProjectId == null)).ToList();
+            }
+            else
+            {
+                templates = (await _unitOfWork.Repository<EmailTemplate>()
+                    .FindAsync(t => t.ProjectId == projectIdNullable || t.ProjectId == null)).ToList();
+            }
+            
+            // Map to SystemTemplatesDto format for frontend compatibility
+            var forgotPassword = templates.FirstOrDefault(t => t.TemplateType == "ForgotPassword");
+            var welcome = templates.FirstOrDefault(t => t.TemplateType == "Welcome");
+            var registration = templates.FirstOrDefault(t => t.TemplateType == "Registration");
+            var onboarding = templates.FirstOrDefault(t => t.TemplateType == "Onboarding");
+            
+            var result = new SystemTemplatesDto
+            {
+                ForgotPasswordSubject = forgotPassword?.Subject ?? "",
+                ForgotPasswordBody = forgotPassword?.Body ?? "",
+                WelcomeSubject = welcome?.Subject ?? "",
+                WelcomeBody = welcome?.Body ?? "",
+                RegistrationSubject = registration?.Subject ?? "",
+                RegistrationBody = registration?.Body ?? "",
+                OnboardingSubject = onboarding?.Subject ?? "",
+                OnboardingBody = onboarding?.Body ?? ""
+            };
+            
+            // Return in ApiResponse format
+            return Ok(new { success = true, data = result });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting email templates");
-            return StatusCode(500, "Error retrieving templates");
+            return StatusCode(500, new { success = false, message = "Error retrieving templates" });
         }
     }
 
