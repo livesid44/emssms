@@ -103,8 +103,18 @@ public class SettingsController : ControllerBase
         if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(body))
             return;
 
-        var existing = await _unitOfWork.Repository<EmailTemplate>()
-            .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.TemplateType == templateType);
+        // Handle null comparison properly - need to check both cases
+        EmailTemplate? existing;
+        if (projectId == null)
+        {
+            existing = await _unitOfWork.Repository<EmailTemplate>()
+                .FirstOrDefaultAsync(t => t.ProjectId == null && t.TemplateType == templateType);
+        }
+        else
+        {
+            existing = await _unitOfWork.Repository<EmailTemplate>()
+                .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.TemplateType == templateType);
+        }
 
         if (existing != null)
         {
@@ -119,6 +129,7 @@ public class SettingsController : ControllerBase
             {
                 Id = Guid.NewGuid(),
                 ProjectId = projectId,
+                CampaignId = null, // Explicitly set for system templates
                 Name = templateType,
                 TemplateType = templateType,
                 Subject = subject ?? "",
