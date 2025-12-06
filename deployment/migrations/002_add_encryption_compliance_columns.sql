@@ -210,4 +210,46 @@ BEGIN
 END
 GO
 
-PRINT 'DNC and Audit Log migrations completed successfully!';
+-- =============================================
+-- Default Master Dispositions
+-- =============================================
+
+-- Insert default dispositions if Dispositions table exists and is empty
+IF EXISTS (SELECT * FROM sys.tables WHERE name = 'Dispositions')
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM [Dispositions] WHERE [Code] = 'INTERESTED')
+    BEGIN
+        INSERT INTO [Dispositions] ([Id], [ProjectId], [Code], [Name], [ParentId], [IsQualified], [RequiresCallback], [DisplayOrder], [IsActive], [CreatedAt])
+        VALUES 
+        -- Positive Dispositions
+        (NEWID(), NULL, 'INTERESTED', 'Interested', NULL, 1, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'HOT_LEAD', 'Hot Lead', NULL, 1, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'QUALIFIED', 'Qualified Lead', NULL, 1, 0, 3, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'CALLBACK_SCHEDULED', 'Callback Scheduled', NULL, 1, 1, 4, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'APPOINTMENT_SET', 'Appointment Set', NULL, 1, 0, 5, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'SALE', 'Sale/Conversion', NULL, 1, 0, 6, 1, GETUTCDATE()),
+        
+        -- Neutral Dispositions
+        (NEWID(), NULL, 'NOT_AVAILABLE', 'Not Available', NULL, 0, 1, 10, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'VOICEMAIL', 'Left Voicemail', NULL, 0, 1, 11, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'NO_ANSWER', 'No Answer', NULL, 0, 1, 12, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'BUSY', 'Busy', NULL, 0, 1, 13, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'CALLBACK_REQUESTED', 'Callback Requested', NULL, 0, 1, 14, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'FOLLOW_UP', 'Follow Up Required', NULL, 0, 1, 15, 1, GETUTCDATE()),
+        
+        -- Negative Dispositions
+        (NEWID(), NULL, 'NOT_INTERESTED', 'Not Interested', NULL, 0, 0, 20, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'DNC', 'Do Not Call', NULL, 0, 0, 21, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'WRONG_NUMBER', 'Wrong Number', NULL, 0, 0, 22, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'DISCONNECTED', 'Disconnected', NULL, 0, 0, 23, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'DUPLICATE', 'Duplicate Lead', NULL, 0, 0, 24, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'DECEASED', 'Deceased', NULL, 0, 0, 25, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'LANGUAGE_BARRIER', 'Language Barrier', NULL, 0, 0, 26, 1, GETUTCDATE()),
+        (NEWID(), NULL, 'UNQUALIFIED', 'Unqualified', NULL, 0, 0, 27, 1, GETUTCDATE());
+        
+        PRINT 'Inserted default master dispositions';
+    END
+END
+GO
+
+PRINT 'DNC, Audit Log, and Dispositions migrations completed successfully!';

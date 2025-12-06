@@ -987,6 +987,68 @@ public class CampaignsController : ControllerBase
     }
 
     /// <summary>
+    /// Update an email template
+    /// </summary>
+    [HttpPut("{id:guid}/templates/{templateId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<EmailTemplateDto>>> UpdateTemplate(Guid id, Guid templateId, [FromBody] EmailTemplateDto dto)
+    {
+        var template = await _unitOfWork.Repository<EmailTemplate>()
+            .Query()
+            .FirstOrDefaultAsync(t => t.Id == templateId && t.CampaignId == id);
+
+        if (template == null)
+        {
+            return NotFound(ApiResponse<EmailTemplateDto>.ErrorResponse("Template not found"));
+        }
+
+        template.Name = dto.Name;
+        template.Subject = dto.Subject;
+        template.Body = dto.Body;
+        template.IsActive = dto.IsActive;
+        template.UpdatedAt = DateTime.UtcNow;
+
+        _unitOfWork.Repository<EmailTemplate>().Update(template);
+        await _unitOfWork.SaveChangesAsync();
+
+        var result = new EmailTemplateDto
+        {
+            Id = template.Id,
+            CampaignId = template.CampaignId ?? Guid.Empty,
+            Name = template.Name,
+            Subject = template.Subject,
+            Body = template.Body,
+            IsDefault = template.IsDefault,
+            IsActive = template.IsActive
+        };
+
+        return Ok(ApiResponse<EmailTemplateDto>.SuccessResponse(result));
+    }
+
+    /// <summary>
+    /// Set a template as default
+    /// </summary>
+    [HttpPost("{id:guid}/templates/{templateId:guid}/set-default")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<bool>>> SetDefaultTemplate(Guid id, Guid templateId)
+    {
+        // Get all templates for this campaign
+        var templates = await _unitOfWork.Repository<EmailTemplate>()
+            .FindAsync(t => t.CampaignId == id);
+
+        foreach (var t in templates)
+        {
+            t.IsDefault = (t.Id == templateId);
+            t.UpdatedAt = DateTime.UtcNow;
+            _unitOfWork.Repository<EmailTemplate>().Update(t);
+        }
+
+        await _unitOfWork.SaveChangesAsync();
+
+        return Ok(ApiResponse<bool>.SuccessResponse(true));
+    }
+
+    /// <summary>
     /// Delete an email template
     /// </summary>
     [HttpDelete("{id:guid}/templates/{templateId:guid}")]
