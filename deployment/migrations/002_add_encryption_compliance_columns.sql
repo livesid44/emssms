@@ -286,10 +286,48 @@ BEGIN
 END
 GO
 
+-- Make ProjectId nullable if it exists but is NOT NULL (required for system templates)
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'ProjectId' AND is_nullable = 0)
+BEGIN
+    -- Drop foreign key constraint if exists
+    DECLARE @fkNameProjectId NVARCHAR(200);
+    SELECT @fkNameProjectId = fk.name
+    FROM sys.foreign_keys fk
+    JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
+    JOIN sys.columns c ON fkc.parent_object_id = c.object_id AND fkc.parent_column_id = c.column_id
+    WHERE fk.parent_object_id = OBJECT_ID(N'EmailTemplates') AND c.name = 'ProjectId';
+    
+    IF @fkNameProjectId IS NOT NULL
+        EXEC('ALTER TABLE [EmailTemplates] DROP CONSTRAINT ' + @fkNameProjectId);
+    
+    ALTER TABLE [EmailTemplates] ALTER COLUMN [ProjectId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Made ProjectId nullable for system templates';
+END
+GO
+
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CampaignId')
 BEGIN
     ALTER TABLE [EmailTemplates] ADD [CampaignId] UNIQUEIDENTIFIER NULL;
     PRINT 'Added CampaignId column to EmailTemplates';
+END
+GO
+
+-- Make CampaignId nullable if it exists but is NOT NULL (required for system templates)
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CampaignId' AND is_nullable = 0)
+BEGIN
+    -- Drop foreign key constraint if exists
+    DECLARE @fkName NVARCHAR(200);
+    SELECT @fkName = fk.name
+    FROM sys.foreign_keys fk
+    JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
+    JOIN sys.columns c ON fkc.parent_object_id = c.object_id AND fkc.parent_column_id = c.column_id
+    WHERE fk.parent_object_id = OBJECT_ID(N'EmailTemplates') AND c.name = 'CampaignId';
+    
+    IF @fkName IS NOT NULL
+        EXEC('ALTER TABLE [EmailTemplates] DROP CONSTRAINT ' + @fkName);
+    
+    ALTER TABLE [EmailTemplates] ALTER COLUMN [CampaignId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Made CampaignId nullable for system templates';
 END
 GO
 
