@@ -90,8 +90,11 @@ public class SettingsController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error saving email templates");
-            return StatusCode(500, $"Error saving templates: {ex.Message}");
+            _logger.LogError(ex, "Error saving email templates. Inner: {InnerException}", ex.InnerException?.Message ?? "None");
+            var fullMessage = ex.InnerException != null 
+                ? $"{ex.Message} Inner: {ex.InnerException.Message}" 
+                : ex.Message;
+            return StatusCode(500, $"Error saving templates: {fullMessage}");
         }
     }
 

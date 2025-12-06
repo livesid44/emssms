@@ -265,9 +265,9 @@ BEGIN
         [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         [ProjectId] UNIQUEIDENTIFIER NULL,
         [CampaignId] UNIQUEIDENTIFIER NULL,
-        [Name] NVARCHAR(200) NOT NULL,
-        [Subject] NVARCHAR(500) NOT NULL,
-        [Body] NVARCHAR(MAX) NOT NULL,
+        [Name] NVARCHAR(200) NOT NULL DEFAULT '',
+        [Subject] NVARCHAR(500) NOT NULL DEFAULT '',
+        [Body] NVARCHAR(MAX) NOT NULL DEFAULT '',
         [TemplateType] NVARCHAR(50) NULL DEFAULT 'Campaign',
         [IsDefault] BIT NOT NULL DEFAULT 0,
         [IsActive] BIT NOT NULL DEFAULT 1,
@@ -278,7 +278,7 @@ BEGIN
 END
 GO
 
--- Add missing columns if table already exists
+-- Add missing columns if table already exists (handle columns that might already exist)
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'ProjectId')
 BEGIN
     ALTER TABLE [EmailTemplates] ADD [ProjectId] UNIQUEIDENTIFIER NULL;
@@ -323,30 +323,65 @@ GO
 
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CreatedAt')
 BEGIN
-    ALTER TABLE [EmailTemplates] ADD [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE();
+    ALTER TABLE [EmailTemplates] ADD [CreatedAt] DATETIME2 NULL;
     PRINT 'Added CreatedAt column to EmailTemplates';
+END
+GO
+
+-- Update any NULL CreatedAt values to GETUTCDATE()
+UPDATE [EmailTemplates] SET [CreatedAt] = GETUTCDATE() WHERE [CreatedAt] IS NULL;
+GO
+
+-- Now make CreatedAt NOT NULL if it isn't already
+IF EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CreatedAt' AND is_nullable = 1)
+BEGIN
+    -- Need to drop and recreate default constraint if exists
+    DECLARE @constraintName NVARCHAR(200);
+    SELECT @constraintName = dc.name
+    FROM sys.default_constraints dc
+    JOIN sys.columns c ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+    WHERE c.object_id = OBJECT_ID(N'EmailTemplates') AND c.name = 'CreatedAt';
+    
+    IF @constraintName IS NOT NULL
+        EXEC('ALTER TABLE [EmailTemplates] DROP CONSTRAINT ' + @constraintName);
+    
+    ALTER TABLE [EmailTemplates] ALTER COLUMN [CreatedAt] DATETIME2 NOT NULL;
+    ALTER TABLE [EmailTemplates] ADD DEFAULT GETUTCDATE() FOR [CreatedAt];
+    PRINT 'Made CreatedAt NOT NULL';
 END
 GO
 
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Name')
 BEGIN
-    ALTER TABLE [EmailTemplates] ADD [Name] NVARCHAR(200) NOT NULL DEFAULT '';
+    ALTER TABLE [EmailTemplates] ADD [Name] NVARCHAR(200) NULL;
     PRINT 'Added Name column to EmailTemplates';
 END
 GO
 
+-- Update any NULL Name values
+UPDATE [EmailTemplates] SET [Name] = ISNULL([TemplateType], 'Template') WHERE [Name] IS NULL OR [Name] = '';
+GO
+
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Subject')
 BEGIN
-    ALTER TABLE [EmailTemplates] ADD [Subject] NVARCHAR(500) NOT NULL DEFAULT '';
+    ALTER TABLE [EmailTemplates] ADD [Subject] NVARCHAR(500) NULL;
     PRINT 'Added Subject column to EmailTemplates';
 END
 GO
 
+-- Update any NULL Subject values
+UPDATE [EmailTemplates] SET [Subject] = '' WHERE [Subject] IS NULL;
+GO
+
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Body')
 BEGIN
-    ALTER TABLE [EmailTemplates] ADD [Body] NVARCHAR(MAX) NOT NULL DEFAULT '';
+    ALTER TABLE [EmailTemplates] ADD [Body] NVARCHAR(MAX) NULL;
     PRINT 'Added Body column to EmailTemplates';
 END
+GO
+
+-- Update any NULL Body values
+UPDATE [EmailTemplates] SET [Body] = '' WHERE [Body] IS NULL;
 GO
 
 PRINT 'EmailTemplates migration completed successfully!';
