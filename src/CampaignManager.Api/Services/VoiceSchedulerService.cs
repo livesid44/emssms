@@ -171,7 +171,7 @@ public class VoiceSchedulerService : BackgroundService
                 if (!string.IsNullOrEmpty(phoneNumber) && dncSet.Contains(phoneNumber.ToLowerInvariant()))
                 {
                     lead.CallStatus = LeadCallStatus.DNC;
-                    lead.Status = LeadStatus.Closed;
+                    lead.Status = LeadStatus.Disposed;
                     unitOfWork.Repository<CampaignLead>().Update(lead);
                     await unitOfWork.SaveChangesAsync();
                     

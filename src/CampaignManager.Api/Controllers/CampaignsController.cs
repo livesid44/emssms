@@ -1154,10 +1154,12 @@ public class UpdateScriptRequest
 public class EmailTemplateDto
 {
     public Guid Id { get; set; }
+    public Guid CampaignId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Subject { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
     public bool IsDefault { get; set; }
+    public bool IsActive { get; set; } = true;
 }
 
 public class CreateTemplateRequest

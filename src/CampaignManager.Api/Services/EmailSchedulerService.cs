@@ -189,7 +189,7 @@ public class EmailSchedulerService : BackgroundService
                 if (!string.IsNullOrEmpty(leadEmail) && dncSet.Contains(leadEmail.ToLowerInvariant()))
                 {
                     lead.EmailStatus = LeadEmailStatus.Failed;
-                    lead.Status = LeadStatus.Closed;
+                    lead.Status = LeadStatus.Disposed;
                     unitOfWork.Repository<CampaignLead>().Update(lead);
                     await unitOfWork.SaveChangesAsync();
                     
