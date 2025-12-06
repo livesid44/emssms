@@ -256,9 +256,29 @@ PRINT 'DNC, Audit Log, and Dispositions migrations completed successfully!';
 GO
 
 -- =============================================
--- EmailTemplates Table - Add ProjectId and TemplateType columns
+-- EmailTemplates Table - Create if not exists, or add missing columns
 -- =============================================
 
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EmailTemplates')
+BEGIN
+    CREATE TABLE [EmailTemplates] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [ProjectId] UNIQUEIDENTIFIER NULL,
+        [CampaignId] UNIQUEIDENTIFIER NULL,
+        [Name] NVARCHAR(200) NOT NULL,
+        [Subject] NVARCHAR(500) NOT NULL,
+        [Body] NVARCHAR(MAX) NOT NULL,
+        [TemplateType] NVARCHAR(50) NULL DEFAULT 'Campaign',
+        [IsDefault] BIT NOT NULL DEFAULT 0,
+        [IsActive] BIT NOT NULL DEFAULT 1,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [UpdatedAt] DATETIME2 NULL
+    );
+    PRINT 'Created EmailTemplates table';
+END
+GO
+
+-- Add missing columns if table already exists
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'ProjectId')
 BEGIN
     ALTER TABLE [EmailTemplates] ADD [ProjectId] UNIQUEIDENTIFIER NULL;
@@ -266,10 +286,38 @@ BEGIN
 END
 GO
 
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CampaignId')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [CampaignId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Added CampaignId column to EmailTemplates';
+END
+GO
+
 IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'TemplateType')
 BEGIN
-    ALTER TABLE [EmailTemplates] ADD [TemplateType] NVARCHAR(100) NULL;
+    ALTER TABLE [EmailTemplates] ADD [TemplateType] NVARCHAR(50) NULL DEFAULT 'Campaign';
     PRINT 'Added TemplateType column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'IsDefault')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [IsDefault] BIT NOT NULL DEFAULT 0;
+    PRINT 'Added IsDefault column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'IsActive')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [IsActive] BIT NOT NULL DEFAULT 1;
+    PRINT 'Added IsActive column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'UpdatedAt')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [UpdatedAt] DATETIME2 NULL;
+    PRINT 'Added UpdatedAt column to EmailTemplates';
 END
 GO
 
