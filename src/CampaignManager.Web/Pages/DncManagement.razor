@@ -203,7 +203,7 @@
     {
         try
         {
-            campaigns = await ApiService.GetAsync<List<Campaign>>("api/campaigns") ?? new();
+            campaigns = await ApiService.GetAsync<List<Campaign>>("campaigns") ?? new();
         }
         catch { }
     }
@@ -213,7 +213,7 @@
         isLoading = true;
         try
         {
-            entries = await ApiService.GetAsync<List<DncEntry>>("api/dnc") ?? new();
+            entries = await ApiService.GetAsync<List<DncEntry>>("dnc") ?? new();
         }
         catch (Exception ex)
         {
@@ -259,13 +259,14 @@
                 Reason = newEntry.Reason
             };
 
-            var result = await ApiService.PostAsync<dynamic>("api/dnc/bulk", request);
+            var result = await ApiService.PostAsync<dynamic>("dnc/bulk", request);
             
             successMessage = $"Added {result?.Added ?? values.Count} entries. {result?.Duplicates ?? 0} duplicates skipped.";
             bulkEntries = string.Empty;
             newEntry = new() { Type = "Email", Scope = "Tenant" };
             
             await LoadEntries();
+            StateHasChanged();
         }
         catch (Exception ex)
         {
@@ -284,7 +285,7 @@
 
         try
         {
-            await ApiService.DeleteAsync($"api/dnc/{id}");
+            await ApiService.DeleteAsync($"dnc/{id}");
             entries.RemoveAll(e => e.Id == id);
             successMessage = "Entry removed from DNC list";
         }

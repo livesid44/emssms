@@ -216,7 +216,7 @@
     {
         try
         {
-            projects = await ApiService.GetAsync<List<Project>>("api/projects") ?? new();
+            projects = await ApiService.GetAsync<List<Project>>("projects") ?? new();
         }
         catch { }
     }
@@ -225,7 +225,7 @@
     {
         try
         {
-            actionTypes = await ApiService.GetAsync<string[]>("api/auditlogs/actions") ?? Array.Empty<string>();
+            actionTypes = await ApiService.GetAsync<string[]>("auditlogs/actions") ?? Array.Empty<string>();
         }
         catch { }
     }
@@ -234,7 +234,7 @@
     {
         try
         {
-            entityTypes = await ApiService.GetAsync<string[]>("api/auditlogs/entities") ?? Array.Empty<string>();
+            entityTypes = await ApiService.GetAsync<string[]>("auditlogs/entities") ?? Array.Empty<string>();
         }
         catch { }
     }
@@ -260,7 +260,7 @@
             queryParams.Add($"pageSize={pageSize}");
 
             var query = string.Join("&", queryParams);
-            var response = await ApiService.GetAsync<AuditLogResponse>($"api/auditlogs?{query}");
+            var response = await ApiService.GetAsync<AuditLogResponse>($"auditlogs?{query}");
             
             if (response != null)
             {
