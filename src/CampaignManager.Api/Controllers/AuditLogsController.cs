@@ -1,4 +1,4 @@
-using CampaignManager.Data.UnitOfWork;
+using CampaignManager.Data.Repositories;
 using CampaignManager.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
