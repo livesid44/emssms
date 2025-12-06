@@ -217,8 +217,8 @@
         isLoading = true;
         try
         {
-            var result = await ApiService.GetAsync<ApiResponse<CampaignDto>>($"campaigns/{CampaignId}");
-            campaign = result?.Data;
+            // API returns CampaignDto directly, not wrapped in ApiResponse
+            campaign = await ApiService.GetAsync<CampaignDto>($"campaigns/{CampaignId}");
         }
         catch { }
         finally
