@@ -70,6 +70,64 @@ public class SettingsController : ControllerBase
 
     // POST: api/settings/templates
     [HttpPost("templates")]
+    public async Task<ActionResult> SaveSystemTemplates([FromBody] SystemTemplatesDto templates)
+    {
+        try
+        {
+            var projectId = GetCurrentProjectId();
+
+            // Save or update each template type
+            await SaveOrUpdateTemplate(projectId, "ForgotPassword", templates.ForgotPasswordSubject, templates.ForgotPasswordBody);
+            await SaveOrUpdateTemplate(projectId, "Welcome", templates.WelcomeSubject, templates.WelcomeBody);
+            await SaveOrUpdateTemplate(projectId, "Registration", templates.RegistrationSubject, templates.RegistrationBody);
+            await SaveOrUpdateTemplate(projectId, "Onboarding", templates.OnboardingSubject, templates.OnboardingBody);
+
+            await _unitOfWork.SaveChangesAsync();
+
+            return Ok(new { success = true, message = "Templates saved successfully" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving email templates");
+            return StatusCode(500, "Error saving templates");
+        }
+    }
+
+    private async Task SaveOrUpdateTemplate(Guid projectId, string templateType, string? subject, string? body)
+    {
+        if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(body))
+            return;
+
+        var existing = await _unitOfWork.Repository<EmailTemplate>()
+            .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.TemplateType == templateType);
+
+        if (existing != null)
+        {
+            existing.Subject = subject ?? existing.Subject;
+            existing.Body = body ?? existing.Body;
+            existing.UpdatedAt = DateTime.UtcNow;
+            _unitOfWork.Repository<EmailTemplate>().Update(existing);
+        }
+        else
+        {
+            var template = new EmailTemplate
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = projectId,
+                Name = templateType,
+                TemplateType = templateType,
+                Subject = subject ?? "",
+                Body = body ?? "",
+                IsActive = true,
+                IsDefault = false,
+                CreatedAt = DateTime.UtcNow
+            };
+            await _unitOfWork.Repository<EmailTemplate>().AddAsync(template);
+        }
+    }
+
+    // POST: api/settings/templates/single (for creating single template)
+    [HttpPost("templates/single")]
     public async Task<ActionResult<EmailTemplate>> CreateTemplate([FromBody] EmailTemplate template)
     {
         try
@@ -265,4 +323,16 @@ public class SettingsController : ControllerBase
             return StatusCode(500, "Error deleting report");
         }
     }
+}
+
+public class SystemTemplatesDto
+{
+    public string? ForgotPasswordSubject { get; set; }
+    public string? ForgotPasswordBody { get; set; }
+    public string? WelcomeSubject { get; set; }
+    public string? WelcomeBody { get; set; }
+    public string? RegistrationSubject { get; set; }
+    public string? RegistrationBody { get; set; }
+    public string? OnboardingSubject { get; set; }
+    public string? OnboardingBody { get; set; }
 }
