@@ -4,15 +4,22 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace CampaignManager.Shared.Models;
 
 /// <summary>
-/// Represents an email template for a campaign
+/// Represents an email template for a campaign or system-wide use
 /// </summary>
 public class EmailTemplate
 {
     [Key]
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    [Required]
-    public Guid CampaignId { get; set; }
+    /// <summary>
+    /// Project/Tenant ID for the template. Null or Empty for system-wide templates.
+    /// </summary>
+    public Guid? ProjectId { get; set; }
+
+    /// <summary>
+    /// Campaign ID for campaign-specific templates. Null for system templates.
+    /// </summary>
+    public Guid? CampaignId { get; set; }
 
     [Required]
     [MaxLength(200)]
@@ -28,6 +35,12 @@ public class EmailTemplate
     [Required]
     public string Body { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Template type: System (ForgotPassword, Welcome, etc.) or Campaign
+    /// </summary>
+    [MaxLength(50)]
+    public string TemplateType { get; set; } = "Campaign";
+
     public bool IsDefault { get; set; } = false;
 
     public bool IsActive { get; set; } = true;
@@ -37,6 +50,9 @@ public class EmailTemplate
     public DateTime? UpdatedAt { get; set; }
 
     // Navigation properties
+    [ForeignKey(nameof(ProjectId))]
+    public virtual Project? Project { get; set; }
+
     [ForeignKey(nameof(CampaignId))]
     public virtual Campaign? Campaign { get; set; }
 }

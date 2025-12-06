@@ -39,7 +39,7 @@ public class SettingsController : ControllerBase
         try
         {
             var projectId = GetCurrentProjectId();
-            var templates = await _unitOfWork.Repository<EmailTemplate>().FindAsync(t => t.ProjectId == projectId || t.ProjectId == Guid.Empty);
+            var templates = await _unitOfWork.Repository<EmailTemplate>().FindAsync(t => t.ProjectId == projectId || t.ProjectId == null);
             return Ok(templates);
         }
         catch (Exception ex)

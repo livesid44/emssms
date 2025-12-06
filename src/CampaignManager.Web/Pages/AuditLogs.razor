@@ -200,7 +200,7 @@
     protected override async Task OnInitializedAsync()
     {
         var user = await AuthService.GetCurrentUserAsync();
-        isSuperAdmin = user?.Role == "SuperAdmin";
+        isSuperAdmin = user?.Role.ToString() == "SuperAdmin";
 
         if (isSuperAdmin)
         {
