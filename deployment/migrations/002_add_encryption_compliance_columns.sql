@@ -321,4 +321,32 @@ BEGIN
 END
 GO
 
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'CreatedAt')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE();
+    PRINT 'Added CreatedAt column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Name')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [Name] NVARCHAR(200) NOT NULL DEFAULT '';
+    PRINT 'Added Name column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Subject')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [Subject] NVARCHAR(500) NOT NULL DEFAULT '';
+    PRINT 'Added Subject column to EmailTemplates';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'EmailTemplates') AND name = 'Body')
+BEGIN
+    ALTER TABLE [EmailTemplates] ADD [Body] NVARCHAR(MAX) NOT NULL DEFAULT '';
+    PRINT 'Added Body column to EmailTemplates';
+END
+GO
+
 PRINT 'EmailTemplates migration completed successfully!';
