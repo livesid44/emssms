@@ -139,6 +139,12 @@ public class EmailSchedulerService : BackgroundService
 
         _logger.LogInformation("Processing {Count} emails for campaign {CampaignId}", leadsList.Count, campaign.Id);
 
+        // Get DNC entries for this campaign and tenant
+        var dncEntries = await unitOfWork.Repository<DncEntry>()
+            .FindAsync(d => d.ProjectId == campaign.ProjectId && 
+                           (d.CampaignId == null || d.CampaignId == campaign.Id));
+        var dncSet = new HashSet<string>(dncEntries.Select(d => d.Value?.ToLowerInvariant() ?? ""), StringComparer.OrdinalIgnoreCase);
+
         // Get campaign fields for template substitution
         var fields = await unitOfWork.Repository<CampaignField>()
             .FindAsync(f => f.CampaignId == campaign.Id);
@@ -157,6 +163,55 @@ public class EmailSchedulerService : BackgroundService
 
             try
             {
+                // Parse lead data to get email address for DNC check
+                string? leadEmail = null;
+                if (!string.IsNullOrEmpty(lead.Data))
+                {
+                    try
+                    {
+                        var leadData = JsonSerializer.Deserialize<Dictionary<string, string>>(lead.Data);
+                        if (leadData != null)
+                        {
+                            foreach (var field in fieldList.Where(f => f.FieldType == FieldType.Email || f.UseForEmail))
+                            {
+                                if (leadData.TryGetValue(field.FieldName, out var email) && !string.IsNullOrEmpty(email))
+                                {
+                                    leadEmail = email;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                // Check if email is in DNC list
+                if (!string.IsNullOrEmpty(leadEmail) && dncSet.Contains(leadEmail.ToLowerInvariant()))
+                {
+                    lead.EmailStatus = LeadEmailStatus.Failed;
+                    lead.DispositionNotes = "Marked as DNC - email address in Do Not Contact list";
+                    unitOfWork.Repository<CampaignLead>().Update(lead);
+                    await unitOfWork.SaveChangesAsync();
+                    
+                    // Log DNC skip
+                    var dncLog = new SchedulerLog
+                    {
+                        Id = Guid.NewGuid(),
+                        CampaignId = lead.CampaignId,
+                        LeadId = lead.Id,
+                        LogType = SchedulerLogType.Other,
+                        Channel = "Email",
+                        Status = "Skipped",
+                        Message = $"Lead {lead.Id.ToString().Substring(0,8)}... skipped - email {leadEmail} is in DNC list",
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    await unitOfWork.Repository<SchedulerLog>().AddAsync(dncLog);
+                    await unitOfWork.SaveChangesAsync();
+                    
+                    _logger.LogInformation("Lead {LeadId} skipped - DNC (email)", lead.Id);
+                    continue;
+                }
+
                 var (success, errorMessage) = await SendEmailAsync(client, apiConfig, lead, fieldList);
 
                 lead.EmailAttempts++;

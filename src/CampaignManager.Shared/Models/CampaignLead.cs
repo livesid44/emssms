@@ -48,7 +48,8 @@ public enum LeadCallStatus
     Busy = 5,
     Voicemail = 6,
     Failed = 7,
-    Disposed = 8
+    Disposed = 8,
+    DNC = 9
 }
 
 /// <summary>

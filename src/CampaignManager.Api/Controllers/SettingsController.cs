@@ -74,13 +74,15 @@ public class SettingsController : ControllerBase
     {
         try
         {
+            // For system templates (SuperAdmin), use null as ProjectId to indicate global templates
             var projectId = GetCurrentProjectId();
+            Guid? projectIdNullable = projectId == Guid.Empty ? null : projectId;
 
             // Save or update each template type
-            await SaveOrUpdateTemplate(projectId, "ForgotPassword", templates.ForgotPasswordSubject, templates.ForgotPasswordBody);
-            await SaveOrUpdateTemplate(projectId, "Welcome", templates.WelcomeSubject, templates.WelcomeBody);
-            await SaveOrUpdateTemplate(projectId, "Registration", templates.RegistrationSubject, templates.RegistrationBody);
-            await SaveOrUpdateTemplate(projectId, "Onboarding", templates.OnboardingSubject, templates.OnboardingBody);
+            await SaveOrUpdateTemplate(projectIdNullable, "ForgotPassword", templates.ForgotPasswordSubject, templates.ForgotPasswordBody);
+            await SaveOrUpdateTemplate(projectIdNullable, "Welcome", templates.WelcomeSubject, templates.WelcomeBody);
+            await SaveOrUpdateTemplate(projectIdNullable, "Registration", templates.RegistrationSubject, templates.RegistrationBody);
+            await SaveOrUpdateTemplate(projectIdNullable, "Onboarding", templates.OnboardingSubject, templates.OnboardingBody);
 
             await _unitOfWork.SaveChangesAsync();
 
@@ -89,11 +91,11 @@ public class SettingsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error saving email templates");
-            return StatusCode(500, "Error saving templates");
+            return StatusCode(500, $"Error saving templates: {ex.Message}");
         }
     }
 
-    private async Task SaveOrUpdateTemplate(Guid projectId, string templateType, string? subject, string? body)
+    private async Task SaveOrUpdateTemplate(Guid? projectId, string templateType, string? subject, string? body)
     {
         if (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(body))
             return;

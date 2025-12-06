@@ -116,6 +116,12 @@ public class VoiceSchedulerService : BackgroundService
             return;
         }
 
+        // Get DNC entries for this campaign and tenant
+        var dncEntries = await unitOfWork.Repository<DncEntry>()
+            .FindAsync(d => d.ProjectId == campaign.ProjectId && 
+                           (d.CampaignId == null || d.CampaignId == campaign.Id));
+        var dncSet = new HashSet<string>(dncEntries.Select(d => d.Value?.ToLowerInvariant() ?? ""), StringComparer.OrdinalIgnoreCase);
+
         _logger.LogInformation("Processing {Count} calls for campaign {CampaignId}", leadsList.Count, campaign.Id);
 
         // Get campaign fields for parameter mapping
@@ -129,6 +135,64 @@ public class VoiceSchedulerService : BackgroundService
 
             try
             {
+                // Check if lead is in DNC list
+                var leadData = new Dictionary<string, string>();
+                if (!string.IsNullOrEmpty(lead.Data))
+                {
+                    try
+                    {
+                        leadData = JsonSerializer.Deserialize<Dictionary<string, string>>(lead.Data) 
+                            ?? new Dictionary<string, string>();
+                    }
+                    catch { }
+                }
+
+                // Get phone from lead data
+                string? phoneNumber = null;
+                var voiceField = fieldList.FirstOrDefault(f => f.UseForVoice);
+                if (voiceField != null && leadData.TryGetValue(voiceField.FieldName, out var phone))
+                {
+                    phoneNumber = phone;
+                }
+                else
+                {
+                    var phoneKeys = new[] { "phone", "Phone", "PhoneNumber", "phone_number", "mobile", "Mobile" };
+                    foreach (var key in phoneKeys)
+                    {
+                        if (leadData.TryGetValue(key, out var p) && !string.IsNullOrEmpty(p))
+                        {
+                            phoneNumber = p;
+                            break;
+                        }
+                    }
+                }
+
+                // Check if phone is in DNC list
+                if (!string.IsNullOrEmpty(phoneNumber) && dncSet.Contains(phoneNumber.ToLowerInvariant()))
+                {
+                    lead.CallStatus = LeadCallStatus.DNC;
+                    lead.DispositionNotes = "Marked as DNC - phone number in Do Not Call list";
+                    unitOfWork.Repository<CampaignLead>().Update(lead);
+                    await unitOfWork.SaveChangesAsync();
+                    
+                    // Log DNC skip
+                    var log = new SchedulerLog
+                    {
+                        Id = Guid.NewGuid(),
+                        CampaignId = lead.CampaignId,
+                        LogType = SchedulerLogType.Other,
+                        Channel = "Voice",
+                        Status = "Skipped",
+                        Message = $"Lead {lead.Id.ToString().Substring(0,8)}... skipped - phone number {phoneNumber} is in DNC list",
+                        CreatedAt = DateTime.UtcNow
+                    };
+                    await unitOfWork.Repository<SchedulerLog>().AddAsync(log);
+                    await unitOfWork.SaveChangesAsync();
+                    
+                    _logger.LogInformation("Lead {LeadId} skipped - DNC", lead.Id);
+                    continue;
+                }
+
                 var success = await TriggerCallAsync(unitOfWork, apiConfig, lead, fieldList);
 
                 lead.CallAttempts++;
