@@ -278,6 +278,187 @@ public class LeadService : ILeadService
         };
     }
 
+    public async Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId)
+    {
+        try
+        {
+            // Get the lead
+            var lead = await _unitOfWork.Repository<CampaignLead>()
+                .Query()
+                .Include(l => l.Campaign)
+                .ThenInclude(c => c!.Project)
+                .FirstOrDefaultAsync(l => l.Id == leadId);
+
+            if (lead == null)
+            {
+                return ApiResponse<bool>.ErrorResponse("Lead not found");
+            }
+
+            // Get the template
+            if (!Guid.TryParse(templateId, out var templateGuid))
+            {
+                return ApiResponse<bool>.ErrorResponse("Invalid template ID");
+            }
+
+            var template = await _unitOfWork.Repository<EmailTemplate>().GetByIdAsync(templateGuid);
+            if (template == null)
+            {
+                return ApiResponse<bool>.ErrorResponse("Template not found");
+            }
+
+            // Parse lead data
+            Dictionary<string, object?>? leadData = null;
+            if (!string.IsNullOrEmpty(lead.Data))
+            {
+                try
+                {
+                    leadData = JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                }
+                catch { }
+            }
+
+            // Get recipient email from lead data
+            var recipientEmail = GetLeadEmail(leadData);
+            if (string.IsNullOrEmpty(recipientEmail))
+            {
+                return ApiResponse<bool>.ErrorResponse("Lead does not have a valid email address");
+            }
+
+            // Replace placeholders in template
+            var subject = ReplacePlaceholders(template.Subject ?? "", leadData, lead.Campaign?.Name);
+            var body = ReplacePlaceholders(template.Body ?? "", leadData, lead.Campaign?.Name);
+
+            // Get API config for SMTP/SendGrid settings
+            var apiConfig = await _unitOfWork.Repository<CampaignApiConfig>()
+                .FirstOrDefaultAsync(c => c.CampaignId == lead.CampaignId);
+
+            if (apiConfig == null || string.IsNullOrEmpty(apiConfig.SendGridApiKey))
+            {
+                return ApiResponse<bool>.ErrorResponse("Email configuration not found for this campaign");
+            }
+
+            // Send email via SendGrid
+            var sendResult = await SendEmailViaSendGridAsync(
+                apiConfig.SendGridApiKey,
+                apiConfig.FromEmail ?? "noreply@example.com",
+                apiConfig.FromName ?? lead.Campaign?.Name ?? "Campaign Manager",
+                recipientEmail,
+                subject,
+                body
+            );
+
+            if (sendResult)
+            {
+                // Update lead status
+                lead.EmailStatus = LeadEmailStatus.Sent;
+                lead.EmailAttempts++;
+                lead.EmailSentAt = DateTime.UtcNow;
+                lead.LastEmailAttemptAt = DateTime.UtcNow;
+                await _unitOfWork.SaveChangesAsync();
+
+                return ApiResponse<bool>.SuccessResponse(true, "Email sent successfully");
+            }
+            else
+            {
+                lead.EmailAttempts++;
+                lead.LastEmailAttemptAt = DateTime.UtcNow;
+                await _unitOfWork.SaveChangesAsync();
+
+                return ApiResponse<bool>.ErrorResponse("Failed to send email");
+            }
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<bool>.ErrorResponse($"Error sending email: {ex.Message}");
+        }
+    }
+
+    private static string? GetLeadEmail(Dictionary<string, object?>? leadData)
+    {
+        if (leadData == null) return null;
+
+        // Common email field names
+        var emailFields = new[] { "Email", "email", "EmailAddress", "emailAddress", "EMAIL", "E-mail", "e-mail" };
+        foreach (var field in emailFields)
+        {
+            if (leadData.TryGetValue(field, out var value) && value != null)
+            {
+                var email = value.ToString();
+                if (!string.IsNullOrEmpty(email) && email.Contains("@"))
+                {
+                    return email;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string ReplacePlaceholders(string text, Dictionary<string, object?>? leadData, string? campaignName)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+
+        var result = text;
+
+        // Replace lead data fields
+        if (leadData != null)
+        {
+            foreach (var field in leadData)
+            {
+                var placeholder = "{{" + field.Key + "}}";
+                var value = field.Value?.ToString() ?? "";
+                result = result.Replace(placeholder, value, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // Replace system fields
+        result = result.Replace("{{CompanyName}}", campaignName ?? "", StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString(), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{Year}}", DateTime.Now.Year.ToString(), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{UnsubscribeLink}}", "#unsubscribe", StringComparison.OrdinalIgnoreCase);
+
+        return result;
+    }
+
+    private static async Task<bool> SendEmailViaSendGridAsync(string apiKey, string fromEmail, string fromName, string toEmail, string subject, string body)
+    {
+        try
+        {
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+
+            var emailData = new
+            {
+                personalizations = new[]
+                {
+                    new
+                    {
+                        to = new[] { new { email = toEmail } }
+                    }
+                },
+                from = new { email = fromEmail, name = fromName },
+                subject = subject,
+                content = new[]
+                {
+                    new { type = "text/html", value = body }
+                }
+            };
+
+            var json = JsonSerializer.Serialize(emailData);
+            var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+
+            var response = await client.PostAsync("https://api.sendgrid.com/v3/mail/send", content);
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private static LeadDto MapToDto(CampaignLead lead)
     {
         Dictionary<string, object?>? parsedData = null;

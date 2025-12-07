@@ -443,9 +443,13 @@ else if (lead != null)
     {
         try
         {
-            // If AgentId is provided, auto-login as that agent
+            // If AgentId is provided, always auto-login as that agent (logout existing user first)
             if (!string.IsNullOrEmpty(AgentId))
             {
+                // Clear any existing session to ensure fresh login
+                await LocalStorage.RemoveItemAsync("authToken");
+                await LocalStorage.RemoveItemAsync("currentUser");
+                
                 await AutoLoginAgent();
             }
             
@@ -456,6 +460,20 @@ else if (lead != null)
                 errorMessage = "Please login to view this lead.";
                 isLoading = false;
                 return;
+            }
+            
+            // Load current user info if not already loaded
+            if (string.IsNullOrEmpty(agentName))
+            {
+                try
+                {
+                    var userInfo = await LocalStorage.GetItemAsync<UserInfoDto>("currentUser");
+                    if (userInfo != null)
+                    {
+                        agentName = $"{userInfo.FirstName} {userInfo.LastName}";
+                    }
+                }
+                catch { }
             }
             
             if (string.IsNullOrEmpty(LeadId))
