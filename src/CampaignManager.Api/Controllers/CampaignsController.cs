@@ -744,12 +744,39 @@ public class CampaignsController : ControllerBase
     [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<List<CampaignDispositionDto>>>> GetDispositions(Guid id)
     {
-        var dispositions = await _unitOfWork.Repository<CampaignDisposition>()
+        // Try to get from Dispositions table first (used by stored procedure)
+        var dispositions = await _unitOfWork.Repository<Disposition>()
             .Query()
             .Where(d => d.CampaignId == id && d.IsActive)
             .OrderBy(d => d.DisplayOrder)
             .ThenBy(d => d.Name)
             .ToListAsync();
+            
+        // If no dispositions found in Dispositions table, try CampaignDisposition table (legacy)
+        if (!dispositions.Any())
+        {
+            var campaignDispositions = await _unitOfWork.Repository<CampaignDisposition>()
+                .Query()
+                .Where(d => d.CampaignId == id && d.IsActive)
+                .OrderBy(d => d.DisplayOrder)
+                .ThenBy(d => d.Name)
+                .ToListAsync();
+                
+            var legacyDtos = campaignDispositions.Select(d => new CampaignDispositionDto
+            {
+                Id = d.Id,
+                Code = d.Code,
+                Name = d.Name,
+                ParentId = d.ParentId,
+                IsQualified = d.IsQualified,
+                RequiresCallback = d.RequiresCallback,
+                RequiresDateTime = d.RequiresCallback, // Map for legacy
+                ClosesLead = d.ClosesLead,
+                DisplayOrder = d.DisplayOrder
+            }).ToList();
+            
+            return Ok(ApiResponse<List<CampaignDispositionDto>>.SuccessResponse(legacyDtos));
+        }
 
         var dtos = dispositions.Select(d => new CampaignDispositionDto
         {
@@ -759,7 +786,8 @@ public class CampaignsController : ControllerBase
             ParentId = d.ParentId,
             IsQualified = d.IsQualified,
             RequiresCallback = d.RequiresCallback,
-            ClosesLead = d.ClosesLead,
+            RequiresDateTime = d.RequiresDateTime,
+            LinkedEmailTemplateId = d.LinkedEmailTemplateId,
             DisplayOrder = d.DisplayOrder
         }).ToList();
 
@@ -1137,6 +1165,8 @@ public class CampaignDispositionDto
     public Guid? ParentId { get; set; }
     public bool IsQualified { get; set; }
     public bool RequiresCallback { get; set; }
+    public bool RequiresDateTime { get; set; }
+    public Guid? LinkedEmailTemplateId { get; set; }
     public bool ClosesLead { get; set; }
     public int DisplayOrder { get; set; }
 }

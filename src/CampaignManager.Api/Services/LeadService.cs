@@ -354,6 +354,18 @@ public class LeadService : ILeadService
                 lead.EmailAttempts++;
                 lead.EmailSentAt = DateTime.UtcNow;
                 lead.LastEmailAttemptAt = DateTime.UtcNow;
+                
+                // Add auto-disposition for email sent
+                var autoDisposition = new LeadDisposition
+                {
+                    LeadId = leadId,
+                    DispositionCode = "EMAIL_SENT",
+                    SubDispositionCode = template.Name ?? templateId,
+                    Comments = $"Email template '{template.Name}' sent automatically by system",
+                    CreatedAt = DateTime.UtcNow
+                };
+                await _unitOfWork.Repository<LeadDisposition>().AddAsync(autoDisposition);
+                
                 await _unitOfWork.SaveChangesAsync();
 
                 return ApiResponse<bool>.SuccessResponse(true, "Email sent successfully");
