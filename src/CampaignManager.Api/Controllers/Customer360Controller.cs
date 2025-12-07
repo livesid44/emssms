@@ -1,0 +1,414 @@
+using CampaignManager.Api.Services;
+using CampaignManager.Data.Context;
+using CampaignManager.Shared.DTOs;
+using CampaignManager.Shared.Models;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+
+namespace CampaignManager.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+public class Customer360Controller : ControllerBase
+{
+    private readonly CampaignDbContext _context;
+
+    public Customer360Controller(CampaignDbContext context)
+    {
+        _context = context;
+    }
+
+    /// <summary>
+    /// Search for a customer by phone number or email across all campaigns
+    /// </summary>
+    [HttpGet("search")]
+    public async Task<ActionResult<ApiResponse<Customer360Dto>>> Search(
+        [FromQuery] string? phone,
+        [FromQuery] string? email,
+        [FromQuery] Guid? campaignId = null)
+    {
+        if (string.IsNullOrWhiteSpace(phone) && string.IsNullOrWhiteSpace(email))
+        {
+            return BadRequest(new ApiResponse<Customer360Dto>
+            {
+                Success = false,
+                Message = "Please provide a phone number or email address to search"
+            });
+        }
+
+        var result = new Customer360Dto
+        {
+            SearchPhone = phone,
+            SearchEmail = email,
+            MatchedLeads = new List<Customer360LeadDto>(),
+            AllDispositions = new List<Customer360DispositionDto>(),
+            AllSchedulerLogs = new List<Customer360LogDto>(),
+            ActivityTimeline = new List<Customer360ActivityDto>()
+        };
+
+        // Get all campaigns for the current project
+        var projectId = GetCurrentProjectId();
+        var campaignsQuery = _context.Campaigns.AsQueryable();
+        
+        if (projectId.HasValue)
+        {
+            campaignsQuery = campaignsQuery.Where(c => c.ProjectId == projectId.Value);
+        }
+        
+        if (campaignId.HasValue)
+        {
+            campaignsQuery = campaignsQuery.Where(c => c.Id == campaignId.Value);
+        }
+
+        var campaigns = await campaignsQuery.ToListAsync();
+        var campaignIds = campaigns.Select(c => c.Id).ToList();
+        var campaignDict = campaigns.ToDictionary(c => c.Id, c => c.Name);
+
+        // Search leads by phone or email
+        var leadsQuery = _context.Leads.Where(l => campaignIds.Contains(l.CampaignId));
+        var leads = await leadsQuery.ToListAsync();
+
+        var matchedLeads = new List<Lead>();
+        
+        foreach (var lead in leads)
+        {
+            if (string.IsNullOrEmpty(lead.Data)) continue;
+            
+            try
+            {
+                var data = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(lead.Data);
+                if (data == null) continue;
+                
+                bool matchesPhone = false;
+                bool matchesEmail = false;
+                
+                if (!string.IsNullOrWhiteSpace(phone))
+                {
+                    matchesPhone = MatchesSearchValue(data, phone, 
+                        "phone", "mobile", "phone_number", "mobile_number", "contact_number", 
+                        "Phone", "Mobile", "PhoneNumber", "MobileNumber", "ContactNumber",
+                        "cell", "Cell", "telephone", "Telephone");
+                }
+                
+                if (!string.IsNullOrWhiteSpace(email))
+                {
+                    matchesEmail = MatchesSearchValue(data, email,
+                        "email", "email_id", "emailid", "customer_email", "contact_email",
+                        "Email", "Email_Id", "EmailId", "CustomerEmail", "ContactEmail",
+                        "email_address", "EmailAddress");
+                }
+                
+                if (matchesPhone || matchesEmail)
+                {
+                    matchedLeads.Add(lead);
+                }
+            }
+            catch
+            {
+                // Skip leads with invalid JSON
+            }
+        }
+
+        // Map leads to DTOs
+        foreach (var lead in matchedLeads)
+        {
+            Dictionary<string, object?>? parsedData = null;
+            string? firstName = null, lastName = null, leadPhone = null, leadEmail = null;
+            
+            if (!string.IsNullOrEmpty(lead.Data))
+            {
+                try
+                {
+                    var jsonData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(lead.Data);
+                    if (jsonData != null)
+                    {
+                        parsedData = jsonData.ToDictionary(
+                            kvp => kvp.Key,
+                            kvp => (object?)GetJsonElementValue(kvp.Value)
+                        );
+                        
+                        firstName = GetFieldValue(jsonData, "first_name", "FirstName", "firstname", "first");
+                        lastName = GetFieldValue(jsonData, "last_name", "LastName", "lastname", "last");
+                        leadPhone = GetFieldValue(jsonData, "phone", "mobile", "phone_number", "mobile_number", "Phone", "Mobile");
+                        leadEmail = GetFieldValue(jsonData, "email", "email_id", "Email", "EmailId");
+                    }
+                }
+                catch { }
+            }
+
+            result.MatchedLeads.Add(new Customer360LeadDto
+            {
+                Id = lead.Id,
+                CampaignId = lead.CampaignId,
+                CampaignName = campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown"),
+                FirstName = firstName,
+                LastName = lastName,
+                Phone = leadPhone,
+                Email = leadEmail,
+                Status = lead.Status,
+                EmailStatus = lead.EmailStatus,
+                CallStatus = lead.CallStatus,
+                EmailAttempts = lead.EmailAttempts,
+                CallAttempts = lead.CallAttempts,
+                CreatedAt = lead.CreatedAt,
+                ParsedData = parsedData
+            });
+        }
+
+        var matchedLeadIds = matchedLeads.Select(l => l.Id).ToList();
+
+        // Get all dispositions for matched leads
+        var dispositions = await _context.LeadDispositions
+            .Where(d => matchedLeadIds.Contains(d.LeadId))
+            .OrderByDescending(d => d.CreatedAt)
+            .ToListAsync();
+
+        foreach (var disp in dispositions)
+        {
+            var lead = matchedLeads.FirstOrDefault(l => l.Id == disp.LeadId);
+            result.AllDispositions.Add(new Customer360DispositionDto
+            {
+                Id = disp.Id,
+                LeadId = disp.LeadId,
+                CampaignId = lead?.CampaignId ?? Guid.Empty,
+                CampaignName = lead != null ? campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown") : "Unknown",
+                DispositionCode = disp.DispositionCode,
+                SubDispositionCode = disp.SubDispositionCode,
+                Comments = disp.Comments,
+                CallbackDateTime = disp.CallbackDateTime,
+                DisposedByName = disp.DisposedByName,
+                CreatedAt = disp.CreatedAt
+            });
+
+            result.ActivityTimeline.Add(new Customer360ActivityDto
+            {
+                Type = "Disposition",
+                Description = $"{disp.DispositionCode}" + (string.IsNullOrEmpty(disp.SubDispositionCode) ? "" : $" - {disp.SubDispositionCode}"),
+                Details = disp.Comments,
+                CampaignName = lead != null ? campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown") : "Unknown",
+                PerformedBy = disp.DisposedByName,
+                Timestamp = disp.CreatedAt
+            });
+        }
+
+        // Get scheduler logs for matched leads
+        var schedulerLogs = await _context.SchedulerLogs
+            .Where(s => matchedLeadIds.Contains(s.LeadId ?? Guid.Empty))
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(200)
+            .ToListAsync();
+
+        foreach (var log in schedulerLogs)
+        {
+            var lead = matchedLeads.FirstOrDefault(l => l.Id == log.LeadId);
+            result.AllSchedulerLogs.Add(new Customer360LogDto
+            {
+                Id = log.Id,
+                LeadId = log.LeadId,
+                CampaignId = log.CampaignId,
+                CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
+                LogType = log.LogType,
+                Status = log.Status,
+                Message = log.Message,
+                CreatedAt = log.CreatedAt
+            });
+
+            result.ActivityTimeline.Add(new Customer360ActivityDto
+            {
+                Type = log.LogType,
+                Description = $"{log.LogType}: {log.Status}",
+                Details = log.Message,
+                CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
+                Timestamp = log.CreatedAt
+            });
+        }
+
+        // Sort timeline by timestamp descending
+        result.ActivityTimeline = result.ActivityTimeline
+            .OrderByDescending(a => a.Timestamp)
+            .ToList();
+
+        return Ok(new ApiResponse<Customer360Dto>
+        {
+            Success = true,
+            Data = result
+        });
+    }
+
+    /// <summary>
+    /// Get all campaigns for filter dropdown
+    /// </summary>
+    [HttpGet("campaigns")]
+    public async Task<ActionResult<ApiResponse<List<CampaignDropdownDto>>>> GetCampaigns()
+    {
+        var projectId = GetCurrentProjectId();
+        var query = _context.Campaigns.AsQueryable();
+        
+        if (projectId.HasValue)
+        {
+            query = query.Where(c => c.ProjectId == projectId.Value);
+        }
+
+        var campaigns = await query
+            .OrderBy(c => c.Name)
+            .Select(c => new CampaignDropdownDto
+            {
+                Id = c.Id,
+                Name = c.Name
+            })
+            .ToListAsync();
+
+        return Ok(new ApiResponse<List<CampaignDropdownDto>>
+        {
+            Success = true,
+            Data = campaigns
+        });
+    }
+
+    private bool MatchesSearchValue(Dictionary<string, JsonElement> data, string searchValue, params string[] fieldNames)
+    {
+        var normalizedSearch = NormalizePhoneOrEmail(searchValue);
+        
+        foreach (var fieldName in fieldNames)
+        {
+            if (data.TryGetValue(fieldName, out var element))
+            {
+                var value = GetJsonElementValue(element)?.ToString();
+                if (!string.IsNullOrEmpty(value))
+                {
+                    var normalizedValue = NormalizePhoneOrEmail(value);
+                    if (normalizedValue.Equals(normalizedSearch, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        
+        return false;
+    }
+
+    private string NormalizePhoneOrEmail(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        
+        // For phone: remove spaces, dashes, parentheses
+        if (!value.Contains("@"))
+        {
+            return new string(value.Where(c => char.IsDigit(c) || c == '+').ToArray());
+        }
+        
+        // For email: lowercase and trim
+        return value.Trim().ToLowerInvariant();
+    }
+
+    private string? GetFieldValue(Dictionary<string, JsonElement> data, params string[] fieldNames)
+    {
+        foreach (var fieldName in fieldNames)
+        {
+            if (data.TryGetValue(fieldName, out var element))
+            {
+                var value = GetJsonElementValue(element)?.ToString();
+                if (!string.IsNullOrEmpty(value))
+                    return value;
+            }
+        }
+        return null;
+    }
+
+    private object? GetJsonElementValue(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt64(out var l) ? l : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null,
+            _ => element.GetRawText()
+        };
+    }
+
+    private Guid? GetCurrentProjectId()
+    {
+        var projectIdClaim = User.FindFirst("ProjectId")?.Value;
+        if (Guid.TryParse(projectIdClaim, out var projectId))
+        {
+            return projectId;
+        }
+        return null;
+    }
+}
+
+public class Customer360Dto
+{
+    public string? SearchPhone { get; set; }
+    public string? SearchEmail { get; set; }
+    public List<Customer360LeadDto> MatchedLeads { get; set; } = new();
+    public List<Customer360DispositionDto> AllDispositions { get; set; } = new();
+    public List<Customer360LogDto> AllSchedulerLogs { get; set; } = new();
+    public List<Customer360ActivityDto> ActivityTimeline { get; set; } = new();
+}
+
+public class Customer360LeadDto
+{
+    public Guid Id { get; set; }
+    public Guid CampaignId { get; set; }
+    public string CampaignName { get; set; } = string.Empty;
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public LeadStatus Status { get; set; }
+    public LeadEmailStatus EmailStatus { get; set; }
+    public LeadCallStatus CallStatus { get; set; }
+    public int EmailAttempts { get; set; }
+    public int CallAttempts { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Dictionary<string, object?>? ParsedData { get; set; }
+}
+
+public class Customer360DispositionDto
+{
+    public Guid Id { get; set; }
+    public Guid LeadId { get; set; }
+    public Guid CampaignId { get; set; }
+    public string CampaignName { get; set; } = string.Empty;
+    public string DispositionCode { get; set; } = string.Empty;
+    public string? SubDispositionCode { get; set; }
+    public string? Comments { get; set; }
+    public DateTime? CallbackDateTime { get; set; }
+    public string? DisposedByName { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class Customer360LogDto
+{
+    public Guid Id { get; set; }
+    public Guid? LeadId { get; set; }
+    public Guid CampaignId { get; set; }
+    public string CampaignName { get; set; } = string.Empty;
+    public string LogType { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
+    public string? Message { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class Customer360ActivityDto
+{
+    public string Type { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string? Details { get; set; }
+    public string CampaignName { get; set; } = string.Empty;
+    public string? PerformedBy { get; set; }
+    public DateTime Timestamp { get; set; }
+}
+
+public class CampaignDropdownDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
