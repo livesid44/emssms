@@ -170,7 +170,11 @@ public class Customer360Controller : ControllerBase
         foreach (var disp in dispositions)
         {
             var lead = matchedLeads.FirstOrDefault(l => l.Id == disp.LeadId);
-            var disposedByName = disp.DisposedBy?.FullName ?? disp.DisposedBy?.Email ?? "System";
+            var disposedByName = disp.DisposedBy != null 
+                ? $"{disp.DisposedBy.FirstName} {disp.DisposedBy.LastName}".Trim() 
+                : "System";
+            if (string.IsNullOrWhiteSpace(disposedByName) || disposedByName == " ") 
+                disposedByName = disp.DisposedBy?.Email ?? "System";
             result.AllDispositions.Add(new Customer360DispositionDto
             {
                 Id = disp.Id,
