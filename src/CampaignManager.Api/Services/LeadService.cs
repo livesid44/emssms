@@ -340,8 +340,8 @@ public class LeadService : ILeadService
             // Send email via SendGrid
             var sendResult = await SendEmailViaSendGridAsync(
                 apiConfig.SendGridApiKey,
-                apiConfig.FromEmail ?? "noreply@example.com",
-                apiConfig.FromName ?? lead.Campaign?.Name ?? "Campaign Manager",
+                apiConfig.SendGridFromEmail ?? "noreply@example.com",
+                apiConfig.SendGridFromName ?? lead.Campaign?.Name ?? "Campaign Manager",
                 recipientEmail,
                 subject,
                 body
