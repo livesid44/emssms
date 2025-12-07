@@ -377,17 +377,54 @@ public class LeadService : ILeadService
     {
         if (leadData == null) return null;
 
-        // Common email field names
-        var emailFields = new[] { "Email", "email", "EmailAddress", "emailAddress", "EMAIL", "E-mail", "e-mail" };
+        // Common email field names - check many variations
+        var emailFields = new[] { 
+            "Email", "email", "EmailAddress", "emailAddress", "EMAIL", "E-mail", "e-mail",
+            "Email_Id", "email_id", "EmailId", "emailid", "email_address", "Email_Address",
+            "CustomerEmail", "customer_email", "Contact_Email", "contact_email",
+            "PrimaryEmail", "primary_email", "Work_Email", "work_email"
+        };
+        
         foreach (var field in emailFields)
         {
             if (leadData.TryGetValue(field, out var value) && value != null)
             {
-                var email = value.ToString();
+                // Handle JsonElement from deserialization
+                string? email = null;
+                if (value is System.Text.Json.JsonElement jsonElement)
+                {
+                    email = jsonElement.GetString();
+                }
+                else
+                {
+                    email = value.ToString();
+                }
+                
                 if (!string.IsNullOrEmpty(email) && email.Contains("@"))
                 {
                     return email;
                 }
+            }
+        }
+
+        // If not found by specific field, search all fields for an email pattern
+        foreach (var kvp in leadData)
+        {
+            if (kvp.Value == null) continue;
+            
+            string? valueStr = null;
+            if (kvp.Value is System.Text.Json.JsonElement jsonElement)
+            {
+                valueStr = jsonElement.GetString();
+            }
+            else
+            {
+                valueStr = kvp.Value.ToString();
+            }
+            
+            if (!string.IsNullOrEmpty(valueStr) && valueStr.Contains("@") && valueStr.Contains("."))
+            {
+                return valueStr;
             }
         }
 

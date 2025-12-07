@@ -249,7 +249,14 @@ else if (lead != null)
 
                                         @if (!string.IsNullOrEmpty(selectedDisposition))
                                         {
+                                            var parentDisp = dispositions.FirstOrDefault(d => d.Code == selectedDisposition);
                                             var subDisps = dispositions.Where(d => d.ParentId != null).ToList();
+                                            var selectedSubDisp = !string.IsNullOrEmpty(selectedSubDisposition) 
+                                                ? dispositions.FirstOrDefault(d => d.Code == selectedSubDisposition) 
+                                                : null;
+                                            bool showDatePicker = (parentDisp?.RequiresDateTime == true || parentDisp?.RequiresCallback == true) ||
+                                                                 (selectedSubDisp?.RequiresDateTime == true || selectedSubDisp?.RequiresCallback == true);
+                                            
                                             @if (subDisps.Any())
                                             {
                                                 <div class="mb-3">
@@ -261,6 +268,18 @@ else if (lead != null)
                                                             <option value="@sub.Code">@sub.Name</option>
                                                         }
                                                     </select>
+                                                </div>
+                                            }
+                                            
+                                            @if (showDatePicker)
+                                            {
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold">
+                                                        <i class="bi bi-calendar-event me-1"></i>Callback/Appointment Date & Time
+                                                    </label>
+                                                    <input type="datetime-local" class="form-control" 
+                                                           value="@(callbackDateTime?.ToString("yyyy-MM-ddTHH:mm"))"
+                                                           @onchange="@((e) => callbackDateTime = DateTime.TryParse(e.Value?.ToString(), out var dt) ? dt : null)" />
                                                 </div>
                                             }
                                         }
@@ -426,6 +445,7 @@ else if (lead != null)
     private string? selectedDisposition;
     private string? selectedSubDisposition;
     private string? notes;
+    private DateTime? callbackDateTime;
     private bool isSaving;
     private string? saveMessage;
     private bool saveSuccess;
@@ -678,7 +698,8 @@ else if (lead != null)
             {
                 DispositionCode = selectedDisposition,
                 SubDispositionCode = selectedSubDisposition,
-                Notes = notes
+                Notes = notes,
+                CallbackDateTime = callbackDateTime
             };
             
             var response = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/disposition", request);
@@ -687,6 +708,26 @@ else if (lead != null)
             {
                 saveMessage = "Disposition saved successfully!";
                 saveSuccess = true;
+                
+                // Check if selected disposition has a linked email template and auto-send
+                var selectedSubDisp = dispositions?.FirstOrDefault(d => d.Code == selectedSubDisposition);
+                var parentDisp = dispositions?.FirstOrDefault(d => d.Code == selectedDisposition);
+                
+                Guid? linkedTemplateId = selectedSubDisp?.LinkedEmailTemplateId ?? parentDisp?.LinkedEmailTemplateId;
+                if (linkedTemplateId.HasValue && linkedTemplateId.Value != Guid.Empty)
+                {
+                    // Auto-send the linked email template
+                    try
+                    {
+                        var emailRequest = new { TemplateId = linkedTemplateId.Value.ToString() };
+                        var emailResponse = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/send-email", emailRequest);
+                        if (emailResponse?.Success == true)
+                        {
+                            saveMessage += " Email sent automatically.";
+                        }
+                    }
+                    catch { /* Silently fail email if disposition was saved successfully */ }
+                }
                 
                 // Reload history
                 await LoadLeadData();
@@ -815,6 +856,7 @@ else if (lead != null)
         public string DispositionCode { get; set; } = string.Empty;
         public string? SubDispositionCode { get; set; }
         public string? Notes { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
     }
     
     private class DispositionDto
@@ -823,6 +865,9 @@ else if (lead != null)
         public string Code { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public Guid? ParentId { get; set; }
+        public bool RequiresCallback { get; set; }
+        public bool RequiresDateTime { get; set; }
+        public Guid? LinkedEmailTemplateId { get; set; }
     }
     
     private class LeadHistoryItem

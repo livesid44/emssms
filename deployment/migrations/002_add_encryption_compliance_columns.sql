@@ -508,3 +508,136 @@ END
 GO
 
 PRINT 'PlatformSettings table migration completed!';
+
+-- =============================================
+-- Dispositions Table - Add new columns for email linking and datetime picker
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Dispositions') AND name = 'CampaignId')
+BEGIN
+    ALTER TABLE [Dispositions] ADD [CampaignId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Added CampaignId column to Dispositions';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Dispositions') AND name = 'RequiresDateTime')
+BEGIN
+    ALTER TABLE [Dispositions] ADD [RequiresDateTime] BIT NOT NULL DEFAULT 0;
+    PRINT 'Added RequiresDateTime column to Dispositions';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'Dispositions') AND name = 'LinkedEmailTemplateId')
+BEGIN
+    ALTER TABLE [Dispositions] ADD [LinkedEmailTemplateId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Added LinkedEmailTemplateId column to Dispositions';
+END
+GO
+
+PRINT 'Dispositions columns migration completed!';
+
+-- =============================================
+-- Stored Procedure: Add Collection Campaign Dispositions
+-- Usage: EXEC sp_AddCollectionDispositions @CampaignId = 'YOUR-CAMPAIGN-GUID'
+-- =============================================
+
+IF EXISTS (SELECT * FROM sys.procedures WHERE name = 'sp_AddCollectionDispositions')
+    DROP PROCEDURE sp_AddCollectionDispositions;
+GO
+
+CREATE PROCEDURE sp_AddCollectionDispositions
+    @CampaignId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    
+    -- Get ProjectId from Campaign
+    DECLARE @ProjectId UNIQUEIDENTIFIER;
+    SELECT @ProjectId = ProjectId FROM Campaigns WHERE Id = @CampaignId;
+    
+    IF @ProjectId IS NULL
+    BEGIN
+        PRINT 'Campaign not found!';
+        RETURN;
+    END
+    
+    -- Delete existing dispositions for this campaign
+    DELETE FROM Dispositions WHERE CampaignId = @CampaignId;
+    
+    -- Main Dispositions
+    DECLARE @ConnectedId UNIQUEIDENTIFIER = NEWID();
+    DECLARE @NotConnectedId UNIQUEIDENTIFIER = NEWID();
+    DECLARE @PTPId UNIQUEIDENTIFIER = NEWID();
+    DECLARE @RefuseToPayId UNIQUEIDENTIFIER = NEWID();
+    DECLARE @DisputeId UNIQUEIDENTIFIER = NEWID();
+    DECLARE @InvalidId UNIQUEIDENTIFIER = NEWID();
+    
+    -- Insert Main Dispositions
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (@ConnectedId, @ProjectId, @CampaignId, 'CONNECTED', 'Connected', NULL, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (@NotConnectedId, @ProjectId, @CampaignId, 'NOT_CONNECTED', 'Not Connected', NULL, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (@PTPId, @ProjectId, @CampaignId, 'PTP', 'Promise to Pay', NULL, 1, 0, 0, 3, 1, GETUTCDATE()),
+        (@RefuseToPayId, @ProjectId, @CampaignId, 'REFUSE_TO_PAY', 'Refuse to Pay', NULL, 0, 0, 0, 4, 1, GETUTCDATE()),
+        (@DisputeId, @ProjectId, @CampaignId, 'DISPUTE', 'Dispute', NULL, 0, 0, 0, 5, 1, GETUTCDATE()),
+        (@InvalidId, @ProjectId, @CampaignId, 'INVALID', 'Invalid/Wrong Contact', NULL, 0, 0, 0, 6, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for Connected
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'CONNECTED_SPOKE_DEBTOR', 'Spoke to Debtor', @ConnectedId, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'CONNECTED_LEFT_MESSAGE', 'Left Message', @ConnectedId, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'CONNECTED_CALLBACK_REQ', 'Callback Requested', @ConnectedId, 0, 1, 1, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'CONNECTED_THIRD_PARTY', 'Spoke to Third Party', @ConnectedId, 0, 0, 0, 4, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for Not Connected
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'NC_NO_ANSWER', 'No Answer', @NotConnectedId, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'NC_BUSY', 'Busy', @NotConnectedId, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'NC_VOICEMAIL', 'Voicemail', @NotConnectedId, 0, 0, 0, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'NC_CALL_BACK_LATER', 'Call Back Later', @NotConnectedId, 0, 1, 1, 4, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'NC_DISCONNECTED', 'Disconnected', @NotConnectedId, 0, 0, 0, 5, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for PTP
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'PTP_FULL', 'PTP - Full Amount', @PTPId, 1, 0, 1, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'PTP_PARTIAL', 'PTP - Partial Amount', @PTPId, 1, 0, 1, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'PTP_INSTALLMENT', 'PTP - Installment Plan', @PTPId, 1, 0, 1, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'PTP_ALREADY_PAID', 'Already Paid', @PTPId, 1, 0, 0, 4, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for Refuse to Pay
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'RTP_NO_MONEY', 'No Money', @RefuseToPayId, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'RTP_HARDSHIP', 'Financial Hardship', @RefuseToPayId, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'RTP_NOT_RESPONSIBLE', 'Not Responsible', @RefuseToPayId, 0, 0, 0, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'RTP_CEASE_DESIST', 'Cease and Desist', @RefuseToPayId, 0, 0, 0, 4, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for Dispute
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'DISPUTE_AMOUNT', 'Disputes Amount', @DisputeId, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'DISPUTE_NOT_OWED', 'Disputes Debt - Not Owed', @DisputeId, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'DISPUTE_FRAUD', 'Disputes - Fraud/Identity Theft', @DisputeId, 0, 0, 0, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'DISPUTE_VALIDATION_REQ', 'Validation Required', @DisputeId, 0, 0, 0, 4, 1, GETUTCDATE());
+    
+    -- Sub-Dispositions for Invalid
+    INSERT INTO Dispositions (Id, ProjectId, CampaignId, Code, Name, ParentId, IsQualified, RequiresCallback, RequiresDateTime, DisplayOrder, IsActive, CreatedAt)
+    VALUES 
+        (NEWID(), @ProjectId, @CampaignId, 'INVALID_WRONG_NUMBER', 'Wrong Number', @InvalidId, 0, 0, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'INVALID_WRONG_PERSON', 'Wrong Person', @InvalidId, 0, 0, 0, 2, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'INVALID_DECEASED', 'Deceased', @InvalidId, 0, 0, 0, 3, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'INVALID_BANKRUPTCY', 'Bankruptcy', @InvalidId, 0, 0, 0, 4, 1, GETUTCDATE()),
+        (NEWID(), @ProjectId, @CampaignId, 'INVALID_DNC', 'Do Not Call', @InvalidId, 0, 0, 0, 5, 1, GETUTCDATE());
+    
+    PRINT 'Collection campaign dispositions added successfully!';
+    
+    -- Return count of inserted dispositions
+    SELECT COUNT(*) AS DispositionsCreated FROM Dispositions WHERE CampaignId = @CampaignId;
+END
+GO
+
+PRINT 'Stored procedure sp_AddCollectionDispositions created successfully!';
+PRINT 'Usage: EXEC sp_AddCollectionDispositions @CampaignId = ''YOUR-CAMPAIGN-GUID-HERE''';

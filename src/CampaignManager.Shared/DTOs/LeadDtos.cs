@@ -74,6 +74,8 @@ public class DispositionCodeDto
     public string Name { get; set; } = string.Empty;
     public bool IsQualified { get; set; }
     public bool RequiresCallback { get; set; }
+    public bool RequiresDateTime { get; set; }
+    public Guid? LinkedEmailTemplateId { get; set; }
     public int DisplayOrder { get; set; }
     public List<DispositionCodeDto> SubDispositions { get; set; } = new();
 }
