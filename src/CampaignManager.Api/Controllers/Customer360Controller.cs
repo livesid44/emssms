@@ -68,10 +68,10 @@ public class Customer360Controller : ControllerBase
         var campaignDict = campaigns.ToDictionary(c => c.Id, c => c.Name);
 
         // Search leads by phone or email
-        var leadsQuery = _context.Leads.Where(l => campaignIds.Contains(l.CampaignId));
+        var leadsQuery = _context.CampaignLeads.Where(l => campaignIds.Contains(l.CampaignId));
         var leads = await leadsQuery.ToListAsync();
 
-        var matchedLeads = new List<Lead>();
+        var matchedLeads = new List<CampaignLead>();
         
         foreach (var lead in leads)
         {
@@ -162,7 +162,7 @@ public class Customer360Controller : ControllerBase
 
         // Get all dispositions for matched leads
         var dispositions = await _context.LeadDispositions
-            .Where(d => matchedLeadIds.Contains(d.LeadId))
+            .Where(d => matchedLeadIds.Any(id => id == d.LeadId))
             .OrderByDescending(d => d.CreatedAt)
             .ToListAsync();
 
@@ -196,7 +196,7 @@ public class Customer360Controller : ControllerBase
 
         // Get scheduler logs for matched leads
         var schedulerLogs = await _context.SchedulerLogs
-            .Where(s => matchedLeadIds.Contains(s.LeadId ?? Guid.Empty))
+            .Where(s => s.LeadId.HasValue && matchedLeadIds.Any(id => id == s.LeadId.Value))
             .OrderByDescending(s => s.CreatedAt)
             .Take(200)
             .ToListAsync();

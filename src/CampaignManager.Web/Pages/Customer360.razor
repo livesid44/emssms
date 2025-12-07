@@ -116,22 +116,22 @@
         <!-- Main Content Tabs -->
         <ul class="nav nav-tabs mb-3">
             <li class="nav-item">
-                <button class="nav-link @(activeTab == "timeline" ? "active" : "")" @onclick="() => activeTab = \"timeline\"">
+                <button class="nav-link @(activeTab == "timeline" ? "active" : "")" @onclick="@(() => SetActiveTab("timeline"))">
                     <i class="bi bi-clock-history me-2"></i>Activity Timeline
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link @(activeTab == "leads" ? "active" : "")" @onclick="() => activeTab = \"leads\"">
+                <button class="nav-link @(activeTab == "leads" ? "active" : "")" @onclick="@(() => SetActiveTab("leads"))">
                     <i class="bi bi-person-badge me-2"></i>Lead Records (@customerData.MatchedLeads.Count)
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link @(activeTab == "dispositions" ? "active" : "")" @onclick="() => activeTab = \"dispositions\"">
+                <button class="nav-link @(activeTab == "dispositions" ? "active" : "")" @onclick="@(() => SetActiveTab("dispositions"))">
                     <i class="bi bi-chat-left-text me-2"></i>Dispositions (@customerData.AllDispositions.Count)
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link @(activeTab == "logs" ? "active" : "")" @onclick="() => activeTab = \"logs\"">
+                <button class="nav-link @(activeTab == "logs" ? "active" : "")" @onclick="@(() => SetActiveTab("logs"))">
                     <i class="bi bi-journal-text me-2"></i>System Logs (@customerData.AllSchedulerLogs.Count)
                 </button>
             </li>
@@ -602,6 +602,11 @@
 
     private Customer360Dto? customerData;
     private List<CampaignDropdownDto>? campaigns;
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+    }
 
     protected override async Task OnInitializedAsync()
     {
