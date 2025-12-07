@@ -74,12 +74,17 @@ else
                             </td>
                             <td>@campaign.CreatedAt.ToString("yyyy-MM-dd")</td>
                             <td>
-                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ViewCampaign(campaign.Id)">
-                                    View
-                                </button>
-                                <button class="btn btn-sm btn-outline-info" @onclick="() => DesignCampaign(campaign.Id)">
-                                    Design
-                                </button>
+                                <div class="btn-group btn-group-sm">
+                                    <button class="btn btn-outline-primary" @onclick="() => ViewCampaign(campaign.Id)" title="View Campaign">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                    <button class="btn btn-outline-info" @onclick="() => DesignCampaign(campaign.Id)" title="Design Campaign">
+                                        <i class="bi bi-gear"></i>
+                                    </button>
+                                    <button class="btn btn-outline-secondary" @onclick="() => ManageTemplates(campaign.Id)" title="Email Templates">
+                                        <i class="bi bi-envelope"></i>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     }
@@ -304,6 +309,11 @@ else
     private void DesignCampaign(Guid id)
     {
         Navigation.NavigateTo($"/campaigns/{id}/design");
+    }
+
+    private void ManageTemplates(Guid id)
+    {
+        Navigation.NavigateTo($"/campaigns/{id}/templates");
     }
 
     private string GetChannelsDisplay(ChannelType channels)

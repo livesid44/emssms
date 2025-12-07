@@ -939,17 +939,19 @@ public class CampaignsController : ControllerBase
     {
         var templates = await _unitOfWork.Repository<EmailTemplate>()
             .Query()
-            .Where(t => t.CampaignId == id && t.IsActive)
+            .Where(t => t.CampaignId == id)
             .OrderBy(t => t.Name)
             .ToListAsync();
 
         var dtos = templates.Select(t => new EmailTemplateDto
         {
             Id = t.Id,
+            CampaignId = t.CampaignId,
             Name = t.Name,
             Subject = t.Subject,
             Body = t.Body,
-            IsDefault = t.IsDefault
+            IsDefault = t.IsDefault,
+            IsActive = t.IsActive
         }).ToList();
 
         return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
@@ -1154,7 +1156,7 @@ public class UpdateScriptRequest
 public class EmailTemplateDto
 {
     public Guid Id { get; set; }
-    public Guid CampaignId { get; set; }
+    public Guid? CampaignId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Subject { get; set; } = string.Empty;
     public string Body { get; set; } = string.Empty;
