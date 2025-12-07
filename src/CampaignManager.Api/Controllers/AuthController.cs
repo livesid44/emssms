@@ -37,6 +37,21 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    /// <summary>
+    /// Auto-login for CTI agent popup - logs in by user ID without password
+    /// This is designed for CTI integrations where the agent ID is passed via URL
+    /// </summary>
+    [HttpPost("agent-login")]
+    public async Task<ActionResult<LoginResponse>> AgentLogin([FromBody] AgentLoginRequest request)
+    {
+        var response = await _authService.AgentLoginAsync(request.AgentId);
+        if (!response.Success)
+        {
+            return BadRequest(response);
+        }
+        return Ok(response);
+    }
+
     [HttpPost("activate-license")]
     public async Task<ActionResult<ApiResponse<bool>>> ActivateLicense([FromBody] ActivateLicenseRequest request)
     {
@@ -63,4 +78,9 @@ public class AuthController : ControllerBase
         }
         return null;
     }
+}
+
+public class AgentLoginRequest
+{
+    public string AgentId { get; set; } = string.Empty;
 }

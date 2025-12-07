@@ -83,6 +83,21 @@ public class LeadsController : ControllerBase
         }
         return Ok(result);
     }
+    
+    /// <summary>
+    /// Send an email to a lead using a template
+    /// </summary>
+    [HttpPost("{id:guid}/send-email")]
+    public async Task<ActionResult<ApiResponse<bool>>> SendEmail(Guid id, [FromBody] SendEmailRequest request)
+    {
+        var result = await _leadService.SendEmailToLeadAsync(id, request.TemplateId);
+        return Ok(result);
+    }
+    
+    public class SendEmailRequest
+    {
+        public string TemplateId { get; set; } = string.Empty;
+    }
 
     private Guid? GetCurrentUserId()
     {

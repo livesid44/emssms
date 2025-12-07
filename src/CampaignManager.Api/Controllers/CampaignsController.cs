@@ -741,6 +741,7 @@ public class CampaignsController : ControllerBase
     /// Get all dispositions for a campaign
     /// </summary>
     [HttpGet("{id:guid}/dispositions")]
+    [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<List<CampaignDispositionDto>>>> GetDispositions(Guid id)
     {
         var dispositions = await _unitOfWork.Repository<CampaignDisposition>()
@@ -888,6 +889,7 @@ public class CampaignsController : ControllerBase
     /// Get campaign script
     /// </summary>
     [HttpGet("{id:guid}/script")]
+    [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<string>>> GetScript(Guid id)
     {
         var campaign = await _unitOfWork.Repository<Campaign>()
@@ -935,6 +937,7 @@ public class CampaignsController : ControllerBase
     /// Get all email templates for a campaign
     /// </summary>
     [HttpGet("{id:guid}/templates")]
+    [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<List<EmailTemplateDto>>>> GetTemplates(Guid id)
     {
         var templates = await _unitOfWork.Repository<EmailTemplate>()
@@ -1080,6 +1083,7 @@ public class CampaignsController : ControllerBase
     /// Get disposition history for a lead (by phone/email across tenant)
     /// </summary>
     [HttpGet("{campaignId:guid}/leads/{leadId:guid}/history")]
+    [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<List<LeadHistoryDto>>>> GetLeadHistory(Guid campaignId, Guid leadId)
     {
         var projectId = await GetCurrentProjectIdAsync();

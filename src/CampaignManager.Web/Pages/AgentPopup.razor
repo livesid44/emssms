@@ -420,6 +420,8 @@ else if (lead != null)
     private List<LeadHistoryItem>? history;
     private List<EmailTemplateDto>? templates;
     private string? script;
+    private string? agentName;
+    private string? companyName;
     
     private string? selectedDisposition;
     private string? selectedSubDisposition;
@@ -441,6 +443,12 @@ else if (lead != null)
     {
         try
         {
+            // If AgentId is provided, auto-login as that agent
+            if (!string.IsNullOrEmpty(AgentId))
+            {
+                await AutoLoginAgent();
+            }
+            
             var token = await LocalStorage.GetItemAsync<string>("authToken");
             if (string.IsNullOrEmpty(token))
             {
@@ -474,6 +482,48 @@ else if (lead != null)
         {
             isLoading = false;
         }
+    }
+    
+    private async Task AutoLoginAgent()
+    {
+        try
+        {
+            var request = new { AgentId = AgentId };
+            var response = await ApiService.PostAsync<LoginResponseDto>("auth/agent-login", request);
+            
+            if (response?.Success == true && !string.IsNullOrEmpty(response.Token))
+            {
+                // Store the token
+                await LocalStorage.SetItemAsync("authToken", response.Token);
+                
+                // Store user info
+                if (response.User != null)
+                {
+                    await LocalStorage.SetItemAsync("currentUser", response.User);
+                    agentName = $"{response.User.FirstName} {response.User.LastName}";
+                }
+            }
+        }
+        catch
+        {
+            // If auto-login fails, continue with existing token if present
+        }
+    }
+    
+    private class LoginResponseDto
+    {
+        public bool Success { get; set; }
+        public string? Token { get; set; }
+        public string? ErrorMessage { get; set; }
+        public UserInfoDto? User { get; set; }
+    }
+    
+    private class UserInfoDto
+    {
+        public Guid Id { get; set; }
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
     }
 
     private async Task LoadLeadData()
@@ -509,14 +559,66 @@ else if (lead != null)
             var templatesResult = await ApiService.GetAsync<ApiResponse<List<EmailTemplateDto>>>($"campaigns/{lead.CampaignId}/templates");
             templates = templatesResult?.Data;
             
-            // Load script
+            // Load script and replace placeholders
             var scriptResult = await ApiService.GetAsync<ApiResponse<string>>($"campaigns/{lead.CampaignId}/script");
-            script = scriptResult?.Data;
+            script = ReplaceScriptPlaceholders(scriptResult?.Data);
+            
+            // Load campaign info for company name
+            var campaignResult = await ApiService.GetAsync<CampaignInfoDto>($"campaigns/{lead.CampaignId}");
+            if (campaignResult != null)
+            {
+                companyName = campaignResult.Name;
+            }
         }
         else
         {
             errorMessage = leadResponse?.Message ?? $"Lead not found with ID: {LeadId}";
         }
+    }
+    
+    private string? ReplaceScriptPlaceholders(string? scriptText)
+    {
+        if (string.IsNullOrEmpty(scriptText)) return scriptText;
+        
+        var result = scriptText;
+        
+        // Replace agent name
+        if (!string.IsNullOrEmpty(agentName))
+        {
+            result = result.Replace("{{AgentName}}", agentName);
+        }
+        
+        // Replace company name
+        if (!string.IsNullOrEmpty(companyName))
+        {
+            result = result.Replace("{{CompanyName}}", companyName);
+        }
+        
+        // Replace lead data fields
+        if (leadData != null)
+        {
+            foreach (var field in leadData)
+            {
+                var placeholder = "{{" + field.Key + "}}";
+                var value = field.Value?.ToString() ?? "";
+                result = result.Replace(placeholder, value);
+            }
+        }
+        
+        // Replace generic system fields
+        result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"));
+        result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"));
+        result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString());
+        result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"));
+        result = result.Replace("{{Year}}", DateTime.Now.Year.ToString());
+        
+        return result;
+    }
+    
+    private class CampaignInfoDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
     }
     
     private void ToggleSection(int sectionId)

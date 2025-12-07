@@ -16,6 +16,7 @@ public interface ILeadService
     Task<ApiResponse<LeadDto>> DisposeLeadAsync(Guid leadId, Guid agentId, CreateDispositionRequest request);
     Task<CampaignStatsDto> GetCampaignStatsAsync(Guid campaignId);
     Task<QueueStatusDto> GetQueueStatusAsync(Guid campaignId);
+    Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId);
 }
 
 public class LeadService : ILeadService

@@ -12,6 +12,7 @@ public interface IAuthService
 {
     Task<LoginResponse> LoginAsync(LoginRequest request);
     Task<LoginResponse> RegisterAsync(RegisterRequest request);
+    Task<LoginResponse> AgentLoginAsync(string agentId);
     Task<ApiResponse<bool>> ActivateLicenseAsync(Guid userId, string licenseKey);
     string GenerateJwtToken(User user);
 }
@@ -40,6 +41,53 @@ public class AuthService : IAuthService
         if (!user.IsActive)
         {
             return new LoginResponse { Success = false, ErrorMessage = "User account is deactivated" };
+        }
+
+        user.LastLoginAt = DateTime.UtcNow;
+        user.IsOnline = true;
+        _unitOfWork.Repository<User>().Update(user);
+        await _unitOfWork.SaveChangesAsync();
+
+        var token = GenerateJwtToken(user);
+        var expiryMinutes = int.Parse(_configuration["JwtSettings:ExpiryInMinutes"] ?? "60");
+
+        return new LoginResponse
+        {
+            Success = true,
+            Token = token,
+            ExpiresAt = DateTime.UtcNow.AddMinutes(expiryMinutes),
+            User = MapToUserDto(user)
+        };
+    }
+
+    /// <summary>
+    /// Login for CTI agent popup - logs in by user ID or email without password
+    /// </summary>
+    public async Task<LoginResponse> AgentLoginAsync(string agentId)
+    {
+        User? user = null;
+
+        // Try to parse as GUID first
+        if (Guid.TryParse(agentId, out var userId))
+        {
+            user = await _unitOfWork.Repository<User>().GetByIdAsync(userId);
+        }
+        
+        // If not found by GUID, try by email
+        if (user == null)
+        {
+            user = await _unitOfWork.Repository<User>()
+                .FirstOrDefaultAsync(u => u.Email == agentId.ToLower());
+        }
+
+        if (user == null)
+        {
+            return new LoginResponse { Success = false, ErrorMessage = "Agent not found" };
+        }
+
+        if (!user.IsActive)
+        {
+            return new LoginResponse { Success = false, ErrorMessage = "Agent account is deactivated" };
         }
 
         user.LastLoginAt = DateTime.UtcNow;
