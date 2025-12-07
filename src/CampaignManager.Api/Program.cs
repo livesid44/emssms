@@ -53,6 +53,7 @@ builder.Services.AddScoped<IProjectService, ProjectService>();
 builder.Services.AddScoped<ICampaignService, CampaignService>();
 builder.Services.AddScoped<ILeadService, LeadService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IDataAccessService, DataAccessService>();
 
 // HTTP Client Factory for Voice API calls
 builder.Services.AddHttpClient();

@@ -15,6 +15,9 @@ public interface IUserService
     Task<BulkUserUploadResult> BulkCreateUsersAsync(Guid projectId, BulkUserUploadRequest request);
     Task<List<UserDto>> GetSupervisorsAsync(Guid projectId);
     Task<List<UserDto>> GetSubordinatesAsync(Guid supervisorId);
+    Task<List<Guid>> GetUserCampaignIdsAsync(Guid userId);
+    Task AddCampaignMappingAsync(Guid userId, Guid campaignId, Guid? createdBy);
+    Task RemoveCampaignMappingAsync(Guid userId, Guid campaignId);
 }
 
 public class UserService : IUserService
@@ -232,8 +235,54 @@ public class UserService : IUserService
         return subordinates.Select(MapToDto).ToList();
     }
 
-    private static UserDto MapToDto(User user)
+    public async Task<List<Guid>> GetUserCampaignIdsAsync(Guid userId)
     {
+        return await _unitOfWork.Repository<UserCampaignMapping>()
+            .Query()
+            .Where(m => m.UserId == userId)
+            .Select(m => m.CampaignId)
+            .ToListAsync();
+    }
+
+    public async Task AddCampaignMappingAsync(Guid userId, Guid campaignId, Guid? createdBy)
+    {
+        var existingMapping = await _unitOfWork.Repository<UserCampaignMapping>()
+            .FirstOrDefaultAsync(m => m.UserId == userId && m.CampaignId == campaignId);
+
+        if (existingMapping == null)
+        {
+            var mapping = new UserCampaignMapping
+            {
+                UserId = userId,
+                CampaignId = campaignId,
+                CreatedBy = createdBy,
+                AccessLevel = CampaignAccessLevel.Manager,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _unitOfWork.Repository<UserCampaignMapping>().AddAsync(mapping);
+            await _unitOfWork.SaveChangesAsync();
+        }
+    }
+
+    public async Task RemoveCampaignMappingAsync(Guid userId, Guid campaignId)
+    {
+        var mapping = await _unitOfWork.Repository<UserCampaignMapping>()
+            .FirstOrDefaultAsync(m => m.UserId == userId && m.CampaignId == campaignId);
+
+        if (mapping != null)
+        {
+            _unitOfWork.Repository<UserCampaignMapping>().Remove(mapping);
+            await _unitOfWork.SaveChangesAsync();
+        }
+    }
+
+    private UserDto MapToDto(User user)
+    {
+        var campaignCount = _unitOfWork.Repository<UserCampaignMapping>()
+            .Query()
+            .Count(m => m.UserId == user.Id);
+
         return new UserDto
         {
             Id = user.Id,
@@ -247,7 +296,8 @@ public class UserService : IUserService
             IsActive = user.IsActive,
             IsOnline = user.IsOnline,
             LastLoginAt = user.LastLoginAt,
-            CreatedAt = user.CreatedAt
+            CreatedAt = user.CreatedAt,
+            CampaignCount = campaignCount
         };
     }
 }

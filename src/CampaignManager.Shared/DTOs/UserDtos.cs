@@ -16,6 +16,7 @@ public class UserDto
     public bool IsOnline { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public DateTime CreatedAt { get; set; }
+    public int CampaignCount { get; set; }
 }
 
 public class CreateUserRequest

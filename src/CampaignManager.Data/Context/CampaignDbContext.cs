@@ -28,6 +28,7 @@ public class CampaignDbContext : DbContext
     public DbSet<DncEntry> DncEntries => Set<DncEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
+    public DbSet<UserCampaignMapping> UserCampaignMappings => Set<UserCampaignMapping>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -179,6 +180,20 @@ public class CampaignDbContext : DbContext
         modelBuilder.Entity<EmailTemplate>(entity =>
         {
             entity.HasIndex(e => e.CampaignId);
+            entity.HasOne(e => e.Campaign)
+                  .WithMany()
+                  .HasForeignKey(e => e.CampaignId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // UserCampaignMapping configuration
+        modelBuilder.Entity<UserCampaignMapping>(entity =>
+        {
+            entity.HasIndex(e => new { e.UserId, e.CampaignId }).IsUnique();
+            entity.HasOne(e => e.User)
+                  .WithMany(u => u.CampaignMappings)
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(e => e.Campaign)
                   .WithMany()
                   .HasForeignKey(e => e.CampaignId)

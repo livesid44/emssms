@@ -641,3 +641,43 @@ GO
 
 PRINT 'Stored procedure sp_AddCollectionDispositions created successfully!';
 PRINT 'Usage: EXEC sp_AddCollectionDispositions @CampaignId = ''YOUR-CAMPAIGN-GUID-HERE''';
+
+-- =============================================
+-- UserCampaignMappings Table - RBAC Campaign-Level Access
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[UserCampaignMappings]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE [dbo].[UserCampaignMappings](
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [UserId] UNIQUEIDENTIFIER NOT NULL,
+        [CampaignId] UNIQUEIDENTIFIER NOT NULL,
+        [AccessLevel] INT NOT NULL DEFAULT 1, -- 0=ReadOnly, 1=Manager, 2=Admin
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [CreatedBy] UNIQUEIDENTIFIER NULL,
+        CONSTRAINT [FK_UserCampaignMappings_Users] FOREIGN KEY([UserId]) REFERENCES [dbo].[Users] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_UserCampaignMappings_Campaigns] FOREIGN KEY([CampaignId]) REFERENCES [dbo].[Campaigns] ([Id]) ON DELETE CASCADE,
+        CONSTRAINT [UQ_UserCampaignMappings_UserCampaign] UNIQUE ([UserId], [CampaignId])
+    );
+    PRINT 'Created UserCampaignMappings table';
+END
+GO
+
+-- Create index for faster lookups
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UserCampaignMappings_UserId' AND object_id = OBJECT_ID('UserCampaignMappings'))
+BEGIN
+    CREATE INDEX [IX_UserCampaignMappings_UserId] ON [dbo].[UserCampaignMappings] ([UserId]);
+    PRINT 'Created index IX_UserCampaignMappings_UserId';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_UserCampaignMappings_CampaignId' AND object_id = OBJECT_ID('UserCampaignMappings'))
+BEGIN
+    CREATE INDEX [IX_UserCampaignMappings_CampaignId] ON [dbo].[UserCampaignMappings] ([CampaignId]);
+    PRINT 'Created index IX_UserCampaignMappings_CampaignId';
+END
+GO
+
+PRINT 'RBAC UserCampaignMappings table setup complete!';
+PRINT 'Access Levels: 0=ReadOnly, 1=Manager, 2=Admin';
+

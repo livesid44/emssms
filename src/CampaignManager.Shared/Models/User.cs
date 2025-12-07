@@ -4,14 +4,20 @@ using System.ComponentModel.DataAnnotations.Schema;
 namespace CampaignManager.Shared.Models;
 
 /// <summary>
-/// User roles in the system
+/// User roles in the system with hierarchical data access levels:
+/// - SuperAdmin: Full system access across all tenants
+/// - SubAdmin: Full access within their tenant/project
+/// - CampaignAdmin: Access to assigned campaigns only (can be assigned to multiple campaigns)
+/// - Supervisor: Access to their team's data (agents reporting to them)
+/// - Agent: Access to their own data only
 /// </summary>
 public enum UserRole
 {
     SuperAdmin = 0,
     SubAdmin = 1,
-    Supervisor = 2,
-    Agent = 3
+    CampaignAdmin = 2,
+    Supervisor = 3,
+    Agent = 4
 }
 
 /// <summary>
@@ -65,4 +71,9 @@ public class User
     public virtual User? Supervisor { get; set; }
 
     public virtual ICollection<User> Subordinates { get; set; } = new List<User>();
+
+    /// <summary>
+    /// Campaign mappings for data-level access control (primarily for CampaignAdmin role)
+    /// </summary>
+    public virtual ICollection<UserCampaignMapping> CampaignMappings { get; set; } = new List<UserCampaignMapping>();
 }

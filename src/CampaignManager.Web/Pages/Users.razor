@@ -1,6 +1,7 @@
 @page "/users"
-@attribute [Authorize(Roles = "SuperAdmin,SubAdmin")]
+@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,CampaignAdmin")]
 @inject IApiService ApiService
+@inject IJSRuntime JS
 
 <PageTitle>Users - Campaign Manager</PageTitle>
 
@@ -8,7 +9,8 @@
     <h1>Users</h1>
     <div>
         <button class="btn btn-primary me-2" @onclick="ShowCreateModal">Add User</button>
-        <button class="btn btn-outline-primary" @onclick="ShowBulkModal">Bulk Upload</button>
+        <button class="btn btn-outline-primary me-2" @onclick="ShowBulkModal">Bulk Upload</button>
+        <button class="btn btn-outline-info" @onclick="ShowRbacInfo">RBAC Info</button>
     </div>
 </div>
 
@@ -30,6 +32,7 @@ else
                     <th>Email</th>
                     <th>Role</th>
                     <th>Supervisor</th>
+                    <th>Campaign Access</th>
                     <th>Status</th>
                     <th>Last Login</th>
                     <th>Actions</th>
@@ -43,8 +46,24 @@ else
                         <tr>
                             <td>@user.FirstName @user.LastName</td>
                             <td>@user.Email</td>
-                            <td>@user.Role</td>
+                            <td>
+                                <span class="badge @GetRoleBadgeClass(user.Role)">@GetRoleDisplayName(user.Role)</span>
+                            </td>
                             <td>@(user.SupervisorName ?? "-")</td>
+                            <td>
+                                @if (user.CampaignCount > 0)
+                                {
+                                    <span class="badge bg-primary">@user.CampaignCount campaigns</span>
+                                }
+                                else if (user.Role == UserRole.SubAdmin || user.Role == UserRole.SuperAdmin)
+                                {
+                                    <span class="badge bg-success">All</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">None</span>
+                                }
+                            </td>
                             <td>
                                 <span class="badge @(user.IsActive ? "bg-success" : "bg-danger")">
                                     @(user.IsActive ? "Active" : "Inactive")
@@ -56,8 +75,9 @@ else
                             </td>
                             <td>@(user.LastLoginAt?.ToString("yyyy-MM-dd HH:mm") ?? "Never")</td>
                             <td>
-                                <button class="btn btn-sm btn-outline-primary" @onclick="() => EditUser(user)">Edit</button>
-                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUser(user.Id)">Delete</button>
+                                <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditUser(user)" title="Edit">Edit</button>
+                                <button class="btn btn-sm btn-outline-info me-1" @onclick="() => ManageCampaigns(user)" title="Manage Campaigns">Campaigns</button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUser(user.Id)" title="Delete">Delete</button>
                             </td>
                         </tr>
                     }
@@ -67,10 +87,11 @@ else
     </div>
 }
 
+@* Create/Edit User Modal *@
 @if (showCreateModal)
 {
     <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title">@(isEditing ? "Edit User" : "Create User")</h5>
@@ -79,42 +100,59 @@ else
                 <EditForm Model="@newUser" OnValidSubmit="SaveUser">
                     <DataAnnotationsValidator />
                     <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">First Name</label>
-                            <InputText class="form-control" @bind-Value="newUser.FirstName" />
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Last Name</label>
-                            <InputText class="form-control" @bind-Value="newUser.LastName" />
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">First Name</label>
+                                <InputText class="form-control" @bind-Value="newUser.FirstName" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Last Name</label>
+                                <InputText class="form-control" @bind-Value="newUser.LastName" />
+                            </div>
                         </div>
                         @if (!isEditing)
                         {
-                            <div class="mb-3">
-                                <label class="form-label">Email</label>
-                                <InputText class="form-control" @bind-Value="newUser.Email" />
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Password</label>
-                                <InputText class="form-control" @bind-Value="newUser.Password" type="password" />
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Email</label>
+                                    <InputText class="form-control" @bind-Value="newUser.Email" />
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Password</label>
+                                    <InputText class="form-control" @bind-Value="newUser.Password" type="password" />
+                                </div>
                             </div>
                         }
-                        <div class="mb-3">
-                            <label class="form-label">Role</label>
-                            <InputSelect class="form-select" @bind-Value="newUser.Role">
-                                <option value="@UserRole.Agent">Agent</option>
-                                <option value="@UserRole.Supervisor">Supervisor</option>
-                                <option value="@UserRole.SubAdmin">Sub Admin</option>
-                            </InputSelect>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Role</label>
+                                <InputSelect class="form-select" @bind-Value="newUser.Role">
+                                    <option value="@UserRole.Agent">Agent</option>
+                                    <option value="@UserRole.Supervisor">Supervisor</option>
+                                    <option value="@UserRole.CampaignAdmin">Campaign Admin</option>
+                                    <option value="@UserRole.SubAdmin">Sub Admin</option>
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Supervisor</label>
+                                <select class="form-select" @bind="supervisorId">
+                                    <option value="">-- None --</option>
+                                    @foreach (var sup in supervisors)
+                                    {
+                                        <option value="@sup.Id">@sup.FirstName @sup.LastName</option>
+                                    }
+                                </select>
+                            </div>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Supervisor</label>
-                            <select class="form-select" @bind="supervisorId">
-                                <option value="">-- None --</option>
-                                @foreach (var sup in supervisors)
-                                {
-                                    <option value="@sup.Id">@sup.FirstName @sup.LastName</option>
-                                }
-                            </select>
+                        
+                        <div class="alert alert-info mt-3">
+                            <strong>Role Access Levels:</strong>
+                            <ul class="mb-0 mt-2">
+                                <li><strong>Agent:</strong> Own data only</li>
+                                <li><strong>Supervisor:</strong> Team data (assigned agents)</li>
+                                <li><strong>Campaign Admin:</strong> Assigned campaigns only</li>
+                                <li><strong>Sub Admin:</strong> All tenant/project data</li>
+                            </ul>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -127,15 +165,258 @@ else
     </div>
 }
 
+@* Bulk Upload Modal *@
+@if (showBulkModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Bulk Upload Users</h5>
+                    <button type="button" class="btn-close" @onclick="CloseBulkModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <strong>CSV Format:</strong> Email, Password, FirstName, LastName, Role (Agent/Supervisor/CampaignAdmin/SubAdmin)
+                        <br/>
+                        <small>Example: john@example.com,Password123,John,Doe,Agent</small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Paste CSV Data</label>
+                        <textarea class="form-control" rows="10" @bind="bulkCsvData" 
+                                  placeholder="email,password,firstname,lastname,role"></textarea>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Default Supervisor (Optional)</label>
+                        <select class="form-select" @bind="bulkSupervisorId">
+                            <option value="">-- None --</option>
+                            @foreach (var sup in supervisors)
+                            {
+                                <option value="@sup.Id">@sup.FirstName @sup.LastName</option>
+                            }
+                        </select>
+                    </div>
+                    
+                    @if (bulkUploadResult != null)
+                    {
+                        <div class="alert @(bulkUploadResult.FailedCount == 0 ? "alert-success" : "alert-warning")">
+                            <strong>Upload Results:</strong>
+                            <ul class="mb-0">
+                                <li>Total: @bulkUploadResult.TotalCount</li>
+                                <li>Success: @bulkUploadResult.SuccessCount</li>
+                                <li>Failed: @bulkUploadResult.FailedCount</li>
+                            </ul>
+                            @if (bulkUploadResult.Errors.Any())
+                            {
+                                <hr/>
+                                <strong>Errors:</strong>
+                                <ul class="mb-0">
+                                    @foreach (var error in bulkUploadResult.Errors.Take(10))
+                                    {
+                                        <li>@error</li>
+                                    }
+                                </ul>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseBulkModal">Close</button>
+                    <button type="button" class="btn btn-primary" @onclick="ProcessBulkUpload" disabled="@isUploading">
+                        @if (isUploading)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Upload
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Campaign Mapping Modal *@
+@if (showCampaignModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Manage Campaign Access - @selectedUser?.FirstName @selectedUser?.LastName</h5>
+                    <button type="button" class="btn-close" @onclick="CloseCampaignModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <strong>Note:</strong> Campaign Admin and lower roles need explicit campaign mappings. 
+                        SubAdmin and SuperAdmin automatically have access to all campaigns.
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Available Campaigns</h6>
+                            <div class="list-group" style="max-height: 300px; overflow-y: auto;">
+                                @foreach (var campaign in availableCampaigns.Where(c => !userCampaignIds.Contains(c.Id)))
+                                {
+                                    <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                                            @onclick="() => AddCampaignMapping(campaign.Id)">
+                                        @campaign.Name
+                                        <span class="text-success">+ Add</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Assigned Campaigns</h6>
+                            <div class="list-group" style="max-height: 300px; overflow-y: auto;">
+                                @foreach (var campaign in availableCampaigns.Where(c => userCampaignIds.Contains(c.Id)))
+                                {
+                                    <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+                                            @onclick="() => RemoveCampaignMapping(campaign.Id)">
+                                        @campaign.Name
+                                        <span class="text-danger">- Remove</span>
+                                    </button>
+                                }
+                                @if (!userCampaignIds.Any())
+                                {
+                                    <div class="list-group-item text-muted">No campaigns assigned</div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseCampaignModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* RBAC Info Modal *@
+@if (showRbacModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">Role-Based Access Control (RBAC) Documentation</h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseRbacModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-12">
+                            <h5 class="text-primary">Access Level Hierarchy</h5>
+                            <div class="table-responsive">
+                                <table class="table table-bordered">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Role</th>
+                                            <th>Data Access</th>
+                                            <th>Campaigns</th>
+                                            <th>Leads</th>
+                                            <th>Users</th>
+                                            <th>Reports</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td><span class="badge bg-danger">SuperAdmin</span></td>
+                                            <td>Full system access</td>
+                                            <td>All tenants</td>
+                                            <td>All tenants</td>
+                                            <td>All tenants</td>
+                                            <td>All tenants</td>
+                                        </tr>
+                                        <tr>
+                                            <td><span class="badge bg-warning text-dark">SubAdmin</span></td>
+                                            <td>Tenant/Project level</td>
+                                            <td>All in project</td>
+                                            <td>All in project</td>
+                                            <td>All in project</td>
+                                            <td>All in project</td>
+                                        </tr>
+                                        <tr>
+                                            <td><span class="badge bg-info">CampaignAdmin</span></td>
+                                            <td>Assigned campaigns only</td>
+                                            <td>Mapped only</td>
+                                            <td>In mapped campaigns</td>
+                                            <td>In mapped campaigns</td>
+                                            <td>Mapped campaigns</td>
+                                        </tr>
+                                        <tr>
+                                            <td><span class="badge bg-primary">Supervisor</span></td>
+                                            <td>Team data</td>
+                                            <td>Team campaigns</td>
+                                            <td>Team leads</td>
+                                            <td>Self + subordinates</td>
+                                            <td>Team data</td>
+                                        </tr>
+                                        <tr>
+                                            <td><span class="badge bg-secondary">Agent</span></td>
+                                            <td>Own data only</td>
+                                            <td>Assigned only</td>
+                                            <td>Assigned only</td>
+                                            <td>Self only</td>
+                                            <td>Own data</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <hr/>
+                    
+                    <div class="row mt-3">
+                        <div class="col-md-6">
+                            <h5 class="text-primary">Campaign Mapping</h5>
+                            <p>CampaignAdmin and lower roles require explicit campaign assignments:</p>
+                            <ul>
+                                <li>Use "Campaigns" button to assign campaigns</li>
+                                <li>Users can be assigned to multiple campaigns</li>
+                                <li>Access levels: Admin, Manager, ReadOnly</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h5 class="text-primary">Supervisor Hierarchy</h5>
+                            <p>Supervisors see data from their assigned agents:</p>
+                            <ul>
+                                <li>Assign agents to supervisors via user edit</li>
+                                <li>Supervisors see all leads worked by their team</li>
+                                <li>Hierarchical reporting structure</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" @onclick="CloseRbacModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private PagedResult<UserDto>? users;
     private List<UserDto> supervisors = new();
+    private List<CampaignDto> availableCampaigns = new();
     private bool isLoading = true;
     private bool showCreateModal = false;
+    private bool showBulkModal = false;
+    private bool showCampaignModal = false;
+    private bool showRbacModal = false;
     private bool isEditing = false;
+    private bool isUploading = false;
     private Guid? editingUserId;
     private CreateUserRequest newUser = new();
     private string supervisorId = "";
+    private string bulkCsvData = "";
+    private string bulkSupervisorId = "";
+    private BulkUserUploadResult? bulkUploadResult;
+    private UserDto? selectedUser;
+    private List<Guid> userCampaignIds = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -149,6 +430,7 @@ else
         {
             users = await ApiService.GetAsync<PagedResult<UserDto>>("users");
             supervisors = await ApiService.GetAsync<List<UserDto>>("users/supervisors") ?? new List<UserDto>();
+            availableCampaigns = await ApiService.GetAsync<List<CampaignDto>>("campaigns/list") ?? new List<CampaignDto>();
         }
         catch { }
         finally
@@ -168,7 +450,75 @@ else
 
     private void ShowBulkModal()
     {
-        // TODO: Implement bulk upload UI
+        bulkCsvData = "";
+        bulkUploadResult = null;
+        showBulkModal = true;
+    }
+
+    private void CloseBulkModal()
+    {
+        showBulkModal = false;
+    }
+
+    private void ShowRbacInfo()
+    {
+        showRbacModal = true;
+    }
+
+    private void CloseRbacModal()
+    {
+        showRbacModal = false;
+    }
+
+    private async Task ProcessBulkUpload()
+    {
+        if (string.IsNullOrWhiteSpace(bulkCsvData)) return;
+
+        isUploading = true;
+        try
+        {
+            var usersList = new List<CreateUserRequest>();
+            var lines = bulkCsvData.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            
+            foreach (var line in lines)
+            {
+                var parts = line.Trim().Split(',');
+                if (parts.Length >= 5)
+                {
+                    var role = UserRole.Agent;
+                    if (Enum.TryParse<UserRole>(parts[4].Trim(), true, out var parsedRole))
+                    {
+                        role = parsedRole;
+                    }
+
+                    usersList.Add(new CreateUserRequest
+                    {
+                        Email = parts[0].Trim(),
+                        Password = parts[1].Trim(),
+                        FirstName = parts[2].Trim(),
+                        LastName = parts[3].Trim(),
+                        Role = role,
+                        SupervisorId = !string.IsNullOrEmpty(bulkSupervisorId) && Guid.TryParse(bulkSupervisorId, out var supId) ? supId : null
+                    });
+                }
+            }
+
+            var request = new BulkUserUploadRequest { Users = usersList };
+            bulkUploadResult = await ApiService.PostAsync<BulkUserUploadResult>("users/bulk", request);
+            
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            bulkUploadResult = new BulkUserUploadResult
+            {
+                Errors = new List<string> { ex.Message }
+            };
+        }
+        finally
+        {
+            isUploading = false;
+        }
     }
 
     private void EditUser(UserDto user)
@@ -184,6 +534,51 @@ else
         isEditing = true;
         editingUserId = user.Id;
         showCreateModal = true;
+    }
+
+    private async Task ManageCampaigns(UserDto user)
+    {
+        selectedUser = user;
+        try
+        {
+            var mappings = await ApiService.GetAsync<List<Guid>>("users/" + user.Id + "/campaigns");
+            userCampaignIds = mappings ?? new List<Guid>();
+        }
+        catch
+        {
+            userCampaignIds = new List<Guid>();
+        }
+        showCampaignModal = true;
+    }
+
+    private async Task AddCampaignMapping(Guid campaignId)
+    {
+        if (selectedUser == null) return;
+        try
+        {
+            await ApiService.PostAsync<object>("users/" + selectedUser.Id + "/campaigns/" + campaignId, null);
+            userCampaignIds.Add(campaignId);
+            StateHasChanged();
+        }
+        catch { }
+    }
+
+    private async Task RemoveCampaignMapping(Guid campaignId)
+    {
+        if (selectedUser == null) return;
+        try
+        {
+            await ApiService.DeleteAsync("users/" + selectedUser.Id + "/campaigns/" + campaignId);
+            userCampaignIds.Remove(campaignId);
+            StateHasChanged();
+        }
+        catch { }
+    }
+
+    private void CloseCampaignModal()
+    {
+        showCampaignModal = false;
+        selectedUser = null;
     }
 
     private void CloseModal()
@@ -207,7 +602,7 @@ else
                 Role = newUser.Role,
                 SupervisorId = newUser.SupervisorId
             };
-            await ApiService.PutAsync<ApiResponse<UserDto>>($"users/{editingUserId}", update);
+            await ApiService.PutAsync<ApiResponse<UserDto>>("users/" + editingUserId, update);
         }
         else
         {
@@ -220,7 +615,33 @@ else
 
     private async Task DeleteUser(Guid id)
     {
-        await ApiService.DeleteAsync($"users/{id}");
+        await ApiService.DeleteAsync("users/" + id);
         await LoadData();
+    }
+
+    private string GetRoleBadgeClass(UserRole role)
+    {
+        return role switch
+        {
+            UserRole.SuperAdmin => "bg-danger",
+            UserRole.SubAdmin => "bg-warning text-dark",
+            UserRole.CampaignAdmin => "bg-info",
+            UserRole.Supervisor => "bg-primary",
+            UserRole.Agent => "bg-secondary",
+            _ => "bg-secondary"
+        };
+    }
+
+    private string GetRoleDisplayName(UserRole role)
+    {
+        return role switch
+        {
+            UserRole.SuperAdmin => "Super Admin",
+            UserRole.SubAdmin => "Sub Admin",
+            UserRole.CampaignAdmin => "Campaign Admin",
+            UserRole.Supervisor => "Supervisor",
+            UserRole.Agent => "Agent",
+            _ => role.ToString()
+        };
     }
 }

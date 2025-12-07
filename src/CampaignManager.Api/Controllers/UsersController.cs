@@ -1,8 +1,11 @@
 using System.Security.Claims;
 using CampaignManager.Api.Services;
+using CampaignManager.Data.Context;
 using CampaignManager.Shared.DTOs;
+using CampaignManager.Shared.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace CampaignManager.Api.Controllers;
 
@@ -111,6 +114,31 @@ public class UsersController : ControllerBase
     {
         var result = await _userService.GetSubordinatesAsync(supervisorId);
         return Ok(result);
+    }
+
+    [HttpGet("{userId:guid}/campaigns")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,CampaignAdmin")]
+    public async Task<ActionResult<List<Guid>>> GetUserCampaigns(Guid userId)
+    {
+        var campaignIds = await _userService.GetUserCampaignIdsAsync(userId);
+        return Ok(campaignIds);
+    }
+
+    [HttpPost("{userId:guid}/campaigns/{campaignId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin")]
+    public async Task<ActionResult> AddCampaignMapping(Guid userId, Guid campaignId)
+    {
+        var currentUserId = GetCurrentUserId();
+        await _userService.AddCampaignMappingAsync(userId, campaignId, currentUserId);
+        return Ok();
+    }
+
+    [HttpDelete("{userId:guid}/campaigns/{campaignId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin")]
+    public async Task<ActionResult> RemoveCampaignMapping(Guid userId, Guid campaignId)
+    {
+        await _userService.RemoveCampaignMappingAsync(userId, campaignId);
+        return Ok();
     }
 
     [HttpGet("me")]
