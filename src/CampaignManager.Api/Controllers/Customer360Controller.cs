@@ -179,7 +179,7 @@ public class Customer360Controller : ControllerBase
                 SubDispositionCode = disp.SubDispositionCode,
                 Comments = disp.Comments,
                 CallbackDateTime = disp.CallbackDateTime,
-                DisposedByName = disp.DisposedByName,
+                DisposedByName = disp.DisposedBy ?? "System",
                 CreatedAt = disp.CreatedAt
             });
 
@@ -189,7 +189,7 @@ public class Customer360Controller : ControllerBase
                 Description = $"{disp.DispositionCode}" + (string.IsNullOrEmpty(disp.SubDispositionCode) ? "" : $" - {disp.SubDispositionCode}"),
                 Details = disp.Comments,
                 CampaignName = lead != null ? campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown") : "Unknown",
-                PerformedBy = disp.DisposedByName,
+                PerformedBy = disp.DisposedBy ?? "System",
                 Timestamp = disp.CreatedAt
             });
         }
@@ -210,7 +210,7 @@ public class Customer360Controller : ControllerBase
                 LeadId = log.LeadId,
                 CampaignId = log.CampaignId,
                 CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
-                LogType = log.LogType,
+                LogType = log.LogType.ToString(),
                 Status = log.Status,
                 Message = log.Message,
                 CreatedAt = log.CreatedAt
@@ -218,8 +218,8 @@ public class Customer360Controller : ControllerBase
 
             result.ActivityTimeline.Add(new Customer360ActivityDto
             {
-                Type = log.LogType,
-                Description = $"{log.LogType}: {log.Status}",
+                Type = log.LogType.ToString(),
+                Description = $"{log.LogType.ToString()}: {log.Status}",
                 Details = log.Message,
                 CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
                 Timestamp = log.CreatedAt
