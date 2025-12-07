@@ -68,8 +68,8 @@
                             <th>Name</th>
                             <th>Type</th>
                             <th>Qualified</th>
-                            <th>Callback</th>
-                            <th>Closes Lead</th>
+                            <th>DateTime</th>
+                            <th>Email Template</th>
                             <th>Order</th>
                             <th>Actions</th>
                         </tr>
@@ -82,10 +82,13 @@
                                 <td>@disp.Name</td>
                                 <td><span class="badge bg-primary">Primary</span></td>
                                 <td>@(disp.IsQualified ? "✓" : "—")</td>
-                                <td>@(disp.RequiresCallback ? "✓" : "—")</td>
-                                <td>@(disp.ClosesLead ? "✓" : "—")</td>
+                                <td>@(disp.RequiresDateTime ? "✓" : "—")</td>
+                                <td>@(disp.LinkedEmailTemplateName ?? "—")</td>
                                 <td>@disp.DisplayOrder</td>
                                 <td>
+                                    <button class="btn btn-sm btn-outline-secondary me-1" title="Edit" @onclick="() => ShowEditModal(disp)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
                                     <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowAddSubModal(disp)">
                                         <i class="bi bi-plus"></i>
                                     </button>
@@ -101,10 +104,13 @@
                                     <td>@sub.Name</td>
                                     <td><span class="badge bg-secondary">Sub</span></td>
                                     <td>@(sub.IsQualified ? "✓" : "—")</td>
-                                    <td>@(sub.RequiresCallback ? "✓" : "—")</td>
-                                    <td>@(sub.ClosesLead ? "✓" : "—")</td>
+                                    <td>@(sub.RequiresDateTime ? "✓" : "—")</td>
+                                    <td>@(sub.LinkedEmailTemplateName ?? "—")</td>
                                     <td>@sub.DisplayOrder</td>
                                     <td>
+                                        <button class="btn btn-sm btn-outline-secondary me-1" title="Edit" @onclick="() => ShowEditModal(sub)">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
                                         <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDisposition(sub)">
                                             <i class="bi bi-trash"></i>
                                         </button>
@@ -126,7 +132,7 @@
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">@(parentDisposition != null ? "Add Sub-Disposition" : "Add Disposition")</h5>
+                    <h5 class="modal-title">@(isEditMode ? "Edit Disposition" : (parentDisposition != null ? "Add Sub-Disposition" : "Add Disposition"))</h5>
                     <button type="button" class="btn-close" @onclick="CloseModal"></button>
                 </div>
                 <div class="modal-body">
@@ -159,14 +165,34 @@
                         </div>
                         <div class="col-md-6 mb-3">
                             <div class="form-check">
+                                <input class="form-check-input" type="checkbox" @bind="newDisposition.RequiresDateTime" id="requiresDateTime" />
+                                <label class="form-check-label" for="requiresDateTime">Requires Date/Time</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="form-check">
                                 <input class="form-check-input" type="checkbox" @bind="newDisposition.ClosesLead" id="closesLead" />
                                 <label class="form-check-label" for="closesLead">Closes Lead</label>
                             </div>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="form-label">Display Order</label>
-                            <input type="number" class="form-control" @bind="newDisposition.DisplayOrder" />
-                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Linked Email Template</label>
+                        <select class="form-select" @bind="newDisposition.LinkedEmailTemplateId">
+                            <option value="">-- None (No auto-email) --</option>
+                            @if (templates != null)
+                            {
+                                @foreach (var template in templates)
+                                {
+                                    <option value="@template.Id">@template.Name</option>
+                                }
+                            }
+                        </select>
+                        <small class="text-muted">When this disposition is selected, the linked email will be sent automatically</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Display Order</label>
+                        <input type="number" class="form-control" @bind="newDisposition.DisplayOrder" />
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -230,11 +256,14 @@
     
     private List<DispositionDto>? dispositions;
     private List<CampaignDto>? campaigns;
+    private List<EmailTemplateDto>? templates;
     private bool isLoading = true;
     private bool showModal;
     private bool showCopyModal;
     private bool isSaving;
     private bool isCopying;
+    private bool isEditMode;
+    private Guid? editingDispositionId;
     private string? successMessage;
     private string? errorMessage;
     
@@ -257,6 +286,10 @@
             
             var campaignsResponse = await ApiService.GetAsync<PagedResult<CampaignDto>>("campaigns");
             campaigns = campaignsResponse?.Items?.ToList();
+            
+            // Load templates for this campaign
+            var templatesResponse = await ApiService.GetAsync<ApiResponse<List<EmailTemplateDto>>>($"campaigns/{CampaignId}/templates");
+            templates = templatesResponse?.Data;
         }
         catch (Exception ex)
         {
@@ -271,6 +304,8 @@
     private void ShowAddModal()
     {
         parentDisposition = null;
+        isEditMode = false;
+        editingDispositionId = null;
         newDisposition = new CreateDispositionRequest { DisplayOrder = (dispositions?.Count ?? 0) + 1 };
         showModal = true;
     }
@@ -278,7 +313,29 @@
     private void ShowAddSubModal(DispositionDto parent)
     {
         parentDisposition = parent;
+        isEditMode = false;
+        editingDispositionId = null;
         newDisposition = new CreateDispositionRequest { ParentId = parent.Id, DisplayOrder = 1 };
+        showModal = true;
+    }
+    
+    private void ShowEditModal(DispositionDto disp)
+    {
+        parentDisposition = null;
+        isEditMode = true;
+        editingDispositionId = disp.Id;
+        newDisposition = new CreateDispositionRequest
+        {
+            Code = disp.Code,
+            Name = disp.Name,
+            ParentId = disp.ParentId,
+            IsQualified = disp.IsQualified,
+            RequiresCallback = disp.RequiresCallback,
+            RequiresDateTime = disp.RequiresDateTime,
+            ClosesLead = disp.ClosesLead,
+            DisplayOrder = disp.DisplayOrder,
+            LinkedEmailTemplateId = disp.LinkedEmailTemplateId?.ToString()
+        };
         showModal = true;
     }
     
@@ -286,6 +343,8 @@
     {
         showModal = false;
         parentDisposition = null;
+        isEditMode = false;
+        editingDispositionId = null;
     }
     
     private void ShowCopyModal()
@@ -305,16 +364,37 @@
         isSaving = true;
         try
         {
-            var response = await ApiService.PostAsync<ApiResponse<DispositionDto>>($"campaigns/{CampaignId}/dispositions", newDisposition);
-            if (response?.Success == true)
+            ApiResponse<DispositionDto>? response;
+            
+            if (isEditMode && editingDispositionId.HasValue)
             {
-                successMessage = "Disposition added successfully!";
-                CloseModal();
-                await LoadData();
+                // Update existing disposition
+                response = await ApiService.PutAsync<ApiResponse<DispositionDto>>($"campaigns/{CampaignId}/dispositions/{editingDispositionId}", newDisposition);
+                if (response?.Success == true)
+                {
+                    successMessage = "Disposition updated successfully!";
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    errorMessage = response?.Message ?? "Failed to update disposition";
+                }
             }
             else
             {
-                errorMessage = response?.Message ?? "Failed to add disposition";
+                // Add new disposition
+                response = await ApiService.PostAsync<ApiResponse<DispositionDto>>($"campaigns/{CampaignId}/dispositions", newDisposition);
+                if (response?.Success == true)
+                {
+                    successMessage = "Disposition added successfully!";
+                    CloseModal();
+                    await LoadData();
+                }
+                else
+                {
+                    errorMessage = response?.Message ?? "Failed to add disposition";
+                }
             }
         }
         catch (Exception ex)
@@ -385,8 +465,11 @@
         public Guid? ParentId { get; set; }
         public bool IsQualified { get; set; }
         public bool RequiresCallback { get; set; }
+        public bool RequiresDateTime { get; set; }
         public bool ClosesLead { get; set; }
         public int DisplayOrder { get; set; }
+        public Guid? LinkedEmailTemplateId { get; set; }
+        public string? LinkedEmailTemplateName { get; set; }
     }
     
     private class CreateDispositionRequest
@@ -396,11 +479,19 @@
         public Guid? ParentId { get; set; }
         public bool IsQualified { get; set; }
         public bool RequiresCallback { get; set; }
+        public bool RequiresDateTime { get; set; }
         public bool ClosesLead { get; set; }
         public int DisplayOrder { get; set; }
+        public string? LinkedEmailTemplateId { get; set; }
     }
     
     private class CampaignDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+    
+    private class EmailTemplateDto
     {
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;

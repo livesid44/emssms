@@ -154,6 +154,29 @@ else if (lead != null)
             </div>
             
             <div class="card-body p-4">
+                <!-- Script Section - Always visible at top -->
+                <div class="card section-card mb-3" style="border: 2px solid #5F46F8; background-color: #f8f9ff;">
+                    <div class="section-header" @onclick="() => ToggleSection(0)" style="background-color: #5F46F8; color: white;">
+                        <i class="bi @(expandedSections.Contains(0) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                        <i class="bi bi-file-text me-2"></i>Call Script
+                    </div>
+                    @if (expandedSections.Contains(0))
+                    {
+                        <div class="card-body">
+                            @if (!string.IsNullOrEmpty(script))
+                            {
+                                <div class="script-content">
+                                    @((MarkupString)script.Replace("\n", "<br/>"))
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted">No script configured for this campaign</p>
+                            }
+                        </div>
+                    }
+                </div>
+                
                 <div class="row">
                     <div class="col-lg-6">
                         <!-- Lead Information -->
@@ -187,27 +210,37 @@ else if (lead != null)
                         <div class="card section-card">
                             <div class="section-header" @onclick="() => ToggleSection(2)">
                                 <i class="bi @(expandedSections.Contains(2) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
-                                <i class="bi bi-clock-history me-2"></i>Disposition History
+                                <i class="bi bi-clock-history me-2"></i>Disposition History & Logs
                             </div>
                             @if (expandedSections.Contains(2))
                             {
-                                <div class="card-body">
+                                <div class="card-body" style="max-height: 400px; overflow-y: auto;">
                                     @if (history != null && history.Any())
                                     {
                                         @foreach (var item in history)
                                         {
-                                            <div class="history-item">
-                                                <div class="d-flex justify-content-between">
-                                                    <strong>@item.DispositionCode</strong>
+                                            <div class="history-item @(item.LogType == "SchedulerLog" ? "bg-light" : "")">
+                                                <div class="d-flex justify-content-between align-items-start">
+                                                    <div>
+                                                        <strong>@item.DispositionCode</strong>
+                                                        @if (item.LogType == "SchedulerLog")
+                                                        {
+                                                            <span class="badge bg-info ms-1">Log</span>
+                                                        }
+                                                    </div>
                                                     <small class="text-muted">@item.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
                                                 </div>
+                                                @if (!string.IsNullOrEmpty(item.CampaignName))
+                                                {
+                                                    <small class="text-primary">Campaign: @item.CampaignName</small><br/>
+                                                }
                                                 @if (!string.IsNullOrEmpty(item.SubDispositionCode))
                                                 {
-                                                    <small class="text-muted">Sub: @item.SubDispositionCode</small>
+                                                    <small class="text-muted">Sub: @item.SubDispositionCode</small><br/>
                                                 }
                                                 @if (!string.IsNullOrEmpty(item.Comments))
                                                 {
-                                                    <p class="mb-0 mt-1">@item.Comments</p>
+                                                    <p class="mb-0 mt-1 small">@item.Comments</p>
                                                 }
                                                 <small class="text-muted">By: @item.DisposedByName</small>
                                             </div>
@@ -457,7 +490,7 @@ else if (lead != null)
     private string? chatMessage;
     private List<ChatMessageDto>? chatMessages = new();
     
-    private HashSet<int> expandedSections = new() { 1, 3 }; // Lead Info and Disposition expanded by default
+    private HashSet<int> expandedSections = new() { 0, 1, 3 }; // Script, Lead Info, and Disposition expanded by default
     
     protected override async Task OnInitializedAsync()
     {
@@ -526,7 +559,19 @@ else if (lead != null)
     {
         try
         {
-            var request = new { AgentId = AgentId };
+            // URL decode and fix + sign encoding (+ in URL query is treated as space, but %2B is +)
+            var agentEmail = AgentId;
+            if (!string.IsNullOrEmpty(agentEmail))
+            {
+                // Replace space with + if it looks like an email (contains @)
+                // This handles the case where + was URL-decoded to space
+                if (agentEmail.Contains("@") && agentEmail.Contains(" ") && !agentEmail.Contains("+"))
+                {
+                    agentEmail = agentEmail.Replace(" ", "+");
+                }
+            }
+            
+            var request = new { AgentId = agentEmail };
             var response = await ApiService.PostAsync<LoginResponseDto>("auth/agent-login", request);
             
             if (response?.Success == true && !string.IsNullOrEmpty(response.Token))
@@ -879,6 +924,8 @@ else if (lead != null)
         public DateTime? CallbackDateTime { get; set; }
         public string DisposedByName { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
+        public string? CampaignName { get; set; }
+        public string LogType { get; set; } = "Disposition";
     }
     
     private class EmailTemplateDto

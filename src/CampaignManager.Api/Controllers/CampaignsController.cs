@@ -747,6 +747,7 @@ public class CampaignsController : ControllerBase
         // Try to get from Dispositions table first (used by stored procedure)
         var dispositions = await _unitOfWork.Repository<Disposition>()
             .Query()
+            .Include(d => d.LinkedEmailTemplate)
             .Where(d => d.CampaignId == id && d.IsActive)
             .OrderBy(d => d.DisplayOrder)
             .ThenBy(d => d.Name)
@@ -788,6 +789,7 @@ public class CampaignsController : ControllerBase
             RequiresCallback = d.RequiresCallback,
             RequiresDateTime = d.RequiresDateTime,
             LinkedEmailTemplateId = d.LinkedEmailTemplateId,
+            LinkedEmailTemplateName = d.LinkedEmailTemplate?.Name,
             DisplayOrder = d.DisplayOrder
         }).ToList();
 
@@ -829,6 +831,84 @@ public class CampaignsController : ControllerBase
         };
 
         return Ok(ApiResponse<CampaignDispositionDto>.SuccessResponse(dto));
+    }
+
+    /// <summary>
+    /// Update a disposition
+    /// </summary>
+    [HttpPut("{id:guid}/dispositions/{dispositionId:guid}")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+    public async Task<ActionResult<ApiResponse<CampaignDispositionDto>>> UpdateDisposition(Guid id, Guid dispositionId, [FromBody] UpdateDispositionRequest request)
+    {
+        // Try Disposition table first (from stored procedure)
+        var disposition = await _unitOfWork.Repository<Disposition>()
+            .Query()
+            .FirstOrDefaultAsync(d => d.Id == dispositionId && d.CampaignId == id);
+        
+        if (disposition != null)
+        {
+            disposition.Code = request.Code;
+            disposition.Name = request.Name;
+            disposition.IsQualified = request.IsQualified;
+            disposition.RequiresCallback = request.RequiresCallback;
+            disposition.RequiresDateTime = request.RequiresDateTime;
+            disposition.DisplayOrder = request.DisplayOrder;
+            
+            // Parse and set LinkedEmailTemplateId
+            if (!string.IsNullOrEmpty(request.LinkedEmailTemplateId) && Guid.TryParse(request.LinkedEmailTemplateId, out var templateId))
+            {
+                disposition.LinkedEmailTemplateId = templateId;
+            }
+            else
+            {
+                disposition.LinkedEmailTemplateId = null;
+            }
+            
+            await _unitOfWork.SaveChangesAsync();
+            
+            return Ok(ApiResponse<CampaignDispositionDto>.SuccessResponse(new CampaignDispositionDto
+            {
+                Id = disposition.Id,
+                Code = disposition.Code,
+                Name = disposition.Name,
+                ParentId = disposition.ParentId,
+                IsQualified = disposition.IsQualified,
+                RequiresCallback = disposition.RequiresCallback,
+                RequiresDateTime = disposition.RequiresDateTime,
+                LinkedEmailTemplateId = disposition.LinkedEmailTemplateId,
+                DisplayOrder = disposition.DisplayOrder
+            }));
+        }
+        
+        // Try legacy CampaignDisposition table
+        var campDisposition = await _unitOfWork.Repository<CampaignDisposition>()
+            .Query()
+            .FirstOrDefaultAsync(d => d.Id == dispositionId && d.CampaignId == id);
+        
+        if (campDisposition == null)
+        {
+            return NotFound(ApiResponse<CampaignDispositionDto>.ErrorResponse("Disposition not found"));
+        }
+        
+        campDisposition.Code = request.Code;
+        campDisposition.Name = request.Name;
+        campDisposition.IsQualified = request.IsQualified;
+        campDisposition.RequiresCallback = request.RequiresCallback;
+        campDisposition.DisplayOrder = request.DisplayOrder;
+        
+        await _unitOfWork.SaveChangesAsync();
+        
+        return Ok(ApiResponse<CampaignDispositionDto>.SuccessResponse(new CampaignDispositionDto
+        {
+            Id = campDisposition.Id,
+            Code = campDisposition.Code,
+            Name = campDisposition.Name,
+            ParentId = campDisposition.ParentId,
+            IsQualified = campDisposition.IsQualified,
+            RequiresCallback = campDisposition.RequiresCallback,
+            ClosesLead = campDisposition.ClosesLead,
+            DisplayOrder = campDisposition.DisplayOrder
+        }));
     }
 
     /// <summary>
@@ -1108,7 +1188,7 @@ public class CampaignsController : ControllerBase
     #region Lead History
 
     /// <summary>
-    /// Get disposition history for a lead (by phone/email across tenant)
+    /// Get disposition history for a lead (by phone/email across all campaigns in tenant)
     /// </summary>
     [HttpGet("{campaignId:guid}/leads/{leadId:guid}/history")]
     [AllowAnonymous] // Allow agents to access via CTI popup
@@ -1123,6 +1203,7 @@ public class CampaignsController : ControllerBase
         // Get the lead
         var lead = await _unitOfWork.Repository<CampaignLead>()
             .Query()
+            .Include(l => l.Campaign)
             .FirstOrDefaultAsync(l => l.Id == leadId);
 
         if (lead == null)
@@ -1130,26 +1211,177 @@ public class CampaignsController : ControllerBase
             return NotFound(ApiResponse<List<LeadHistoryDto>>.ErrorResponse("Lead not found"));
         }
 
-        // Get all disposition history for this lead
-        var history = await _unitOfWork.Repository<LeadDisposition>()
+        var allHistory = new List<LeadHistoryDto>();
+        var campaignName = lead.Campaign?.Name ?? "Current Campaign";
+
+        // 1. Get disposition history for this lead
+        var leadHistory = await _unitOfWork.Repository<LeadDisposition>()
             .Query()
             .Include(d => d.DisposedBy)
+            .Include(d => d.Lead)
+            .ThenInclude(l => l!.Campaign)
             .Where(d => d.LeadId == leadId)
             .OrderByDescending(d => d.CreatedAt)
             .ToListAsync();
 
-        var dtos = history.Select(h => new LeadHistoryDto
+        allHistory.AddRange(leadHistory.Select(h => new LeadHistoryDto
         {
             Id = h.Id,
             DispositionCode = h.DispositionCode,
             SubDispositionCode = h.SubDispositionCode,
             Comments = h.Comments,
             CallbackDateTime = h.CallbackDateTime,
-            DisposedByName = h.DisposedBy != null ? $"{h.DisposedBy.FirstName} {h.DisposedBy.LastName}" : "Unknown",
-            CreatedAt = h.CreatedAt
-        }).ToList();
+            DisposedByName = h.DisposedBy != null ? $"{h.DisposedBy.FirstName} {h.DisposedBy.LastName}" : "System",
+            CreatedAt = h.CreatedAt,
+            CampaignName = h.Lead?.Campaign?.Name ?? campaignName,
+            LogType = "Disposition"
+        }));
 
-        return Ok(ApiResponse<List<LeadHistoryDto>>.SuccessResponse(dtos));
+        // 2. Get scheduler logs for this lead
+        var schedulerLogs = await _unitOfWork.Repository<SchedulerLog>()
+            .Query()
+            .Where(s => s.LeadId == leadId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Take(20)
+            .ToListAsync();
+
+        allHistory.AddRange(schedulerLogs.Select(s => new LeadHistoryDto
+        {
+            Id = s.Id,
+            DispositionCode = s.Channel,
+            SubDispositionCode = s.Status,
+            Comments = s.Message ?? s.Details,
+            DisposedByName = "Scheduler",
+            CreatedAt = s.CreatedAt,
+            CampaignName = campaignName,
+            LogType = "SchedulerLog"
+        }));
+
+        // 3. Try to find other leads with same phone or email in other campaigns (same tenant)
+        string? leadPhone = null;
+        string? leadEmail = null;
+        
+        if (!string.IsNullOrEmpty(lead.Data))
+        {
+            try
+            {
+                var leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                if (leadData != null)
+                {
+                    // Find phone
+                    var phoneFields = new[] { "Phone", "phone", "PhoneNumber", "phone_number", "Mobile", "mobile", "ContactPhone", "contact_phone" };
+                    foreach (var field in phoneFields)
+                    {
+                        if (leadData.TryGetValue(field, out var val) && val != null)
+                        {
+                            leadPhone = val is System.Text.Json.JsonElement je ? je.GetString() : val.ToString();
+                            if (!string.IsNullOrEmpty(leadPhone)) break;
+                        }
+                    }
+                    
+                    // Find email
+                    var emailFields = new[] { "Email", "email", "EmailAddress", "email_address", "Email_Id", "email_id" };
+                    foreach (var field in emailFields)
+                    {
+                        if (leadData.TryGetValue(field, out var val) && val != null)
+                        {
+                            leadEmail = val is System.Text.Json.JsonElement je ? je.GetString() : val.ToString();
+                            if (!string.IsNullOrEmpty(leadEmail)) break;
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // Find leads in other campaigns with same phone/email
+        if (!string.IsNullOrEmpty(leadPhone) || !string.IsNullOrEmpty(leadEmail))
+        {
+            var otherLeads = await _unitOfWork.Repository<CampaignLead>()
+                .Query()
+                .Include(l => l.Campaign)
+                .Where(l => l.Id != leadId && l.Campaign!.ProjectId == projectId)
+                .ToListAsync();
+
+            var matchingLeadIds = new List<Guid>();
+            foreach (var otherLead in otherLeads)
+            {
+                if (string.IsNullOrEmpty(otherLead.Data)) continue;
+                
+                try
+                {
+                    var otherData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(otherLead.Data);
+                    if (otherData == null) continue;
+                    
+                    bool matches = false;
+                    
+                    // Check phone match
+                    if (!string.IsNullOrEmpty(leadPhone))
+                    {
+                        var phoneFields = new[] { "Phone", "phone", "PhoneNumber", "phone_number", "Mobile", "mobile" };
+                        foreach (var field in phoneFields)
+                        {
+                            if (otherData.TryGetValue(field, out var val) && val != null)
+                            {
+                                var otherPhone = val is System.Text.Json.JsonElement je ? je.GetString() : val.ToString();
+                                if (otherPhone == leadPhone) { matches = true; break; }
+                            }
+                        }
+                    }
+                    
+                    // Check email match
+                    if (!matches && !string.IsNullOrEmpty(leadEmail))
+                    {
+                        var emailFields = new[] { "Email", "email", "EmailAddress", "email_address", "Email_Id", "email_id" };
+                        foreach (var field in emailFields)
+                        {
+                            if (otherData.TryGetValue(field, out var val) && val != null)
+                            {
+                                var otherEmail = val is System.Text.Json.JsonElement je ? je.GetString() : val.ToString();
+                                if (otherEmail?.Equals(leadEmail, StringComparison.OrdinalIgnoreCase) == true) { matches = true; break; }
+                            }
+                        }
+                    }
+                    
+                    if (matches)
+                    {
+                        matchingLeadIds.Add(otherLead.Id);
+                    }
+                }
+                catch { }
+            }
+
+            // Get disposition history for matching leads
+            if (matchingLeadIds.Any())
+            {
+                var crossCampaignHistory = await _unitOfWork.Repository<LeadDisposition>()
+                    .Query()
+                    .Include(d => d.DisposedBy)
+                    .Include(d => d.Lead)
+                    .ThenInclude(l => l!.Campaign)
+                    .Where(d => matchingLeadIds.Contains(d.LeadId))
+                    .OrderByDescending(d => d.CreatedAt)
+                    .ToListAsync();
+
+                allHistory.AddRange(crossCampaignHistory.Select(h => new LeadHistoryDto
+                {
+                    Id = h.Id,
+                    DispositionCode = h.DispositionCode,
+                    SubDispositionCode = h.SubDispositionCode,
+                    Comments = h.Comments,
+                    CallbackDateTime = h.CallbackDateTime,
+                    DisposedByName = h.DisposedBy != null ? $"{h.DisposedBy.FirstName} {h.DisposedBy.LastName}" : "System",
+                    CreatedAt = h.CreatedAt,
+                    CampaignName = h.Lead?.Campaign?.Name ?? "Other Campaign",
+                    LogType = "Disposition"
+                }));
+            }
+        }
+
+        // Sort all history by date descending
+        var sortedHistory = allHistory.OrderByDescending(h => h.CreatedAt).ToList();
+
+        return Ok(ApiResponse<List<LeadHistoryDto>>.SuccessResponse(sortedHistory));
     }
 
     #endregion
@@ -1167,6 +1399,7 @@ public class CampaignDispositionDto
     public bool RequiresCallback { get; set; }
     public bool RequiresDateTime { get; set; }
     public Guid? LinkedEmailTemplateId { get; set; }
+    public string? LinkedEmailTemplateName { get; set; }
     public bool ClosesLead { get; set; }
     public int DisplayOrder { get; set; }
 }
@@ -1178,8 +1411,22 @@ public class CreateCampaignDispositionRequest
     public Guid? ParentId { get; set; }
     public bool IsQualified { get; set; }
     public bool RequiresCallback { get; set; }
+    public bool RequiresDateTime { get; set; }
     public bool ClosesLead { get; set; }
     public int DisplayOrder { get; set; }
+    public string? LinkedEmailTemplateId { get; set; }
+}
+
+public class UpdateDispositionRequest
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public bool IsQualified { get; set; }
+    public bool RequiresCallback { get; set; }
+    public bool RequiresDateTime { get; set; }
+    public bool ClosesLead { get; set; }
+    public int DisplayOrder { get; set; }
+    public string? LinkedEmailTemplateId { get; set; }
 }
 
 public class UpdateScriptRequest
@@ -1215,6 +1462,8 @@ public class LeadHistoryDto
     public DateTime? CallbackDateTime { get; set; }
     public string DisposedByName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public string? CampaignName { get; set; }
+    public string LogType { get; set; } = "Disposition"; // Disposition, SchedulerLog
 }
 
 #endregion
