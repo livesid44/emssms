@@ -188,12 +188,13 @@ else if (lead != null)
                             @if (expandedSections.Contains(1))
                             {
                                 <div class="card-body">
-                                    @if (leadData != null && leadData.Any())
+                                @if (leadData != null && leadData.Any())
                                     {
                                         @foreach (var field in leadData)
                                         {
+                                            var displayName = GetFieldDisplayName(field.Key);
                                             <div class="field-row row">
-                                                <div class="col-md-4"><strong>@field.Key</strong></div>
+                                                <div class="col-md-4"><strong>@displayName</strong></div>
                                                 <div class="col-md-8">@field.Value</div>
                                             </div>
                                         }
@@ -482,6 +483,7 @@ else if (lead != null)
     private bool isSaving;
     private string? saveMessage;
     private bool saveSuccess;
+    private Dictionary<string, string>? fieldDisplayNames; // Maps field name to display name
     
     private string? selectedTemplate;
     private bool isSendingEmail;
@@ -646,11 +648,24 @@ else if (lead != null)
             var scriptResult = await ApiService.GetAsync<ApiResponse<string>>($"campaigns/{lead.CampaignId}/script");
             script = ReplaceScriptPlaceholders(scriptResult?.Data);
             
-            // Load campaign info for company name
+            // Load campaign info for company name and custom fields
             var campaignResult = await ApiService.GetAsync<CampaignInfoDto>($"campaigns/{lead.CampaignId}");
             if (campaignResult != null)
             {
                 companyName = campaignResult.Name;
+                
+                // Build display name mapping from custom fields
+                if (campaignResult.CustomFields != null)
+                {
+                    fieldDisplayNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var cf in campaignResult.CustomFields)
+                    {
+                        if (!string.IsNullOrEmpty(cf.FieldName) && !string.IsNullOrEmpty(cf.DisplayName))
+                        {
+                            fieldDisplayNames[cf.FieldName] = cf.DisplayName;
+                        }
+                    }
+                }
             }
         }
         else
@@ -702,6 +717,14 @@ else if (lead != null)
     {
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public List<CustomFieldDto>? CustomFields { get; set; }
+    }
+    
+    private class CustomFieldDto
+    {
+        public string FieldName { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string FieldType { get; set; } = "Text";
     }
     
     private void ToggleSection(int sectionId)
@@ -710,6 +733,25 @@ else if (lead != null)
             expandedSections.Remove(sectionId);
         else
             expandedSections.Add(sectionId);
+    }
+    
+    private string GetFieldDisplayName(string fieldName)
+    {
+        // Try to find display name from campaign custom fields
+        if (fieldDisplayNames != null && fieldDisplayNames.TryGetValue(fieldName, out var displayName))
+        {
+            return displayName;
+        }
+        
+        // Fallback: Convert field_name or FieldName to "Field Name" format
+        if (string.IsNullOrEmpty(fieldName)) return fieldName;
+        
+        // Replace underscores with spaces and add spaces before capital letters
+        var result = fieldName.Replace("_", " ");
+        result = System.Text.RegularExpressions.Regex.Replace(result, "([a-z])([A-Z])", "$1 $2");
+        
+        // Capitalize first letter of each word
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result.ToLower());
     }
     
     private void SelectDisposition(string code)
@@ -776,6 +818,7 @@ else if (lead != null)
                 
                 // Reload history
                 await LoadLeadData();
+                StateHasChanged(); // Force UI refresh to show new disposition
             }
             else
             {
@@ -808,6 +851,10 @@ else if (lead != null)
             {
                 saveMessage = "Email sent successfully!";
                 saveSuccess = true;
+                
+                // Reload history to show the auto-disposition
+                await LoadLeadData();
+                StateHasChanged();
             }
             else
             {
