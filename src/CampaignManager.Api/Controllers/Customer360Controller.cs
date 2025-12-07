@@ -162,6 +162,7 @@ public class Customer360Controller : ControllerBase
 
         // Get all dispositions for matched leads
         var dispositions = await _context.LeadDispositions
+            .Include(d => d.DisposedBy)
             .Where(d => matchedLeadIds.Any(id => id == d.LeadId))
             .OrderByDescending(d => d.CreatedAt)
             .ToListAsync();
@@ -169,6 +170,7 @@ public class Customer360Controller : ControllerBase
         foreach (var disp in dispositions)
         {
             var lead = matchedLeads.FirstOrDefault(l => l.Id == disp.LeadId);
+            var disposedByName = disp.DisposedBy?.FullName ?? disp.DisposedBy?.Email ?? "System";
             result.AllDispositions.Add(new Customer360DispositionDto
             {
                 Id = disp.Id,
@@ -179,7 +181,7 @@ public class Customer360Controller : ControllerBase
                 SubDispositionCode = disp.SubDispositionCode,
                 Comments = disp.Comments,
                 CallbackDateTime = disp.CallbackDateTime,
-                DisposedByName = disp.DisposedBy ?? "System",
+                DisposedByName = disposedByName,
                 CreatedAt = disp.CreatedAt
             });
 
@@ -189,7 +191,7 @@ public class Customer360Controller : ControllerBase
                 Description = $"{disp.DispositionCode}" + (string.IsNullOrEmpty(disp.SubDispositionCode) ? "" : $" - {disp.SubDispositionCode}"),
                 Details = disp.Comments,
                 CampaignName = lead != null ? campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown") : "Unknown",
-                PerformedBy = disp.DisposedBy ?? "System",
+                PerformedBy = disposedByName,
                 Timestamp = disp.CreatedAt
             });
         }
