@@ -486,3 +486,25 @@ END
 GO
 
 PRINT 'DialerMode and Working Window columns migration completed!';
+
+-- =============================================
+-- PlatformSettings Table - For storing platform-level configurations
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'PlatformSettings')
+BEGIN
+    CREATE TABLE [PlatformSettings] (
+        [Id] UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
+        [Key] NVARCHAR(100) NOT NULL,
+        [Value] NVARCHAR(MAX) NULL,
+        [Description] NVARCHAR(500) NULL,
+        [CreatedAt] DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+        [UpdatedAt] DATETIME2 NULL
+    );
+    
+    CREATE UNIQUE INDEX [IX_PlatformSettings_Key] ON [PlatformSettings]([Key]);
+    PRINT 'Created PlatformSettings table';
+END
+GO
+
+PRINT 'PlatformSettings table migration completed!';

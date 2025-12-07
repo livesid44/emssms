@@ -131,6 +131,21 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Email Body (HTML)</label>
+                                <div class="input-group mb-2">
+                                    <input type="text" class="form-control" @bind="aiContext" 
+                                           placeholder="Describe your email purpose (e.g., 'follow-up reminder', 'promotional offer')..." />
+                                    <button class="btn btn-outline-info" type="button" @onclick="GenerateWithAI" disabled="@isGeneratingAI">
+                                        @if (isGeneratingAI)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-1"></span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-magic me-1"></i>
+                                        }
+                                        Generate with AI
+                                    </button>
+                                </div>
                                 <textarea class="form-control font-monospace" rows="15" @bind="editTemplate.Body" 
                                           placeholder="<html><body>Hello {{Name}},...</body></html>"></textarea>
                             </div>
@@ -171,6 +186,13 @@
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("LeadId"))">LeadId</button>
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CampaignName"))">CampaignName</button>
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CurrentDate"))">CurrentDate</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Today"))">Today</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CurrentTime"))">CurrentTime</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("DayOfWeek"))">DayOfWeek</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Month"))">Month</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Year"))">Year</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CompanyName"))">CompanyName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("UnsubscribeLink"))">UnsubscribeLink</button>
                                 </div>
                             </div>
                         </div>
@@ -222,6 +244,8 @@
     private bool showModal = false;
     private bool showPreview = false;
     private bool isEditing = false;
+    private bool isGeneratingAI = false;
+    private string aiContext = "";
     private EmailTemplateDto editTemplate = new();
     private EmailTemplateDto? previewTemplate;
     private string? successMessage;
@@ -296,6 +320,52 @@
     private void InsertField(string fieldName)
     {
         editTemplate.Body += $"{{{{{fieldName}}}}}";
+    }
+
+    private async Task GenerateWithAI()
+    {
+        if (string.IsNullOrWhiteSpace(aiContext))
+        {
+            successMessage = "Please enter a description of your email purpose.";
+            return;
+        }
+
+        isGeneratingAI = true;
+        StateHasChanged();
+
+        try
+        {
+            var availableFields = campaignFields?.Select(f => f.FieldName).ToList() ?? new List<string>();
+            availableFields.AddRange(new[] { "LeadId", "CampaignName", "CurrentDate", "Today", "CompanyName" });
+
+            var response = await ApiService.PostAsync<System.Text.Json.JsonElement>("ai/generate-email-template", new
+            {
+                context = aiContext,
+                availableFields = availableFields
+            });
+
+            if (response.ValueKind != System.Text.Json.JsonValueKind.Undefined)
+            {
+                if (response.TryGetProperty("data", out var data))
+                {
+                    if (data.TryGetProperty("subject", out var subject))
+                        editTemplate.Subject = subject.GetString() ?? "";
+                    if (data.TryGetProperty("body", out var body))
+                        editTemplate.Body = body.GetString() ?? "";
+                }
+                
+                successMessage = "AI generated template applied!";
+            }
+        }
+        catch (Exception ex)
+        {
+            successMessage = $"AI generation failed: {ex.Message}";
+        }
+        finally
+        {
+            isGeneratingAI = false;
+            StateHasChanged();
+        }
     }
 
     private async Task SaveTemplate()

@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
 using System.Net.Http;
 using System.Text;
+using CampaignManager.Data.Context;
+using CampaignManager.Shared.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace CampaignManager.Api.Controllers;
 
@@ -14,12 +17,75 @@ public class AiController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AiController> _logger;
+    private readonly CampaignDbContext _context;
 
-    public AiController(IConfiguration configuration, IHttpClientFactory httpClientFactory, ILogger<AiController> logger)
+    public AiController(IConfiguration configuration, IHttpClientFactory httpClientFactory, ILogger<AiController> logger, CampaignDbContext context)
     {
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _context = context;
+    }
+
+    /// <summary>
+    /// Get OpenAI API key from database settings or appsettings.json
+    /// </summary>
+    private async Task<(string? ApiKey, string Model)> GetAISettingsAsync()
+    {
+        try
+        {
+            // First try to get from database settings
+            var aiSettings = await _context.PlatformSettings
+                .FirstOrDefaultAsync(s => s.Key == "OpenAI");
+            
+            if (aiSettings != null && !string.IsNullOrEmpty(aiSettings.Value))
+            {
+                var settings = JsonSerializer.Deserialize<JsonElement>(aiSettings.Value);
+                var apiKey = settings.TryGetProperty("ApiKey", out var keyProp) ? keyProp.GetString() : null;
+                var model = settings.TryGetProperty("Model", out var modelProp) ? modelProp.GetString() ?? "gpt-3.5-turbo" : "gpt-3.5-turbo";
+                if (!string.IsNullOrEmpty(apiKey))
+                    return (apiKey, model);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not read AI settings from database, falling back to appsettings.json");
+        }
+
+        // Fallback to appsettings.json
+        var configKey = _configuration["OpenAI:ApiKey"];
+        return (configKey, "gpt-3.5-turbo");
+    }
+
+    /// <summary>
+    /// Test AI connection
+    /// </summary>
+    [HttpPost("test-connection")]
+    public async Task<IActionResult> TestConnection()
+    {
+        var (apiKey, model) = await GetAISettingsAsync();
+        
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            return Ok(new { success = true, message = "Using built-in templates (no OpenAI key configured)" });
+        }
+
+        try
+        {
+            using var client = _httpClientFactory.CreateClient();
+            client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+            
+            var response = await client.GetAsync("https://api.openai.com/v1/models");
+            if (response.IsSuccessStatusCode)
+            {
+                return Ok(new { success = true, message = "OpenAI connection successful!" });
+            }
+            return BadRequest(new { success = false, message = "OpenAI API key is invalid" });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
     }
 
     /// <summary>
@@ -30,7 +96,7 @@ public class AiController : ControllerBase
     {
         try
         {
-            var apiKey = _configuration["OpenAI:ApiKey"];
+            var (apiKey, model) = await GetAISettingsAsync();
             
             // If no OpenAI key, use built-in templates based on context
             if (string.IsNullOrEmpty(apiKey))
@@ -56,7 +122,7 @@ Requirements:
 
 Return the response as JSON with 'subject' and 'body' fields.";
 
-            var openAiResponse = await CallOpenAI(apiKey, prompt);
+            var openAiResponse = await CallOpenAI(apiKey, model, prompt);
             return Ok(new { success = true, data = openAiResponse });
         }
         catch (Exception ex)
@@ -76,7 +142,7 @@ Return the response as JSON with 'subject' and 'body' fields.";
     {
         try
         {
-            var apiKey = _configuration["OpenAI:ApiKey"];
+            var (apiKey, model) = await GetAISettingsAsync();
             
             // If no OpenAI key, use built-in strategy generator
             if (string.IsNullOrEmpty(apiKey))
@@ -109,7 +175,7 @@ Provide recommended values for:
 Return the response as JSON with these exact field names:
 channelSequence, delayAfterUploadMinutes, delayBetweenChannelsMinutes, maxEmailAttempts, maxVoiceAttempts, emailRetryDelayHours, voiceRetryDelayHours, batchSize, windowStartTime, windowEndTime, workingDays, reasoning";
 
-            var openAiResponse = await CallOpenAI(apiKey, prompt);
+            var openAiResponse = await CallOpenAI(apiKey, model, prompt);
             return Ok(new { success = true, data = openAiResponse });
         }
         catch (Exception ex)
@@ -121,14 +187,14 @@ channelSequence, delayAfterUploadMinutes, delayBetweenChannelsMinutes, maxEmailA
         }
     }
 
-    private async Task<object> CallOpenAI(string apiKey, string prompt)
+    private async Task<object> CallOpenAI(string apiKey, string model, string prompt)
     {
         using var client = _httpClientFactory.CreateClient();
         client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
 
         var requestBody = new
         {
-            model = "gpt-3.5-turbo",
+            model = model,
             messages = new[]
             {
                 new { role = "system", content = "You are a helpful marketing and campaign strategy assistant. Always respond with valid JSON." },

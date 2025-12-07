@@ -27,6 +27,7 @@ public class CampaignDbContext : DbContext
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<DncEntry> DncEntries => Set<DncEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

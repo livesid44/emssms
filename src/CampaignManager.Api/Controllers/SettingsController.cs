@@ -372,6 +372,172 @@ public class SettingsController : ControllerBase
             return StatusCode(500, "Error deleting report");
         }
     }
+
+    // GET: api/settings/platform
+    [HttpGet("platform")]
+    [Authorize(Roles = "SuperAdmin")]
+    public async Task<ActionResult> GetPlatformSettings()
+    {
+        try
+        {
+            var settings = await _unitOfWork.Repository<PlatformSetting>().GetAllAsync();
+            var result = new PlatformSettingsDto();
+            
+            foreach (var setting in settings)
+            {
+                switch (setting.Key)
+                {
+                    case "SendGrid":
+                        if (!string.IsNullOrEmpty(setting.Value))
+                        {
+                            var sg = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(setting.Value);
+                            result.SendGridApiKey = sg.TryGetProperty("ApiKey", out var k) ? k.GetString() : null;
+                            result.SendGridFromEmail = sg.TryGetProperty("FromEmail", out var e) ? e.GetString() : null;
+                            result.SendGridFromName = sg.TryGetProperty("FromName", out var n) ? n.GetString() : null;
+                        }
+                        break;
+                    case "Security":
+                        if (!string.IsNullOrEmpty(setting.Value))
+                        {
+                            var sec = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(setting.Value);
+                            result.Enforce2FAGlobally = sec.TryGetProperty("Enforce2FA", out var f) && f.GetBoolean();
+                            result.SessionTimeoutMinutes = sec.TryGetProperty("SessionTimeout", out var t) ? t.GetInt32() : 60;
+                            result.PasswordExpiryDays = sec.TryGetProperty("PasswordExpiry", out var p) ? p.GetInt32() : 90;
+                        }
+                        break;
+                    case "OpenAI":
+                        if (!string.IsNullOrEmpty(setting.Value))
+                        {
+                            var ai = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(setting.Value);
+                            result.OpenAIApiKey = ai.TryGetProperty("ApiKey", out var a) ? a.GetString() : null;
+                            result.OpenAIModel = ai.TryGetProperty("Model", out var m) ? m.GetString() : "gpt-3.5-turbo";
+                        }
+                        break;
+                }
+            }
+            
+            return Ok(new { success = true, data = result });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting platform settings");
+            return StatusCode(500, new { success = false, message = "Error retrieving platform settings" });
+        }
+    }
+
+    // POST: api/settings/ai
+    [HttpPost("ai")]
+    [Authorize(Roles = "SuperAdmin")]
+    public async Task<ActionResult> SaveAISettings([FromBody] AISettingsDto settings)
+    {
+        try
+        {
+            var existing = await _unitOfWork.Repository<PlatformSetting>().FirstOrDefaultAsync(s => s.Key == "OpenAI");
+            var value = System.Text.Json.JsonSerializer.Serialize(new { ApiKey = settings.OpenAIApiKey, Model = settings.OpenAIModel });
+            
+            if (existing == null)
+            {
+                await _unitOfWork.Repository<PlatformSetting>().AddAsync(new PlatformSetting
+                {
+                    Id = Guid.NewGuid(),
+                    Key = "OpenAI",
+                    Value = value,
+                    Description = "OpenAI API Configuration",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.Value = value;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _unitOfWork.Repository<PlatformSetting>().Update(existing);
+            }
+            
+            await _unitOfWork.SaveChangesAsync();
+            return Ok(new { success = true, message = "AI settings saved" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving AI settings");
+            return StatusCode(500, new { success = false, message = "Error saving AI settings" });
+        }
+    }
+
+    // POST: api/settings/sendgrid
+    [HttpPost("sendgrid")]
+    [Authorize(Roles = "SuperAdmin")]
+    public async Task<ActionResult> SaveSendGridSettings([FromBody] SendGridSettingsDto settings)
+    {
+        try
+        {
+            var existing = await _unitOfWork.Repository<PlatformSetting>().FirstOrDefaultAsync(s => s.Key == "SendGrid");
+            var value = System.Text.Json.JsonSerializer.Serialize(new { ApiKey = settings.SendGridApiKey, FromEmail = settings.SendGridFromEmail, FromName = settings.SendGridFromName });
+            
+            if (existing == null)
+            {
+                await _unitOfWork.Repository<PlatformSetting>().AddAsync(new PlatformSetting
+                {
+                    Id = Guid.NewGuid(),
+                    Key = "SendGrid",
+                    Value = value,
+                    Description = "SendGrid API Configuration",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.Value = value;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _unitOfWork.Repository<PlatformSetting>().Update(existing);
+            }
+            
+            await _unitOfWork.SaveChangesAsync();
+            return Ok(new { success = true, message = "SendGrid settings saved" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving SendGrid settings");
+            return StatusCode(500, new { success = false, message = "Error saving SendGrid settings" });
+        }
+    }
+
+    // POST: api/settings/security
+    [HttpPost("security")]
+    [Authorize(Roles = "SuperAdmin")]
+    public async Task<ActionResult> SaveSecuritySettings([FromBody] SecuritySettingsDto settings)
+    {
+        try
+        {
+            var existing = await _unitOfWork.Repository<PlatformSetting>().FirstOrDefaultAsync(s => s.Key == "Security");
+            var value = System.Text.Json.JsonSerializer.Serialize(new { Enforce2FA = settings.Enforce2FAGlobally, SessionTimeout = settings.SessionTimeoutMinutes, PasswordExpiry = settings.PasswordExpiryDays });
+            
+            if (existing == null)
+            {
+                await _unitOfWork.Repository<PlatformSetting>().AddAsync(new PlatformSetting
+                {
+                    Id = Guid.NewGuid(),
+                    Key = "Security",
+                    Value = value,
+                    Description = "Security Configuration",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.Value = value;
+                existing.UpdatedAt = DateTime.UtcNow;
+                _unitOfWork.Repository<PlatformSetting>().Update(existing);
+            }
+            
+            await _unitOfWork.SaveChangesAsync();
+            return Ok(new { success = true, message = "Security settings saved" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving security settings");
+            return StatusCode(500, new { success = false, message = "Error saving security settings" });
+        }
+    }
 }
 
 public class SystemTemplatesDto
@@ -384,4 +550,36 @@ public class SystemTemplatesDto
     public string? RegistrationBody { get; set; }
     public string? OnboardingSubject { get; set; }
     public string? OnboardingBody { get; set; }
+}
+
+public class PlatformSettingsDto
+{
+    public string? SendGridApiKey { get; set; }
+    public string? SendGridFromEmail { get; set; }
+    public string? SendGridFromName { get; set; }
+    public bool Enforce2FAGlobally { get; set; }
+    public int SessionTimeoutMinutes { get; set; } = 60;
+    public int PasswordExpiryDays { get; set; } = 90;
+    public string? OpenAIApiKey { get; set; }
+    public string? OpenAIModel { get; set; }
+}
+
+public class AISettingsDto
+{
+    public string? OpenAIApiKey { get; set; }
+    public string? OpenAIModel { get; set; }
+}
+
+public class SendGridSettingsDto
+{
+    public string? SendGridApiKey { get; set; }
+    public string? SendGridFromEmail { get; set; }
+    public string? SendGridFromName { get; set; }
+}
+
+public class SecuritySettingsDto
+{
+    public bool Enforce2FAGlobally { get; set; }
+    public int SessionTimeoutMinutes { get; set; }
+    public int PasswordExpiryDays { get; set; }
 }

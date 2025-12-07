@@ -72,6 +72,40 @@
                 </div>
             </div>
         </div>
+
+        @* AI Configuration *@
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="mb-0"><i class="bi bi-robot text-purple me-2"></i>AI Configuration</h5>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info small mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Configure OpenAI API to enable advanced AI features like email template generation and strategy recommendations.
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">OpenAI API Key</label>
+                        <input type="password" class="form-control" @bind="settings.OpenAIApiKey" placeholder="sk-..." />
+                        <small class="text-muted">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">AI Model</label>
+                        <select class="form-select" @bind="settings.OpenAIModel">
+                            <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Faster, Lower Cost)</option>
+                            <option value="gpt-4">GPT-4 (More Capable)</option>
+                            <option value="gpt-4-turbo">GPT-4 Turbo (Latest)</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" @onclick="SaveAISettings">
+                        <i class="bi bi-check-lg me-1"></i> Save AI Settings
+                    </button>
+                    <button class="btn btn-outline-secondary ms-2" @onclick="TestAIConnection">
+                        <i class="bi bi-lightning me-1"></i> Test
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     @* System Email Templates *@
@@ -382,6 +416,29 @@
         successMessage = "Security settings saved successfully!";
     }
 
+    private async Task SaveAISettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/ai", new
+        {
+            settings.OpenAIApiKey,
+            settings.OpenAIModel
+        });
+        successMessage = "AI settings saved successfully!";
+    }
+
+    private async Task TestAIConnection()
+    {
+        try
+        {
+            var result = await ApiService.PostAsync<dynamic>("ai/test-connection", new { });
+            successMessage = "AI connection successful!";
+        }
+        catch
+        {
+            successMessage = "AI connection failed. Please check your API key.";
+        }
+    }
+
     private async Task SaveTemplates()
     {
         await ApiService.PostAsync<ApiResponse<object>>("settings/templates", templates);
@@ -434,6 +491,8 @@
         public bool Enforce2FAGlobally { get; set; }
         public int SessionTimeoutMinutes { get; set; } = 60;
         public int PasswordExpiryDays { get; set; } = 90;
+        public string? OpenAIApiKey { get; set; }
+        public string? OpenAIModel { get; set; } = "gpt-3.5-turbo";
     }
 
     private class SystemTemplates
