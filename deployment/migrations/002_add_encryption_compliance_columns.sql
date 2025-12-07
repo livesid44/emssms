@@ -425,6 +425,31 @@ GO
 PRINT 'EmailTemplates migration completed successfully!';
 
 -- =============================================
+-- CampaignApiConfigs Table - Add Voice API columns
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignApiConfigs') AND name = 'VoiceRequestTemplate')
+BEGIN
+    ALTER TABLE [CampaignApiConfigs] ADD [VoiceRequestTemplate] NVARCHAR(MAX) NULL;
+    PRINT 'Added VoiceRequestTemplate column to CampaignApiConfigs';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignApiConfigs') AND name = 'VoiceHttpMethod')
+BEGIN
+    ALTER TABLE [CampaignApiConfigs] ADD [VoiceHttpMethod] NVARCHAR(10) NULL DEFAULT 'POST';
+    PRINT 'Added VoiceHttpMethod column to CampaignApiConfigs';
+END
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignApiConfigs') AND name = 'VoiceHeaders')
+BEGIN
+    ALTER TABLE [CampaignApiConfigs] ADD [VoiceHeaders] NVARCHAR(MAX) NULL;
+    PRINT 'Added VoiceHeaders column to CampaignApiConfigs';
+END
+GO
+
+-- =============================================
 -- CampaignApiConfigs Table - Add DialerMode column
 -- =============================================
 
