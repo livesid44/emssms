@@ -170,6 +170,37 @@ else if (campaign != null)
                                     </div>
                                 </div>
 
+                                @* AI Template Generator *@
+                                <div class="mb-3 p-3 bg-light rounded border">
+                                    <div class="d-flex align-items-center mb-2">
+                                        <i class="bi bi-robot text-primary me-2" style="font-size: 1.2rem;"></i>
+                                        <strong>AI Template Generator</strong>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-8 mb-2">
+                                            <input type="text" class="form-control" @bind="aiEmailContext" placeholder="Describe your email purpose (e.g., 'welcome email for new customers', 'promotional offer for sale', 'follow-up reminder')" />
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <button type="button" class="btn btn-primary w-100" @onclick="GenerateAIEmailTemplate" disabled="@isGeneratingAiTemplate">
+                                                @if (isGeneratingAiTemplate)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                                    <span>Generating...</span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-magic me-1"></i>
+                                                    <span>Generate with AI</span>
+                                                }
+                                            </button>
+                                        </div>
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(aiTemplateMessage))
+                                    {
+                                        <small class="text-success"><i class="bi bi-check-circle me-1"></i>@aiTemplateMessage</small>
+                                    }
+                                </div>
+
                                 @* HTML Email Template Designer *@
                                 <div class="mb-3">
                                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -332,6 +363,37 @@ else if (campaign != null)
                     <h5 class="mb-0">Step 4: Define Strategy</h5>
                 </div>
                 <div class="card-body">
+                    @* AI Strategy Generator *@
+                    <div class="mb-4 p-3 bg-light rounded border">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-robot text-primary me-2" style="font-size: 1.2rem;"></i>
+                            <strong>AI Strategy Recommendations</strong>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-8 mb-2">
+                                <input type="text" class="form-control" @bind="aiStrategyGoal" placeholder="Describe your campaign goal (e.g., 'urgent customer callback', 'sales conversion', 'survey completion', 'awareness announcement')" />
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <button type="button" class="btn btn-primary w-100" @onclick="GenerateAIStrategy" disabled="@isGeneratingAiStrategy">
+                                    @if (isGeneratingAiStrategy)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-1"></span>
+                                        <span>Generating...</span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-magic me-1"></i>
+                                        <span>Get AI Recommendations</span>
+                                    }
+                                </button>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(aiStrategyMessage))
+                        {
+                            <small class="text-success"><i class="bi bi-check-circle me-1"></i>@aiStrategyMessage</small>
+                        }
+                    </div>
+
                     <EditForm Model="@strategy" OnValidSubmit="SaveStrategy">
                         @if (HasChannel(ChannelType.Email) && HasChannel(ChannelType.Call))
                         {
@@ -1109,4 +1171,173 @@ else if (campaign != null)
         "Error" => "bg-danger",
         _ => "bg-secondary"
     };
+
+    // AI Template Generation
+    private string aiEmailContext = "";
+    private bool isGeneratingAiTemplate = false;
+    private string? aiTemplateMessage;
+
+    // AI Strategy Generation
+    private string aiStrategyGoal = "";
+    private bool isGeneratingAiStrategy = false;
+    private string? aiStrategyMessage;
+
+    private async Task GenerateAIEmailTemplate()
+    {
+        if (string.IsNullOrWhiteSpace(aiEmailContext))
+        {
+            ShowErrorMessage("Please enter a description of your email purpose");
+            return;
+        }
+
+        isGeneratingAiTemplate = true;
+        aiTemplateMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new
+            {
+                context = aiEmailContext,
+                targetAudience = "General",
+                tone = "Professional",
+                availableFields = campaign?.Fields?.Select(f => f.FieldName).ToList() ?? new List<string>()
+            };
+
+            var result = await ApiService.PostAsync<AiTemplateResponse>("ai/generate-email-template", request);
+            if (result?.Success == true && result.Data != null)
+            {
+                apiConfig.EmailSubject = result.Data.Subject ?? apiConfig.EmailSubject;
+                apiConfig.EmailTemplateHtml = result.Data.Body ?? apiConfig.EmailTemplateHtml;
+                aiTemplateMessage = "Template generated successfully! Review and customize as needed.";
+                showHtmlEditor = true;
+            }
+            else
+            {
+                ShowErrorMessage("Failed to generate template. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error generating template: {ex.Message}");
+        }
+        finally
+        {
+            isGeneratingAiTemplate = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GenerateAIStrategy()
+    {
+        if (string.IsNullOrWhiteSpace(aiStrategyGoal))
+        {
+            ShowErrorMessage("Please describe your campaign goal");
+            return;
+        }
+
+        isGeneratingAiStrategy = true;
+        aiStrategyMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var channels = new List<string>();
+            if (HasChannel(ChannelType.Email)) channels.Add("Email");
+            if (HasChannel(ChannelType.Call)) channels.Add("Call");
+
+            var request = new
+            {
+                goal = aiStrategyGoal,
+                availableChannels = channels,
+                industry = "General",
+                additionalContext = ""
+            };
+
+            var result = await ApiService.PostAsync<AiStrategyResponse>("ai/generate-strategy", request);
+            if (result?.Success == true && result.Data != null)
+            {
+                var data = result.Data;
+                
+                if (!string.IsNullOrEmpty(data.ChannelSequence))
+                    strategy.ChannelSequence = data.ChannelSequence;
+                if (data.DelayAfterUploadMinutes.HasValue)
+                    strategy.DelayAfterUploadMinutes = data.DelayAfterUploadMinutes.Value;
+                if (data.DelayBetweenChannelsMinutes.HasValue)
+                    strategy.DelayBetweenChannelsMinutes = data.DelayBetweenChannelsMinutes.Value;
+                if (data.MaxEmailAttempts.HasValue)
+                    strategy.MaxEmailAttempts = data.MaxEmailAttempts.Value;
+                if (data.MaxVoiceAttempts.HasValue)
+                    strategy.MaxCallAttempts = data.MaxVoiceAttempts.Value;
+                if (data.EmailRetryDelayHours.HasValue)
+                    strategy.EmailRetryIntervalMinutes = data.EmailRetryDelayHours.Value * 60;
+                if (data.VoiceRetryDelayHours.HasValue)
+                    strategy.CallRetryIntervalMinutes = data.VoiceRetryDelayHours.Value * 60;
+                if (!string.IsNullOrEmpty(data.WorkingDays))
+                    strategy.WorkingDays = data.WorkingDays;
+                if (!string.IsNullOrEmpty(data.WindowStartTime))
+                {
+                    if (TimeSpan.TryParse(data.WindowStartTime, out var startTime))
+                        strategy.WorkingWindowStart = startTime;
+                }
+                if (!string.IsNullOrEmpty(data.WindowEndTime))
+                {
+                    if (TimeSpan.TryParse(data.WindowEndTime, out var endTime))
+                        strategy.WorkingWindowEnd = endTime;
+                }
+
+                aiStrategyMessage = !string.IsNullOrEmpty(data.Reasoning) 
+                    ? $"Strategy applied! {data.Reasoning}" 
+                    : "Strategy parameters applied! Review and adjust as needed.";
+            }
+            else
+            {
+                ShowErrorMessage("Failed to generate strategy. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error generating strategy: {ex.Message}");
+        }
+        finally
+        {
+            isGeneratingAiStrategy = false;
+            StateHasChanged();
+        }
+    }
+
+    // AI Response classes
+    private class AiTemplateResponse
+    {
+        public bool Success { get; set; }
+        public AiTemplateData? Data { get; set; }
+    }
+
+    private class AiTemplateData
+    {
+        public string? Subject { get; set; }
+        public string? Body { get; set; }
+    }
+
+    private class AiStrategyResponse
+    {
+        public bool Success { get; set; }
+        public AiStrategyData? Data { get; set; }
+    }
+
+    private class AiStrategyData
+    {
+        public string? ChannelSequence { get; set; }
+        public int? DelayAfterUploadMinutes { get; set; }
+        public int? DelayBetweenChannelsMinutes { get; set; }
+        public int? MaxEmailAttempts { get; set; }
+        public int? MaxVoiceAttempts { get; set; }
+        public int? EmailRetryDelayHours { get; set; }
+        public int? VoiceRetryDelayHours { get; set; }
+        public int? BatchSize { get; set; }
+        public string? WindowStartTime { get; set; }
+        public string? WindowEndTime { get; set; }
+        public string? WorkingDays { get; set; }
+        public string? Reasoning { get; set; }
+    }
 }
