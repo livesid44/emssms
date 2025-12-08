@@ -78,15 +78,22 @@ public class DashboardController : ControllerBase
         [FromQuery] Guid? supervisorId,
         [FromQuery] Guid? agentId)
     {
-        var projectId = await GetCurrentProjectIdAsync();
-        if (projectId == null)
+        try
         {
-            return BadRequest("Project context required");
-        }
+            var projectId = await GetCurrentProjectIdAsync();
+            if (projectId == null)
+            {
+                return BadRequest("Project context required");
+            }
 
-        var result = await _dashboardService.GetPerformanceDashboardAsync(
-            projectId.Value, fromDate, toDate, campaignId, supervisorId, agentId);
-        return Ok(result);
+            var result = await _dashboardService.GetPerformanceDashboardAsync(
+                projectId.Value, fromDate, toDate, campaignId, supervisorId, agentId);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { error = $"Failed to load performance data: {ex.Message}" });
+        }
     }
 
     /// <summary>
@@ -152,21 +159,28 @@ public class DashboardController : ControllerBase
         [FromQuery] DateTime? toDate,
         [FromQuery] string format = "excel")
     {
-        var projectId = await GetCurrentProjectIdAsync();
-        if (projectId == null)
+        try
         {
-            return BadRequest("Project context required");
-        }
+            var projectId = await GetCurrentProjectIdAsync();
+            if (projectId == null)
+            {
+                return BadRequest("Project context required");
+            }
 
-        var data = await _dashboardService.GetExportDataAsync(projectId.Value, campaignId, fromDate, toDate);
+            var data = await _dashboardService.GetExportDataAsync(projectId.Value, campaignId, fromDate, toDate);
 
-        if (format == "csv")
-        {
-            return ExportToCsv(data);
+            if (format == "csv")
+            {
+                return ExportToCsv(data);
+            }
+            else
+            {
+                return ExportToExcel(data);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            return ExportToExcel(data);
+            return StatusCode(500, new { error = $"Export failed: {ex.Message}" });
         }
     }
 

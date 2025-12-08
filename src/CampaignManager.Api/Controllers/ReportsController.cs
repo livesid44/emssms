@@ -46,14 +46,22 @@ public class ReportsController : ControllerBase
         [FromQuery] DateTime? fromDate,
         [FromQuery] DateTime? toDate)
     {
-        var projectId = GetCurrentProjectId();
-        if (projectId == Guid.Empty)
+        try
         {
-            return BadRequest("Project context required");
-        }
+            var projectId = GetCurrentProjectId();
+            if (projectId == Guid.Empty)
+            {
+                return BadRequest("Project context required");
+            }
 
-        var data = await _dashboardService.GetExportDataAsync(projectId, campaignId, fromDate, toDate);
-        return Ok(data);
+            var data = await _dashboardService.GetExportDataAsync(projectId, campaignId, fromDate, toDate);
+            return Ok(data);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error getting export preview");
+            return StatusCode(500, new { error = $"Export preview failed: {ex.Message}" });
+        }
     }
 
     // POST: api/reports/generate
