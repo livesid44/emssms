@@ -887,8 +887,26 @@ else if (campaign != null)
                     WorkingWindowEnd = campaign.Strategy.WorkingWindowEnd,
                     AutoStartScheduler = campaign.Strategy.AutoStartScheduler,
                     CallStartTime = campaign.Strategy.CallStartTime,
-                    CallEndTime = campaign.Strategy.CallEndTime
+                    CallEndTime = campaign.Strategy.CallEndTime,
+                    DayWiseScheduleJson = campaign.Strategy.DayWiseScheduleJson
                 };
+                
+                // Load day schedules from JSON if available
+                if (!string.IsNullOrEmpty(campaign.Strategy.DayWiseScheduleJson))
+                {
+                    try
+                    {
+                        var loadedSchedules = System.Text.Json.JsonSerializer.Deserialize<List<DayScheduleDto>>(campaign.Strategy.DayWiseScheduleJson);
+                        if (loadedSchedules != null && loadedSchedules.Count > 0)
+                        {
+                            daySchedules = loadedSchedules;
+                        }
+                    }
+                    catch
+                    {
+                        // If deserialization fails, keep the initialized default schedules
+                    }
+                }
             }
         }
         catch { }
@@ -1051,6 +1069,9 @@ else if (campaign != null)
 
     private async Task SaveStrategy()
     {
+        // Serialize day schedules to JSON and add to strategy
+        strategy.DayWiseScheduleJson = System.Text.Json.JsonSerializer.Serialize(daySchedules);
+        
         var (result, error) = await ApiService.PutWithErrorAsync<ApiResponse<CampaignStrategyDto>>($"campaigns/{CampaignId}/strategy", strategy);
         if (result?.Success == true)
         {
