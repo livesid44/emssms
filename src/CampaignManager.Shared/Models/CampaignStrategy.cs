@@ -54,6 +54,12 @@ public class CampaignStrategy
     [MaxLength(100)]
     public string? WorkingDays { get; set; }
 
+    /// <summary>
+    /// Day-wise scheduler settings stored as JSON
+    /// Format: { "Monday": { "Start": "09:00", "End": "17:00", "Enabled": true }, ... }
+    /// </summary>
+    public string? DayWiseScheduleJson { get; set; }
+
     // Strategy rules stored as JSON
     public string? StrategyRulesJson { get; set; }
 

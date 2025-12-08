@@ -118,6 +118,9 @@ public class Customer360Controller : ControllerBase
                             matchesEmail = true;
                         }
                     }
+                    
+                    // Stop searching if both matches found
+                    if (matchesPhone && matchesEmail) break;
                 }
                 
                 if (matchesPhone || matchesEmail)

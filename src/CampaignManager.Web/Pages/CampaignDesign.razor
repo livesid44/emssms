@@ -531,6 +531,11 @@ else if (campaign != null)
                         <hr />
                         <h6 class="text-muted">Channel Mapping</h6>
                         <p class="small text-muted">Select which channels should use this field as the contact address</p>
+                        <div class="alert alert-info small">
+                            <i class="bi bi-info-circle me-1"></i>
+                            <strong>Note:</strong> You can select only ONE option below. A field cannot be used for both Email and Phone. 
+                            Additionally, each campaign can have only one Email field and one Phone field.
+                        </div>
                         
                         <div class="mb-2 form-check">
                             <InputCheckbox class="form-check-input" id="useForEmail" @bind-Value="newField.UseForEmail" />
@@ -928,6 +933,27 @@ else if (campaign != null)
 
     private async Task AddField()
     {
+        // Validation: Field cannot be marked as both Email and Phone
+        if (newField.UseForEmail && newField.UseForVoice)
+        {
+            ShowErrorMessage("A field cannot be marked as both Email and Phone. Please select only one.");
+            return;
+        }
+
+        // Validation: Only one field can be marked for Email
+        if (newField.UseForEmail && campaign?.Fields.Any(f => f.UseForEmail) == true)
+        {
+            ShowErrorMessage("Only one field per campaign can be marked for Email. Please unmark the existing email field first.");
+            return;
+        }
+
+        // Validation: Only one field can be marked for Phone
+        if (newField.UseForVoice && campaign?.Fields.Any(f => f.UseForVoice) == true)
+        {
+            ShowErrorMessage("Only one field per campaign can be marked for Phone. Please unmark the existing phone field first.");
+            return;
+        }
+
         var (result, error) = await ApiService.PostWithErrorAsync<ApiResponse<CampaignFieldDto>>($"campaigns/{CampaignId}/fields", newField);
         if (result?.Success == true)
         {

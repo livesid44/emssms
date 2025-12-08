@@ -138,11 +138,21 @@ public class CampaignStrategyDto
     public bool AutoStartScheduler { get; set; } = true;
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
+    public string? DayWiseScheduleJson { get; set; }
+    public List<DayScheduleDto>? DayWiseSchedule { get; set; } // Parsed version
     
     // Journey Sequencing
     public string ChannelSequence { get; set; } = "Both";
     public int DelayAfterUploadMinutes { get; set; }
     public int DelayBetweenChannelsMinutes { get; set; }
+}
+
+public class DayScheduleDto
+{
+    public string DayOfWeek { get; set; } = string.Empty; // Monday, Tuesday, etc.
+    public string StartTime { get; set; } = "09:00"; // HH:mm format
+    public string EndTime { get; set; } = "17:00"; // HH:mm format
+    public bool Enabled { get; set; } = true;
 }
 
 public class UpdateStrategyRequest
@@ -158,6 +168,8 @@ public class UpdateStrategyRequest
     public bool? AutoStartScheduler { get; set; }
     public string? WorkingDays { get; set; }
     public string? StrategyRulesJson { get; set; }
+    public string? DayWiseScheduleJson { get; set; }
+    public List<DayScheduleDto>? DayWiseSchedule { get; set; }
     
     // Journey Sequencing
     public string? ChannelSequence { get; set; } // EmailFirst, VoiceFirst, Both

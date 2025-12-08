@@ -717,3 +717,18 @@ END
 GO
 
 PRINT 'LeadDispositions CampaignId and Channel columns added!';
+GO
+
+-- =============================================
+-- CampaignStrategies Table - Add DayWiseScheduleJson column
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'CampaignStrategies') AND name = 'DayWiseScheduleJson')
+BEGIN
+    ALTER TABLE [CampaignStrategies] ADD [DayWiseScheduleJson] NVARCHAR(MAX) NULL;
+    PRINT 'Added DayWiseScheduleJson column to CampaignStrategies';
+END
+GO
+
+PRINT 'Day-wise scheduler column added!';
+GO
