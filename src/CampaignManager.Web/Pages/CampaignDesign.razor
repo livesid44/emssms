@@ -1451,7 +1451,8 @@ else if (campaign != null)
     
     private string GetEmailFieldName()
     {
-        return campaign?.Fields?.FirstOrDefault(f => f.UseForEmail)?.DisplayName ?? campaign?.Fields?.FirstOrDefault(f => f.UseForEmail)?.FieldName ?? "Unknown";
+        var emailField = campaign?.Fields?.FirstOrDefault(f => f.UseForEmail);
+        return emailField?.DisplayName ?? emailField?.FieldName ?? "Unknown";
     }
     
     private bool IsPhoneFieldAlreadyAssigned()
@@ -1461,15 +1462,7 @@ else if (campaign != null)
     
     private string GetPhoneFieldName()
     {
-        return campaign?.Fields?.FirstOrDefault(f => f.UseForVoice)?.DisplayName ?? campaign?.Fields?.FirstOrDefault(f => f.UseForVoice)?.FieldName ?? "Unknown";
-    }
-    
-    // Day Schedule DTO for UI
-    private class DayScheduleDto
-    {
-        public string DayOfWeek { get; set; } = string.Empty;
-        public bool IsEnabled { get; set; }
-        public string StartTime { get; set; } = "09:00";
-        public string EndTime { get; set; } = "17:00";
+        var phoneField = campaign?.Fields?.FirstOrDefault(f => f.UseForVoice);
+        return phoneField?.DisplayName ?? phoneField?.FieldName ?? "Unknown";
     }
 }
