@@ -307,6 +307,7 @@ public class Customer360Controller : ControllerBase
     {
         var normalizedSearch = NormalizePhoneOrEmail(searchValue);
         
+        // First try exact field name matches
         foreach (var fieldName in fieldNames)
         {
             if (data.TryGetValue(fieldName, out var element))
@@ -315,7 +316,39 @@ public class Customer360Controller : ControllerBase
                 if (!string.IsNullOrEmpty(value))
                 {
                     var normalizedValue = NormalizePhoneOrEmail(value);
-                    if (normalizedValue.Equals(normalizedSearch, StringComparison.OrdinalIgnoreCase))
+                    // Use contains for partial match (e.g., phone without country code)
+                    if (normalizedValue.Equals(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
+                        normalizedValue.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
+                        normalizedSearch.Contains(normalizedValue, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        
+        // Try case-insensitive field name search (in case field names have different casing)
+        foreach (var kvp in data)
+        {
+            var fieldNameLower = kvp.Key.ToLowerInvariant();
+            bool isPhoneField = fieldNameLower.Contains("phone") || fieldNameLower.Contains("mobile") || 
+                               fieldNameLower.Contains("cell") || fieldNameLower.Contains("contact") ||
+                               fieldNameLower.Contains("telephone");
+            bool isEmailField = fieldNameLower.Contains("email") || fieldNameLower.Contains("mail");
+            
+            // Check if this field type matches what we're searching for
+            bool isSearchingPhone = !searchValue.Contains("@");
+            bool isSearchingEmail = searchValue.Contains("@");
+            
+            if ((isSearchingPhone && isPhoneField) || (isSearchingEmail && isEmailField))
+            {
+                var value = GetJsonElementValue(kvp.Value)?.ToString();
+                if (!string.IsNullOrEmpty(value))
+                {
+                    var normalizedValue = NormalizePhoneOrEmail(value);
+                    if (normalizedValue.Equals(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
+                        normalizedValue.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
+                        normalizedSearch.Contains(normalizedValue, StringComparison.OrdinalIgnoreCase))
                     {
                         return true;
                     }
