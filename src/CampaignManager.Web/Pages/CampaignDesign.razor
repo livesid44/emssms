@@ -422,30 +422,46 @@ else if (campaign != null)
                             <hr />
                         }
                         
-                        <h6 class="text-muted mb-3"><i class="bi bi-clock me-2"></i>Working Window</h6>
-                        <div class="row mb-4">
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">Window Start Time</label>
-                                <input type="time" class="form-control" value="@workingWindowStartStr" @onchange="OnWorkingWindowStartChanged" />
-                                <small class="text-muted">Scheduler starts at this time</small>
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">Window End Time</label>
-                                <input type="time" class="form-control" value="@workingWindowEndStr" @onchange="OnWorkingWindowEndChanged" />
-                                <small class="text-muted">Scheduler stops at this time</small>
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">Working Days</label>
-                                <InputText class="form-control" @bind-Value="strategy.WorkingDays" placeholder="Mon,Tue,Wed,Thu,Fri" />
-                                <small class="text-muted">Days scheduler runs</small>
-                            </div>
-                            <div class="col-md-3 mb-3 d-flex align-items-end">
-                                <div class="form-check form-switch">
-                                    <input type="checkbox" class="form-check-input" id="autoStartScheduler" checked="@autoStartScheduler" @onchange="OnAutoStartChanged" />
-                                    <label class="form-check-label" for="autoStartScheduler">
-                                        <strong>Auto-Start in Window</strong>
-                                        <small class="text-muted d-block">Scheduler starts automatically within working window</small>
-                                    </label>
+                        <h6 class="text-muted mb-3"><i class="bi bi-clock me-2"></i>Day-Wise Working Schedule</h6>
+                        <div class="card mb-4">
+                            <div class="card-body">
+                                <p class="text-muted small mb-3">Configure individual working hours for each day of the week. Enable/disable days and set custom start/end times.</p>
+                                
+                                @foreach (var day in daySchedules)
+                                {
+                                    <div class="row mb-3 align-items-center border-bottom pb-2">
+                                        <div class="col-md-2">
+                                            <div class="form-check form-switch">
+                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" @bind="day.IsEnabled" />
+                                                <label class="form-check-label fw-bold" for="day_@day.DayOfWeek">
+                                                    @day.DayOfWeek
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small mb-1">Start Time</label>
+                                            <input type="time" class="form-control form-control-sm" @bind="day.StartTime" disabled="@(!day.IsEnabled)" />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small mb-1">End Time</label>
+                                            <input type="time" class="form-control form-control-sm" @bind="day.EndTime" disabled="@(!day.IsEnabled)" />
+                                        </div>
+                                        <div class="col-md-2 text-center">
+                                            @if (day.IsEnabled)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-check-circle"></i> Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary"><i class="bi bi-x-circle"></i> Disabled</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                
+                                <div class="alert alert-info mt-3">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    <strong>Note:</strong> Campaign scheduler will automatically start/stop based on these day-wise schedules. Disable days when you don't want the campaign to run.
                                 </div>
                             </div>
                         </div>
@@ -537,20 +553,41 @@ else if (campaign != null)
                             Additionally, each campaign can have only one Email field and one Phone field.
                         </div>
                         
-                        <div class="mb-2 form-check">
-                            <InputCheckbox class="form-check-input" id="useForEmail" @bind-Value="newField.UseForEmail" />
-                            <label class="form-check-label" for="useForEmail">
-                                <i class="bi bi-envelope me-1"></i> Use for Email Campaign
-                                <small class="text-muted d-block">This field will be used as the recipient email address</small>
-                            </label>
-                        </div>
-                        <div class="mb-2 form-check">
-                            <InputCheckbox class="form-check-input" id="useForVoice" @bind-Value="newField.UseForVoice" />
-                            <label class="form-check-label" for="useForVoice">
-                                <i class="bi bi-telephone me-1"></i> Use for Voice Campaign
-                                <small class="text-muted d-block">This field will be used as the phone number to dial</small>
-                            </label>
-                        </div>
+                        @if (!IsEmailFieldAlreadyAssigned() || newField.UseForEmail)
+                        {
+                            <div class="mb-2 form-check">
+                                <InputCheckbox class="form-check-input" id="useForEmail" @bind-Value="newField.UseForEmail" />
+                                <label class="form-check-label" for="useForEmail">
+                                    <i class="bi bi-envelope me-1"></i> Use for Email Campaign
+                                    <small class="text-muted d-block">This field will be used as the recipient email address</small>
+                                </label>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mb-2 alert alert-warning py-2 small">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Email field already assigned to: <strong>@GetEmailFieldName()</strong>
+                            </div>
+                        }
+                        
+                        @if (!IsPhoneFieldAlreadyAssigned() || newField.UseForVoice)
+                        {
+                            <div class="mb-2 form-check">
+                                <InputCheckbox class="form-check-input" id="useForVoice" @bind-Value="newField.UseForVoice" />
+                                <label class="form-check-label" for="useForVoice">
+                                    <i class="bi bi-telephone me-1"></i> Use for Voice Campaign
+                                    <small class="text-muted d-block">This field will be used as the phone number to dial</small>
+                                </label>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mb-2 alert alert-warning py-2 small">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Phone field already assigned to: <strong>@GetPhoneFieldName()</strong>
+                            </div>
+                        }
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" @onclick="CloseFieldModal">Cancel</button>
@@ -741,10 +778,27 @@ else if (campaign != null)
     private string? successMessage;
     private string? errorMessage;
     
+    // Day-wise schedule
+    private List<DayScheduleDto> daySchedules = new();
+    
     // Working Window helpers for time inputs
     private string workingWindowStartStr => strategy.WorkingWindowStart?.ToString(@"hh\:mm") ?? "09:00";
     private string workingWindowEndStr => strategy.WorkingWindowEnd?.ToString(@"hh\:mm") ?? "18:00";
     private bool autoStartScheduler => strategy.AutoStartScheduler ?? true;
+    
+    private void InitializeDaySchedules()
+    {
+        daySchedules = new List<DayScheduleDto>
+        {
+            new DayScheduleDto { DayOfWeek = "Monday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Tuesday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Wednesday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Thursday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Friday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Saturday", IsEnabled = false, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Sunday", IsEnabled = false, StartTime = "09:00", EndTime = "17:00" }
+        };
+    }
     
     private void OnWorkingWindowStartChanged(ChangeEventArgs e)
     {
@@ -784,6 +838,7 @@ else if (campaign != null)
 
     protected override async Task OnInitializedAsync()
     {
+        InitializeDaySchedules();
         await LoadCampaign();
     }
 
@@ -1365,5 +1420,35 @@ else if (campaign != null)
         public string? WindowEndTime { get; set; }
         public string? WorkingDays { get; set; }
         public string? Reasoning { get; set; }
+    }
+    
+    // Helper methods for field validation
+    private bool IsEmailFieldAlreadyAssigned()
+    {
+        return campaign?.Fields?.Any(f => f.UseForEmail) == true;
+    }
+    
+    private string GetEmailFieldName()
+    {
+        return campaign?.Fields?.FirstOrDefault(f => f.UseForEmail)?.DisplayName ?? campaign?.Fields?.FirstOrDefault(f => f.UseForEmail)?.FieldName ?? "Unknown";
+    }
+    
+    private bool IsPhoneFieldAlreadyAssigned()
+    {
+        return campaign?.Fields?.Any(f => f.UseForVoice) == true;
+    }
+    
+    private string GetPhoneFieldName()
+    {
+        return campaign?.Fields?.FirstOrDefault(f => f.UseForVoice)?.DisplayName ?? campaign?.Fields?.FirstOrDefault(f => f.UseForVoice)?.FieldName ?? "Unknown";
+    }
+    
+    // Day Schedule DTO for UI
+    private class DayScheduleDto
+    {
+        public string DayOfWeek { get; set; } = string.Empty;
+        public bool IsEnabled { get; set; }
+        public string StartTime { get; set; } = "09:00";
+        public string EndTime { get; set; } = "17:00";
     }
 }
