@@ -359,13 +359,21 @@ else if (lead != null)
                                     {
                                         <div class="mb-3">
                                             <label class="form-label fw-bold">Select Template</label>
-                                            <select class="form-select" @bind="selectedTemplate">
-                                                <option value="">-- Select Template --</option>
-                                                @foreach (var template in templates)
-                                                {
-                                                    <option value="@template.Id">@template.Name</option>
-                                                }
-                                            </select>
+                                            <div class="input-group">
+                                                <select class="form-select" @bind="selectedTemplate">
+                                                    <option value="">-- Select Template --</option>
+                                                    @foreach (var template in templates)
+                                                    {
+                                                        <option value="@template.Id">@template.Name</option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-outline-secondary" type="button" 
+                                                        @onclick="ShowTemplatePreview" 
+                                                        disabled="@string.IsNullOrEmpty(selectedTemplate)"
+                                                        title="Preview Template">
+                                                    <i class="bi bi-eye"></i>
+                                                </button>
+                                            </div>
                                         </div>
                                         
                                         <button class="btn btn-primary w-100" @onclick="SendEmail" disabled="@(string.IsNullOrEmpty(selectedTemplate) || isSendingEmail)">
@@ -375,10 +383,17 @@ else if (lead != null)
                                             }
                                             <i class="bi bi-send me-2"></i>Send Email
                                         </button>
+                                        
+                                        @if (!string.IsNullOrEmpty(emailSendMessage))
+                                        {
+                                            <div class="alert @(emailSendSuccess ? "alert-success" : "alert-danger") mt-3 mb-0">
+                                                @emailSendMessage
+                                            </div>
+                                        }
                                     }
                                     else
                                     {
-                                        <p class="text-muted">No email templates configured</p>
+                                        <p class="text-muted">No email templates configured for this campaign. Contact your administrator to set up email templates.</p>
                                     }
                                 </div>
                             }
@@ -456,6 +471,45 @@ else if (lead != null)
             </button>
         }
     </div>
+    
+    <!-- Template Preview Modal -->
+    @if (showTemplatePreviewModal && previewTemplate != null)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title">
+                            <i class="bi bi-envelope-open me-2"></i>Template Preview: @previewTemplate.Name
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" @onclick="CloseTemplatePreview"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="fw-bold">Subject:</label>
+                            <div class="bg-light p-2 rounded">@previewTemplateSubject</div>
+                        </div>
+                        <div>
+                            <label class="fw-bold">Email Body:</label>
+                            <div class="border rounded p-3" style="min-height: 300px; max-height: 500px; overflow-y: auto;">
+                                @((MarkupString)previewTemplateBody)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseTemplatePreview">Close</button>
+                        <button type="button" class="btn btn-primary" @onclick="SendEmailFromPreview" disabled="@isSendingEmail">
+                            @if (isSendingEmail)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            <i class="bi bi-send me-2"></i>Send This Email
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -487,6 +541,14 @@ else if (lead != null)
     
     private string? selectedTemplate;
     private bool isSendingEmail;
+    private string? emailSendMessage;
+    private bool emailSendSuccess;
+    
+    // Template preview modal
+    private bool showTemplatePreviewModal;
+    private EmailTemplateDto? previewTemplate;
+    private string? previewTemplateSubject;
+    private string? previewTemplateBody;
     
     private bool showChat;
     private string? chatMessage;
@@ -842,6 +904,7 @@ else if (lead != null)
         if (string.IsNullOrEmpty(selectedTemplate) || lead == null) return;
         
         isSendingEmail = true;
+        emailSendMessage = null;
         try
         {
             var request = new { TemplateId = selectedTemplate };
@@ -849,6 +912,8 @@ else if (lead != null)
             
             if (response?.Success == true)
             {
+                emailSendMessage = "Email sent successfully!";
+                emailSendSuccess = true;
                 saveMessage = "Email sent successfully!";
                 saveSuccess = true;
                 
@@ -858,19 +923,76 @@ else if (lead != null)
             }
             else
             {
-                saveMessage = response?.Message ?? "Failed to send email";
-                saveSuccess = false;
+                emailSendMessage = response?.Message ?? "Failed to send email. Please check campaign email configuration.";
+                emailSendSuccess = false;
             }
         }
         catch (Exception ex)
         {
-            saveMessage = $"Error: {ex.Message}";
-            saveSuccess = false;
+            emailSendMessage = $"Error sending email: {ex.Message}";
+            emailSendSuccess = false;
         }
         finally
         {
             isSendingEmail = false;
         }
+    }
+    
+    private void ShowTemplatePreview()
+    {
+        if (string.IsNullOrEmpty(selectedTemplate) || templates == null) return;
+        
+        previewTemplate = templates.FirstOrDefault(t => t.Id.ToString() == selectedTemplate);
+        if (previewTemplate != null)
+        {
+            // Replace placeholders in preview
+            previewTemplateSubject = ReplacePlaceholdersForPreview(previewTemplate.Subject ?? "");
+            previewTemplateBody = ReplacePlaceholdersForPreview(previewTemplate.Body ?? "");
+            showTemplatePreviewModal = true;
+        }
+    }
+    
+    private void CloseTemplatePreview()
+    {
+        showTemplatePreviewModal = false;
+        previewTemplate = null;
+    }
+    
+    private async Task SendEmailFromPreview()
+    {
+        CloseTemplatePreview();
+        await SendEmail();
+    }
+    
+    private string ReplacePlaceholdersForPreview(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        
+        var result = text;
+        
+        // Replace with actual lead data
+        if (leadData != null)
+        {
+            foreach (var field in leadData)
+            {
+                var placeholder = "{{" + field.Key + "}}";
+                var value = field.Value?.ToString() ?? $"[{field.Key}]";
+                result = result.Replace(placeholder, value);
+            }
+        }
+        
+        // Replace agent name
+        result = result.Replace("{{AgentName}}", agentName ?? "[Agent Name]");
+        result = result.Replace("{{CompanyName}}", companyName ?? lead?.CampaignName ?? "[Company Name]");
+        
+        // Replace generic system fields
+        result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"));
+        result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"));
+        result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString());
+        result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"));
+        result = result.Replace("{{Year}}", DateTime.Now.Year.ToString());
+        
+        return result;
     }
     
     private async Task HandleChatKeyPress(KeyboardEventArgs e)

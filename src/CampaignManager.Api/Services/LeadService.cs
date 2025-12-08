@@ -334,11 +334,11 @@ public class LeadService : ILeadService
 
             if (apiConfig == null || string.IsNullOrEmpty(apiConfig.SendGridApiKey))
             {
-                return ApiResponse<bool>.ErrorResponse("Email configuration not found for this campaign");
+                return ApiResponse<bool>.ErrorResponse("Email configuration not found for this campaign. Please configure SendGrid API key in Campaign Design.");
             }
 
             // Send email via SendGrid
-            var sendResult = await SendEmailViaSendGridAsync(
+            var (sendSuccess, sendError) = await SendEmailViaSendGridAsync(
                 apiConfig.SendGridApiKey,
                 apiConfig.SendGridFromEmail ?? "noreply@example.com",
                 apiConfig.SendGridFromName ?? lead.Campaign?.Name ?? "Campaign Manager",
@@ -347,7 +347,7 @@ public class LeadService : ILeadService
                 body
             );
 
-            if (sendResult)
+            if (sendSuccess)
             {
                 // Update lead status
                 lead.EmailStatus = LeadEmailStatus.Sent;
@@ -376,7 +376,7 @@ public class LeadService : ILeadService
                 lead.LastEmailAttemptAt = DateTime.UtcNow;
                 await _unitOfWork.SaveChangesAsync();
 
-                return ApiResponse<bool>.ErrorResponse("Failed to send email");
+                return ApiResponse<bool>.ErrorResponse(sendError ?? "Failed to send email. Check SendGrid configuration.");
             }
         }
         catch (Exception ex)
@@ -472,10 +472,19 @@ public class LeadService : ILeadService
         return result;
     }
 
-    private static async Task<bool> SendEmailViaSendGridAsync(string apiKey, string fromEmail, string fromName, string toEmail, string subject, string body)
+    private async Task<(bool success, string? errorMessage)> SendEmailViaSendGridAsync(string apiKey, string fromEmail, string fromName, string toEmail, string subject, string body)
     {
         try
         {
+            if (string.IsNullOrEmpty(apiKey))
+                return (false, "SendGrid API key is not configured");
+            
+            if (string.IsNullOrEmpty(fromEmail))
+                return (false, "Sender email address is not configured");
+            
+            if (string.IsNullOrEmpty(toEmail))
+                return (false, "Recipient email address is missing");
+
             using var client = new HttpClient();
             client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
 
@@ -500,11 +509,20 @@ public class LeadService : ILeadService
             var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
 
             var response = await client.PostAsync("https://api.sendgrid.com/v3/mail/send", content);
-            return response.IsSuccessStatusCode;
+            
+            if (response.IsSuccessStatusCode)
+            {
+                return (true, null);
+            }
+            else
+            {
+                var errorBody = await response.Content.ReadAsStringAsync();
+                return (false, $"SendGrid error ({response.StatusCode}): {errorBody}");
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            return (false, $"Email send error: {ex.Message}");
         }
     }
 
