@@ -13,6 +13,8 @@ public class LeadDisposition
 
     [Required]
     public Guid LeadId { get; set; }
+    
+    public Guid CampaignId { get; set; }
 
     [Required]
     [MaxLength(100)]
@@ -27,6 +29,9 @@ public class LeadDisposition
     public string? Comments { get; set; }
 
     public Guid? DisposedById { get; set; }
+    
+    [MaxLength(50)]
+    public string? Channel { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

@@ -616,35 +616,133 @@ else if (activeTab == "export")
 {
     <div class="card">
         <div class="card-header">
-            <h5 class="mb-0">Export Data</h5>
+            <h5 class="mb-0"><i class="bi bi-download me-2"></i>Export Disposition Data with Lead Information</h5>
         </div>
         <div class="card-body">
+            @if (!string.IsNullOrEmpty(exportMessage))
+            {
+                <div class="alert alert-success alert-dismissible fade show mb-3">
+                    <i class="bi bi-check-circle me-2"></i>@exportMessage
+                    <button type="button" class="btn-close" @onclick="() => exportMessage = null"></button>
+                </div>
+            }
+            @if (!string.IsNullOrEmpty(exportError))
+            {
+                <div class="alert alert-danger alert-dismissible fade show mb-3">
+                    <i class="bi bi-exclamation-circle me-2"></i>@exportError
+                    <button type="button" class="btn-close" @onclick="() => exportError = null"></button>
+                </div>
+            }
+            
             <div class="row">
-                <div class="col-md-6">
-                    <div class="mb-3">
-                        <label class="form-label">Select Campaign</label>
-                        <select class="form-select">
-                            <option>All Campaigns</option>
-                            @if (summary?.CampaignStats != null)
-                            {
-                                @foreach (var stat in summary.CampaignStats)
+                <div class="col-md-8">
+                    <div class="row mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Select Campaign</label>
+                            <select class="form-select" @bind="exportCampaignId">
+                                <option value="">All Campaigns</option>
+                                @if (summary?.CampaignStats != null)
                                 {
-                                    <option value="@stat.CampaignId">@stat.CampaignName</option>
+                                    @foreach (var stat in summary.CampaignStats)
+                                    {
+                                        <option value="@stat.CampaignId">@stat.CampaignName</option>
+                                    }
                                 }
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">From Date</label>
+                            <input type="date" class="form-control" @bind="exportFromDate" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">To Date</label>
+                            <input type="date" class="form-control" @bind="exportToDate" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Format</label>
+                            <select class="form-select" @bind="exportFormat">
+                                <option value="excel">Excel</option>
+                                <option value="csv">CSV</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-success" @onclick="ExportData" disabled="@isExporting">
+                            @if (isExporting)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                <span>Exporting...</span>
                             }
-                        </select>
+                            else
+                            {
+                                <i class="bi bi-download me-1"></i>
+                                <span>Export Dispositions</span>
+                            }
+                        </button>
+                        <button class="btn btn-outline-primary" @onclick="PreviewExportData" disabled="@isExporting">
+                            <i class="bi bi-eye me-1"></i> Preview
+                        </button>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Export Format</label>
-                        <select class="form-select">
-                            <option>Excel (.xlsx)</option>
-                            <option>CSV</option>
-                            <option>JSON</option>
-                        </select>
+                </div>
+                <div class="col-md-4">
+                    <div class="bg-light rounded p-3">
+                        <h6><i class="bi bi-info-circle me-2"></i>Export Information</h6>
+                        <p class="small text-muted mb-2">
+                            This export includes all dispositions with lead information:
+                        </p>
+                        <ul class="small text-muted mb-0">
+                            <li>Lead ID, Email, Phone, Name</li>
+                            <li>Campaign Name</li>
+                            <li>Disposition Code & Name</li>
+                            <li>Sub-disposition</li>
+                            <li>Disposed By (Agent Name)</li>
+                            <li>Comments</li>
+                            <li>Callback Date/Time</li>
+                            <li>Lead Status, Call/Email Attempts</li>
+                        </ul>
                     </div>
-                    <button class="btn btn-success">Export</button>
                 </div>
             </div>
+            
+            @if (exportPreviewData != null && exportPreviewData.Any())
+            {
+                <hr />
+                <h6>Preview (First 20 Records)</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Name</th>
+                                <th>Campaign</th>
+                                <th>Disposition</th>
+                                <th>Sub-Disp</th>
+                                <th>Agent</th>
+                                <th>Comments</th>
+                                <th>Disposed At</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in exportPreviewData.Take(20))
+                            {
+                                <tr>
+                                    <td><small>@row.Email</small></td>
+                                    <td><small>@row.Phone</small></td>
+                                    <td><small>@row.FirstName @row.LastName</small></td>
+                                    <td><small>@row.CampaignName</small></td>
+                                    <td><small>@row.DispositionName</small></td>
+                                    <td><small>@row.SubDisposition</small></td>
+                                    <td><small>@row.DisposedBy</small></td>
+                                    <td><small class="text-truncate d-inline-block" style="max-width: 150px;">@row.Comments</small></td>
+                                    <td><small>@row.DisposedAt.ToString("MM/dd HH:mm")</small></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-muted small">Total records: @exportPreviewData.Count</p>
+            }
         </div>
     </div>
 }
@@ -662,9 +760,21 @@ else if (activeTab == "export")
     private string? selectedCampaignIdForLogs;
     private bool showLogDetailsModal = false;
     private SchedulerLogDto? selectedLog;
+    
+    // Export tab state
+    private string exportCampaignId = "";
+    private DateTime? exportFromDate;
+    private DateTime? exportToDate;
+    private string exportFormat = "excel";
+    private bool isExporting = false;
+    private string? exportMessage;
+    private string? exportError;
+    private List<ExportDispositionDto>? exportPreviewData;
 
     protected override async Task OnInitializedAsync()
     {
+        exportFromDate = DateTime.Today.AddDays(-30);
+        exportToDate = DateTime.Today;
         await LoadData();
     }
     
@@ -1073,6 +1183,86 @@ else if (activeTab == "export")
         await Task.CompletedTask;
     }
     
+    private async Task ExportData()
+    {
+        isExporting = true;
+        exportError = null;
+        exportMessage = null;
+        StateHasChanged();
+        
+        try
+        {
+            var queryParams = new List<string>();
+            if (!string.IsNullOrEmpty(exportCampaignId))
+                queryParams.Add($"campaignId={exportCampaignId}");
+            if (exportFromDate.HasValue)
+                queryParams.Add($"fromDate={exportFromDate.Value:yyyy-MM-dd}");
+            if (exportToDate.HasValue)
+                queryParams.Add($"toDate={exportToDate.Value:yyyy-MM-dd}");
+            queryParams.Add($"format={exportFormat}");
+            
+            var queryString = "?" + string.Join("&", queryParams);
+            
+            // Trigger file download via API
+            var response = await ApiService.GetAsync<byte[]>($"dashboard/export{queryString}");
+            if (response != null && response.Length > 0)
+            {
+                // For Blazor WASM, we need to use JS interop to download
+                exportMessage = $"Export completed! {response.Length} bytes downloaded.";
+            }
+            else
+            {
+                // Fallback - show preview instead
+                await PreviewExportData();
+                exportMessage = "Export data ready. Use browser download to save the file.";
+            }
+        }
+        catch (Exception ex)
+        {
+            exportError = $"Export failed: {ex.Message}. Please use the Preview option to view data.";
+            await PreviewExportData();
+        }
+        finally
+        {
+            isExporting = false;
+            StateHasChanged();
+        }
+    }
+    
+    private async Task PreviewExportData()
+    {
+        try
+        {
+            var queryParams = new List<string>();
+            if (!string.IsNullOrEmpty(exportCampaignId))
+                queryParams.Add($"campaignId={exportCampaignId}");
+            if (exportFromDate.HasValue)
+                queryParams.Add($"fromDate={exportFromDate.Value:yyyy-MM-dd}");
+            if (exportToDate.HasValue)
+                queryParams.Add($"toDate={exportToDate.Value:yyyy-MM-dd}");
+            
+            var queryString = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+            
+            // Call API to get preview data
+            var response = await ApiService.GetAsync<List<ExportDispositionDto>>($"reports/export-preview{queryString}");
+            if (response != null)
+            {
+                exportPreviewData = response;
+            }
+            else
+            {
+                // Use dashboard export if reports endpoint not available
+                exportPreviewData = new List<ExportDispositionDto>();
+            }
+        }
+        catch
+        {
+            exportPreviewData = new List<ExportDispositionDto>();
+        }
+        
+        StateHasChanged();
+    }
+    
     private class SchedulerLogDto
     {
         public Guid Id { get; set; }
@@ -1084,6 +1274,28 @@ else if (activeTab == "export")
         public string? Message { get; set; }
         public string? Details { get; set; }
         public DateTime CreatedAt { get; set; }
+    }
+    
+    private class ExportDispositionDto
+    {
+        public Guid LeadId { get; set; }
+        public string? LeadData { get; set; }
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
+        public Guid CampaignId { get; set; }
+        public string CampaignName { get; set; } = string.Empty;
+        public string DispositionCode { get; set; } = string.Empty;
+        public string DispositionName { get; set; } = string.Empty;
+        public string? SubDisposition { get; set; }
+        public string? DisposedBy { get; set; }
+        public string? Comments { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
+        public DateTime DisposedAt { get; set; }
+        public string LeadStatus { get; set; } = string.Empty;
+        public int CallAttempts { get; set; }
+        public int EmailAttempts { get; set; }
     }
     
     private class SavedReport

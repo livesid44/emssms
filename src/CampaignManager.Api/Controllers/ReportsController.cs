@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CampaignManager.Data.Repositories;
 using CampaignManager.Shared.Models;
+using CampaignManager.Shared.DTOs;
+using CampaignManager.Api.Services;
 using System.Text.Json;
 
 namespace CampaignManager.Api.Controllers;
@@ -12,11 +14,13 @@ namespace CampaignManager.Api.Controllers;
 public class ReportsController : ControllerBase
 {
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDashboardService _dashboardService;
     private readonly ILogger<ReportsController> _logger;
 
-    public ReportsController(IUnitOfWork unitOfWork, ILogger<ReportsController> logger)
+    public ReportsController(IUnitOfWork unitOfWork, IDashboardService dashboardService, ILogger<ReportsController> logger)
     {
         _unitOfWork = unitOfWork;
+        _dashboardService = dashboardService;
         _logger = logger;
     }
 
@@ -30,6 +34,26 @@ public class ReportsController : ControllerBase
 
         var projectClaim = User.FindFirst("ProjectId")?.Value;
         return Guid.TryParse(projectClaim, out var projectId) ? projectId : Guid.Empty;
+    }
+
+    /// <summary>
+    /// Get export preview data (dispositions with lead information)
+    /// </summary>
+    [HttpGet("export-preview")]
+    [Authorize(Roles = "SuperAdmin,SubAdmin,CampaignAdmin,Supervisor")]
+    public async Task<ActionResult<List<ExportDispositionDto>>> GetExportPreview(
+        [FromQuery] Guid? campaignId,
+        [FromQuery] DateTime? fromDate,
+        [FromQuery] DateTime? toDate)
+    {
+        var projectId = GetCurrentProjectId();
+        if (projectId == Guid.Empty)
+        {
+            return BadRequest("Project context required");
+        }
+
+        var data = await _dashboardService.GetExportDataAsync(projectId, campaignId, fromDate, toDate);
+        return Ok(data);
     }
 
     // POST: api/reports/generate

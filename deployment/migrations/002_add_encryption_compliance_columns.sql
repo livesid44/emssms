@@ -681,3 +681,39 @@ GO
 PRINT 'RBAC UserCampaignMappings table setup complete!';
 PRINT 'Access Levels: 0=ReadOnly, 1=Manager, 2=Admin';
 
+
+-- =============================================
+-- LeadDispositions Table - Add CampaignId and Channel columns
+-- =============================================
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'LeadDispositions') AND name = 'CampaignId')
+BEGIN
+    ALTER TABLE [LeadDispositions] ADD [CampaignId] UNIQUEIDENTIFIER NULL;
+    PRINT 'Added CampaignId column to LeadDispositions';
+END
+GO
+
+-- Update CampaignId from Lead's CampaignId if null
+UPDATE ld
+SET ld.CampaignId = cl.CampaignId
+FROM LeadDispositions ld
+INNER JOIN CampaignLeads cl ON ld.LeadId = cl.Id
+WHERE ld.CampaignId IS NULL;
+GO
+
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'LeadDispositions') AND name = 'Channel')
+BEGIN
+    ALTER TABLE [LeadDispositions] ADD [Channel] NVARCHAR(50) NULL;
+    PRINT 'Added Channel column to LeadDispositions';
+END
+GO
+
+-- Create index for faster lookups
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_LeadDispositions_CampaignId' AND object_id = OBJECT_ID('LeadDispositions'))
+BEGIN
+    CREATE INDEX [IX_LeadDispositions_CampaignId] ON [dbo].[LeadDispositions] ([CampaignId]);
+    PRINT 'Created index IX_LeadDispositions_CampaignId';
+END
+GO
+
+PRINT 'LeadDispositions CampaignId and Channel columns added!';

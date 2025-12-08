@@ -21,6 +21,102 @@ public class CampaignStatsDto
     public int FailedCount { get; set; }
 }
 
+public class AgentPerformanceReportDto
+{
+    public Guid AgentId { get; set; }
+    public string AgentName { get; set; } = string.Empty;
+    public string AgentEmail { get; set; } = string.Empty;
+    public Guid? SupervisorId { get; set; }
+    public string SupervisorName { get; set; } = string.Empty;
+    public bool IsOnline { get; set; }
+    public int TotalDispositions { get; set; }
+    public int CallsHandled { get; set; }
+    public int EmailsSent { get; set; }
+    public int PositiveDispositions { get; set; }
+    public int NegativeDispositions { get; set; }
+    public int CallbacksScheduled { get; set; }
+    public double AverageHandlingTime { get; set; }
+    public DateTime? LastActivityAt { get; set; }
+    public DateTime? FirstActivityAt { get; set; }
+    public double ConversionRate => TotalDispositions > 0 ? Math.Round((double)PositiveDispositions / TotalDispositions * 100, 1) : 0;
+}
+
+public class SupervisorPerformanceDto
+{
+    public Guid SupervisorId { get; set; }
+    public string SupervisorName { get; set; } = string.Empty;
+    public string SupervisorEmail { get; set; } = string.Empty;
+    public int TeamSize { get; set; }
+    public int OnlineAgents { get; set; }
+    public int TotalDispositions { get; set; }
+    public int PositiveDispositions { get; set; }
+    public int CallsHandled { get; set; }
+    public int EmailsSent { get; set; }
+    public double TeamConversionRate => TotalDispositions > 0 ? Math.Round((double)PositiveDispositions / TotalDispositions * 100, 1) : 0;
+    public List<AgentPerformanceReportDto> Agents { get; set; } = new();
+}
+
+public class PerformanceDashboardDto
+{
+    public DateTime? FromDate { get; set; }
+    public DateTime? ToDate { get; set; }
+    public Guid? CampaignId { get; set; }
+    public string? CampaignName { get; set; }
+    
+    // Summary stats
+    public int TotalAgents { get; set; }
+    public int OnlineAgents { get; set; }
+    public int TotalSupervisors { get; set; }
+    public int TotalDispositions { get; set; }
+    public int TotalCalls { get; set; }
+    public int TotalEmails { get; set; }
+    public double OverallConversionRate { get; set; }
+    
+    // Chart data - hourly breakdown
+    public List<HourlyPerformanceDto> HourlyBreakdown { get; set; } = new();
+    
+    // Disposition breakdown for pie chart
+    public Dictionary<string, int> DispositionBreakdown { get; set; } = new();
+    
+    // Agent rankings
+    public List<AgentPerformanceReportDto> TopAgents { get; set; } = new();
+    public List<AgentPerformanceReportDto> AllAgents { get; set; } = new();
+    
+    // Supervisor breakdown
+    public List<SupervisorPerformanceDto> SupervisorPerformance { get; set; } = new();
+}
+
+public class HourlyPerformanceDto
+{
+    public int Hour { get; set; }
+    public string HourLabel => $"{Hour:00}:00";
+    public int Dispositions { get; set; }
+    public int Calls { get; set; }
+    public int Emails { get; set; }
+}
+
+public class ExportDispositionDto
+{
+    public Guid LeadId { get; set; }
+    public string? LeadData { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public Guid CampaignId { get; set; }
+    public string CampaignName { get; set; } = string.Empty;
+    public string DispositionCode { get; set; } = string.Empty;
+    public string DispositionName { get; set; } = string.Empty;
+    public string? SubDisposition { get; set; }
+    public string? DisposedBy { get; set; }
+    public string? Comments { get; set; }
+    public DateTime? CallbackDateTime { get; set; }
+    public DateTime DisposedAt { get; set; }
+    public string LeadStatus { get; set; } = string.Empty;
+    public int CallAttempts { get; set; }
+    public int EmailAttempts { get; set; }
+}
+
 public class QueueStatusDto
 {
     public Guid CampaignId { get; set; }

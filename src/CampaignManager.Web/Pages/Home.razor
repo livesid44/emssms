@@ -265,6 +265,235 @@
                     </div>
                 </div>
             </div>
+
+            @* Agent Performance Dashboard - New Section *@
+            @if (performanceDashboard != null)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Agent & Supervisor Performance</h6>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterCampaignId" @bind:after="LoadPerformanceDashboard">
+                                <option value="">All Campaigns</option>
+                                @if (summary?.CampaignStats != null)
+                                {
+                                    @foreach (var c in summary.CampaignStats)
+                                    {
+                                        <option value="@c.CampaignId">@c.CampaignName</option>
+                                    }
+                                }
+                            </select>
+                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterSupervisorId" @bind:after="LoadPerformanceDashboard">
+                                <option value="">All Supervisors</option>
+                                @foreach (var s in supervisorsList)
+                                {
+                                    <option value="@s.Id">@s.Name</option>
+                                }
+                            </select>
+                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterAgentId" @bind:after="LoadPerformanceDashboard">
+                                <option value="">All Agents</option>
+                                @foreach (var a in agentsList)
+                                {
+                                    <option value="@a.Id">@a.Name</option>
+                                }
+                            </select>
+                            <input type="date" class="form-control form-control-sm" style="width: auto;" @bind="filterFromDate" @bind:after="LoadPerformanceDashboard" />
+                            <input type="date" class="form-control form-control-sm" style="width: auto;" @bind="filterToDate" @bind:after="LoadPerformanceDashboard" />
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        @* Summary Stats Row *@
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-primary">@performanceDashboard.TotalAgents</div>
+                                    <small class="text-muted">Total Agents</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-success">@performanceDashboard.OnlineAgents</div>
+                                    <small class="text-muted">Online</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-info">@performanceDashboard.TotalDispositions</div>
+                                    <small class="text-muted">Dispositions</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-primary">@performanceDashboard.TotalCalls</div>
+                                    <small class="text-muted">Calls</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-secondary">@performanceDashboard.TotalEmails</div>
+                                    <small class="text-muted">Emails</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-success">@performanceDashboard.OverallConversionRate%</div>
+                                    <small class="text-muted">Conversion</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Hourly Activity Chart (Simple Bar Chart) *@
+                        <div class="row mb-4">
+                            <div class="col-md-8">
+                                <h6 class="mb-3"><i class="bi bi-bar-chart-fill me-2"></i>Hourly Activity</h6>
+                                <div class="d-flex align-items-end gap-1" style="height: 150px;">
+                                    @foreach (var hour in performanceDashboard.HourlyBreakdown)
+                                    {
+                                        var maxDisp = performanceDashboard.HourlyBreakdown.Max(h => h.Dispositions);
+                                        var height = maxDisp > 0 ? (hour.Dispositions * 100 / maxDisp) : 0;
+                                        <div class="flex-fill text-center" style="position: relative;">
+                                            <div class="bg-primary rounded-top" 
+                                                 style="height: @(height)px; min-height: 2px;" 
+                                                 title="@hour.HourLabel: @hour.Dispositions dispositions"></div>
+                                            <small class="text-muted d-none d-md-block" style="font-size: 0.6rem;">@hour.Hour</small>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="text-center text-muted small mt-1">Hour of Day</div>
+                            </div>
+                            <div class="col-md-4">
+                                <h6 class="mb-3"><i class="bi bi-pie-chart-fill me-2"></i>Disposition Breakdown</h6>
+                                @if (performanceDashboard.DispositionBreakdown.Any())
+                                {
+                                    <div style="max-height: 150px; overflow-y: auto;">
+                                        @foreach (var disp in performanceDashboard.DispositionBreakdown.OrderByDescending(d => d.Value).Take(8))
+                                        {
+                                            var pct = performanceDashboard.TotalDispositions > 0 
+                                                ? Math.Round((double)disp.Value / performanceDashboard.TotalDispositions * 100, 1) 
+                                                : 0;
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <small>@disp.Key</small>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="progress" style="width: 60px; height: 6px;">
+                                                        <div class="progress-bar" style="width: @pct%"></div>
+                                                    </div>
+                                                    <small class="text-muted">@disp.Value</small>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="text-muted small">No disposition data</p>
+                                }
+                            </div>
+                        </div>
+
+                        @* Supervisor Performance *@
+                        @if (performanceDashboard.SupervisorPerformance.Any())
+                        {
+                            <h6 class="mb-3"><i class="bi bi-person-badge me-2"></i>Supervisor Performance</h6>
+                            <div class="table-responsive mb-4">
+                                <table class="table table-sm table-hover">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Supervisor</th>
+                                            <th class="text-center">Team Size</th>
+                                            <th class="text-center">Online</th>
+                                            <th class="text-center">Dispositions</th>
+                                            <th class="text-center">Calls</th>
+                                            <th class="text-center">Emails</th>
+                                            <th class="text-center">Conversion</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var sup in performanceDashboard.SupervisorPerformance)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <strong>@sup.SupervisorName</strong>
+                                                    <br/><small class="text-muted">@sup.SupervisorEmail</small>
+                                                </td>
+                                                <td class="text-center">@sup.TeamSize</td>
+                                                <td class="text-center"><span class="badge bg-success">@sup.OnlineAgents</span></td>
+                                                <td class="text-center">@sup.TotalDispositions</td>
+                                                <td class="text-center">@sup.CallsHandled</td>
+                                                <td class="text-center">@sup.EmailsSent</td>
+                                                <td class="text-center">
+                                                    <span class="badge @(sup.TeamConversionRate >= 50 ? "bg-success" : sup.TeamConversionRate >= 25 ? "bg-warning" : "bg-danger")">
+                                                        @sup.TeamConversionRate%
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @* Agent Performance Table *@
+                        <h6 class="mb-3"><i class="bi bi-people me-2"></i>Agent Performance</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Agent</th>
+                                        <th>Supervisor</th>
+                                        <th class="text-center">Status</th>
+                                        <th class="text-center">Dispositions</th>
+                                        <th class="text-center">Calls</th>
+                                        <th class="text-center">Emails</th>
+                                        <th class="text-center">Positive</th>
+                                        <th class="text-center">Callbacks</th>
+                                        <th class="text-center">Conversion</th>
+                                        <th>Last Activity</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var agent in performanceDashboard.AllAgents)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@agent.AgentName</strong>
+                                                <br/><small class="text-muted">@agent.AgentEmail</small>
+                                            </td>
+                                            <td><small>@agent.SupervisorName</small></td>
+                                            <td class="text-center">
+                                                @if (agent.IsOnline)
+                                                {
+                                                    <span class="badge bg-success">Online</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">Offline</span>
+                                                }
+                                            </td>
+                                            <td class="text-center">@agent.TotalDispositions</td>
+                                            <td class="text-center">@agent.CallsHandled</td>
+                                            <td class="text-center">@agent.EmailsSent</td>
+                                            <td class="text-center"><span class="text-success">@agent.PositiveDispositions</span></td>
+                                            <td class="text-center">@agent.CallbacksScheduled</td>
+                                            <td class="text-center">
+                                                <span class="badge @(agent.ConversionRate >= 50 ? "bg-success" : agent.ConversionRate >= 25 ? "bg-warning" : "bg-secondary")">
+                                                    @agent.ConversionRate%
+                                                </span>
+                                            </td>
+                                            <td><small>@(agent.LastActivityAt?.ToString("MMM dd HH:mm") ?? "-")</small></td>
+                                        </tr>
+                                    }
+                                    @if (!performanceDashboard.AllAgents.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="10" class="text-center text-muted py-3">No agent data for selected filters</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
         }
         else
         {
@@ -284,12 +513,28 @@
 
 @code {
     private DashboardSummaryDto? summary;
+    private PerformanceDashboardDto? performanceDashboard;
     private bool isLoading = true;
     private string? loadError;
+    
+    // Filters
+    private string filterCampaignId = "";
+    private string filterSupervisorId = "";
+    private string filterAgentId = "";
+    private DateTime? filterFromDate;
+    private DateTime? filterToDate;
+    
+    // Dropdown data
+    private List<SupervisorItem> supervisorsList = new();
+    private List<AgentItem> agentsList = new();
 
     protected override async Task OnInitializedAsync()
     {
+        filterFromDate = DateTime.Today;
+        filterToDate = DateTime.Today;
         await LoadDashboard();
+        await LoadDropdowns();
+        await LoadPerformanceDashboard();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -324,8 +569,59 @@
         }
     }
 
+    private async Task LoadDropdowns()
+    {
+        try
+        {
+            supervisorsList = await ApiService.GetAsync<List<SupervisorItem>>("dashboard/supervisors") ?? new();
+            agentsList = await ApiService.GetAsync<List<AgentItem>>("dashboard/agents") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadPerformanceDashboard()
+    {
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (!string.IsNullOrEmpty(filterCampaignId))
+                queryParams.Add($"campaignId={filterCampaignId}");
+            if (!string.IsNullOrEmpty(filterSupervisorId))
+                queryParams.Add($"supervisorId={filterSupervisorId}");
+            if (!string.IsNullOrEmpty(filterAgentId))
+                queryParams.Add($"agentId={filterAgentId}");
+            if (filterFromDate.HasValue)
+                queryParams.Add($"fromDate={filterFromDate.Value:yyyy-MM-dd}");
+            if (filterToDate.HasValue)
+                queryParams.Add($"toDate={filterToDate.Value:yyyy-MM-dd}");
+            
+            var queryString = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+            performanceDashboard = await ApiService.GetAsync<PerformanceDashboardDto>($"dashboard/performance{queryString}");
+        }
+        catch { }
+        
+        StateHasChanged();
+    }
+
     private async Task RefreshDashboard()
     {
         await LoadDashboard();
+        await LoadPerformanceDashboard();
+    }
+    
+    private class SupervisorItem
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+    }
+    
+    private class AgentItem
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+        public Guid? SupervisorId { get; set; }
     }
 }
