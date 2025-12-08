@@ -338,57 +338,66 @@ public class DashboardService : IDashboardService
 
         foreach (var d in dispositions)
         {
-            var leadData = new Dictionary<string, object?>();
+            var allLeadFields = new Dictionary<string, string?>();
+            string? email = null, phone = null, firstName = null, lastName = null;
+            
             if (!string.IsNullOrEmpty(d.Lead?.Data))
             {
                 try
                 {
-                    leadData = JsonSerializer.Deserialize<Dictionary<string, object?>>(d.Lead.Data) ?? new();
+                    var leadData = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(d.Lead.Data);
+                    if (leadData != null)
+                    {
+                        // Extract all lead fields
+                        foreach (var kvp in leadData)
+                        {
+                            var value = GetJsonElementStringValue(kvp.Value);
+                            allLeadFields[kvp.Key] = value;
+                        }
+                        
+                        // Extract common fields
+                        var emailKeys = new[] { "email", "Email", "EMAIL", "email_id", "Email_Id", "CustomerEmail", "customer_email", "EmailId", "emailid" };
+                        foreach (var key in emailKeys)
+                        {
+                            if (allLeadFields.TryGetValue(key, out var val) && !string.IsNullOrEmpty(val))
+                            {
+                                email = val;
+                                break;
+                            }
+                        }
+
+                        var phoneKeys = new[] { "phone", "Phone", "PHONE", "mobile", "Mobile", "phone_number", "PhoneNumber", "Mobile_Number", "mobile_number", "contact_number" };
+                        foreach (var key in phoneKeys)
+                        {
+                            if (allLeadFields.TryGetValue(key, out var val) && !string.IsNullOrEmpty(val))
+                            {
+                                phone = val;
+                                break;
+                            }
+                        }
+
+                        var firstNameKeys = new[] { "first_name", "FirstName", "firstname", "first", "First_Name", "name", "Name" };
+                        foreach (var key in firstNameKeys)
+                        {
+                            if (allLeadFields.TryGetValue(key, out var val) && !string.IsNullOrEmpty(val))
+                            {
+                                firstName = val;
+                                break;
+                            }
+                        }
+
+                        var lastNameKeys = new[] { "last_name", "LastName", "lastname", "last", "Last_Name", "surname", "Surname" };
+                        foreach (var key in lastNameKeys)
+                        {
+                            if (allLeadFields.TryGetValue(key, out var val) && !string.IsNullOrEmpty(val))
+                            {
+                                lastName = val;
+                                break;
+                            }
+                        }
+                    }
                 }
                 catch { }
-            }
-
-            // Extract common fields from lead data
-            string? email = null, phone = null, firstName = null, lastName = null;
-            
-            var emailKeys = new[] { "email", "Email", "EMAIL", "email_id", "Email_Id", "CustomerEmail", "customer_email" };
-            foreach (var key in emailKeys)
-            {
-                if (leadData.TryGetValue(key, out var val) && val != null)
-                {
-                    email = val.ToString();
-                    break;
-                }
-            }
-
-            var phoneKeys = new[] { "phone", "Phone", "PHONE", "mobile", "Mobile", "phone_number", "PhoneNumber" };
-            foreach (var key in phoneKeys)
-            {
-                if (leadData.TryGetValue(key, out var val) && val != null)
-                {
-                    phone = val.ToString();
-                    break;
-                }
-            }
-
-            var firstNameKeys = new[] { "first_name", "FirstName", "firstname", "first" };
-            foreach (var key in firstNameKeys)
-            {
-                if (leadData.TryGetValue(key, out var val) && val != null)
-                {
-                    firstName = val.ToString();
-                    break;
-                }
-            }
-
-            var lastNameKeys = new[] { "last_name", "LastName", "lastname", "last" };
-            foreach (var key in lastNameKeys)
-            {
-                if (leadData.TryGetValue(key, out var val) && val != null)
-                {
-                    lastName = val.ToString();
-                    break;
-                }
             }
 
             result.Add(new ExportDispositionDto
@@ -410,10 +419,25 @@ public class DashboardService : IDashboardService
                 DisposedAt = d.CreatedAt,
                 LeadStatus = d.Lead?.Status.ToString() ?? "",
                 CallAttempts = d.Lead?.CallAttempts ?? 0,
-                EmailAttempts = d.Lead?.EmailAttempts ?? 0
+                EmailAttempts = d.Lead?.EmailAttempts ?? 0,
+                AllLeadFields = allLeadFields
             });
         }
 
         return result;
+    }
+
+    private string? GetJsonElementStringValue(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt64(out var l) ? l.ToString() : element.GetDouble().ToString(),
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            JsonValueKind.Null => null,
+            JsonValueKind.Undefined => null,
+            _ => element.GetRawText()
+        };
     }
 }

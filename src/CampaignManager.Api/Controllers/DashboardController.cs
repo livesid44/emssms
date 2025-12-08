@@ -189,15 +189,28 @@ public class DashboardController : ControllerBase
         using var workbook = new XLWorkbook();
         var worksheet = workbook.Worksheets.Add("Dispositions");
 
-        // Headers
-        var headers = new[] {
-            "Lead ID", "Email", "Phone", "First Name", "Last Name", 
-            "Campaign", "Disposition", "Sub-Disposition", "Disposed By", 
+        // Collect all unique lead field names from all records
+        var allLeadFieldNames = new HashSet<string>();
+        foreach (var d in data)
+        {
+            foreach (var fieldName in d.AllLeadFields.Keys)
+            {
+                allLeadFieldNames.Add(fieldName);
+            }
+        }
+        var sortedLeadFields = allLeadFieldNames.OrderBy(f => f).ToList();
+
+        // Build headers - fixed columns first, then all lead fields
+        var headers = new List<string> {
+            "Lead ID", "Campaign", "Disposition", "Sub-Disposition", "Disposed By", 
             "Comments", "Callback DateTime", "Disposed At", 
             "Lead Status", "Call Attempts", "Email Attempts"
         };
+        
+        // Add all lead field columns
+        headers.AddRange(sortedLeadFields);
 
-        for (int i = 0; i < headers.Length; i++)
+        for (int i = 0; i < headers.Count; i++)
         {
             worksheet.Cell(1, i + 1).Value = headers[i];
             worksheet.Cell(1, i + 1).Style.Font.Bold = true;
@@ -208,21 +221,26 @@ public class DashboardController : ControllerBase
         for (int row = 0; row < data.Count; row++)
         {
             var d = data[row];
-            worksheet.Cell(row + 2, 1).Value = d.LeadId.ToString();
-            worksheet.Cell(row + 2, 2).Value = d.Email ?? "";
-            worksheet.Cell(row + 2, 3).Value = d.Phone ?? "";
-            worksheet.Cell(row + 2, 4).Value = d.FirstName ?? "";
-            worksheet.Cell(row + 2, 5).Value = d.LastName ?? "";
-            worksheet.Cell(row + 2, 6).Value = d.CampaignName;
-            worksheet.Cell(row + 2, 7).Value = d.DispositionName;
-            worksheet.Cell(row + 2, 8).Value = d.SubDisposition ?? "";
-            worksheet.Cell(row + 2, 9).Value = d.DisposedBy ?? "";
-            worksheet.Cell(row + 2, 10).Value = d.Comments ?? "";
-            worksheet.Cell(row + 2, 11).Value = d.CallbackDateTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
-            worksheet.Cell(row + 2, 12).Value = d.DisposedAt.ToString("yyyy-MM-dd HH:mm:ss");
-            worksheet.Cell(row + 2, 13).Value = d.LeadStatus;
-            worksheet.Cell(row + 2, 14).Value = d.CallAttempts;
-            worksheet.Cell(row + 2, 15).Value = d.EmailAttempts;
+            int col = 1;
+            
+            worksheet.Cell(row + 2, col++).Value = d.LeadId.ToString();
+            worksheet.Cell(row + 2, col++).Value = d.CampaignName;
+            worksheet.Cell(row + 2, col++).Value = d.DispositionName;
+            worksheet.Cell(row + 2, col++).Value = d.SubDisposition ?? "";
+            worksheet.Cell(row + 2, col++).Value = d.DisposedBy ?? "";
+            worksheet.Cell(row + 2, col++).Value = d.Comments ?? "";
+            worksheet.Cell(row + 2, col++).Value = d.CallbackDateTime?.ToString("yyyy-MM-dd HH:mm") ?? "";
+            worksheet.Cell(row + 2, col++).Value = d.DisposedAt.ToString("yyyy-MM-dd HH:mm:ss");
+            worksheet.Cell(row + 2, col++).Value = d.LeadStatus;
+            worksheet.Cell(row + 2, col++).Value = d.CallAttempts;
+            worksheet.Cell(row + 2, col++).Value = d.EmailAttempts;
+            
+            // Add all lead field values
+            foreach (var fieldName in sortedLeadFields)
+            {
+                var value = d.AllLeadFields.TryGetValue(fieldName, out var val) ? val : "";
+                worksheet.Cell(row + 2, col++).Value = value ?? "";
+            }
         }
 
         // Auto-fit columns
@@ -240,13 +258,53 @@ public class DashboardController : ControllerBase
     {
         var sb = new StringBuilder();
         
-        // Headers
-        sb.AppendLine("Lead ID,Email,Phone,First Name,Last Name,Campaign,Disposition,Sub-Disposition,Disposed By,Comments,Callback DateTime,Disposed At,Lead Status,Call Attempts,Email Attempts");
+        // Collect all unique lead field names from all records
+        var allLeadFieldNames = new HashSet<string>();
+        foreach (var d in data)
+        {
+            foreach (var fieldName in d.AllLeadFields.Keys)
+            {
+                allLeadFieldNames.Add(fieldName);
+            }
+        }
+        var sortedLeadFields = allLeadFieldNames.OrderBy(f => f).ToList();
+        
+        // Build headers
+        var headers = new List<string> {
+            "Lead ID", "Campaign", "Disposition", "Sub-Disposition", "Disposed By", 
+            "Comments", "Callback DateTime", "Disposed At", 
+            "Lead Status", "Call Attempts", "Email Attempts"
+        };
+        headers.AddRange(sortedLeadFields);
+        
+        sb.AppendLine(string.Join(",", headers.Select(h => $"\"{h}\"")));
 
         // Data rows
         foreach (var d in data)
         {
-            sb.AppendLine($"\"{d.LeadId}\",\"{d.Email ?? ""}\",\"{d.Phone ?? ""}\",\"{d.FirstName ?? ""}\",\"{d.LastName ?? ""}\",\"{d.CampaignName}\",\"{d.DispositionName}\",\"{d.SubDisposition ?? ""}\",\"{d.DisposedBy ?? ""}\",\"{(d.Comments ?? "").Replace("\"", "\"\"")}\",\"{d.CallbackDateTime?.ToString("yyyy-MM-dd HH:mm") ?? ""}\",\"{d.DisposedAt:yyyy-MM-dd HH:mm:ss}\",\"{d.LeadStatus}\",{d.CallAttempts},{d.EmailAttempts}");
+            var values = new List<string>
+            {
+                $"\"{d.LeadId}\"",
+                $"\"{d.CampaignName}\"",
+                $"\"{d.DispositionName}\"",
+                $"\"{d.SubDisposition ?? ""}\"",
+                $"\"{d.DisposedBy ?? ""}\"",
+                $"\"{(d.Comments ?? "").Replace("\"", "\"\"")}\"",
+                $"\"{d.CallbackDateTime?.ToString("yyyy-MM-dd HH:mm") ?? ""}\"",
+                $"\"{d.DisposedAt:yyyy-MM-dd HH:mm:ss}\"",
+                $"\"{d.LeadStatus}\"",
+                d.CallAttempts.ToString(),
+                d.EmailAttempts.ToString()
+            };
+            
+            // Add all lead field values
+            foreach (var fieldName in sortedLeadFields)
+            {
+                var value = d.AllLeadFields.TryGetValue(fieldName, out var val) ? val : "";
+                values.Add($"\"{(value ?? "").Replace("\"", "\"\"")}\"");
+            }
+            
+            sb.AppendLine(string.Join(",", values));
         }
 
         var fileName = $"dispositions_export_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv";

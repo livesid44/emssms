@@ -115,6 +115,9 @@ public class ExportDispositionDto
     public string LeadStatus { get; set; } = string.Empty;
     public int CallAttempts { get; set; }
     public int EmailAttempts { get; set; }
+    
+    // All lead data fields parsed
+    public Dictionary<string, string?> AllLeadFields { get; set; } = new();
 }
 
 public class QueueStatusDto
