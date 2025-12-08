@@ -30,24 +30,26 @@ public class Customer360Controller : ControllerBase
         [FromQuery] string? email,
         [FromQuery] Guid? campaignId = null)
     {
-        if (string.IsNullOrWhiteSpace(phone) && string.IsNullOrWhiteSpace(email))
+        try
         {
-            return BadRequest(new ApiResponse<Customer360Dto>
+            if (string.IsNullOrWhiteSpace(phone) && string.IsNullOrWhiteSpace(email))
             {
-                Success = false,
-                Message = "Please provide a phone number or email address to search"
-            });
-        }
+                return BadRequest(new ApiResponse<Customer360Dto>
+                {
+                    Success = false,
+                    Message = "Please provide a phone number or email address to search"
+                });
+            }
 
-        var result = new Customer360Dto
-        {
-            SearchPhone = phone,
-            SearchEmail = email,
-            MatchedLeads = new List<Customer360LeadDto>(),
-            AllDispositions = new List<Customer360DispositionDto>(),
-            AllSchedulerLogs = new List<Customer360LogDto>(),
-            ActivityTimeline = new List<Customer360ActivityDto>()
-        };
+            var result = new Customer360Dto
+            {
+                SearchPhone = phone,
+                SearchEmail = email,
+                MatchedLeads = new List<Customer360LeadDto>(),
+                AllDispositions = new List<Customer360DispositionDto>(),
+                AllSchedulerLogs = new List<Customer360LogDto>(),
+                ActivityTimeline = new List<Customer360ActivityDto>()
+            };
 
         // Get all campaigns for the current project
         var projectId = GetCurrentProjectId();
@@ -163,7 +165,7 @@ public class Customer360Controller : ControllerBase
         // Get all dispositions for matched leads
         var dispositions = await _context.LeadDispositions
             .Include(d => d.DisposedBy)
-            .Where(d => matchedLeadIds.Any(id => id == d.LeadId))
+            .Where(d => matchedLeadIds.Contains(d.LeadId))
             .OrderByDescending(d => d.CreatedAt)
             .ToListAsync();
 
@@ -202,7 +204,7 @@ public class Customer360Controller : ControllerBase
 
         // Get scheduler logs for matched leads
         var schedulerLogs = await _context.SchedulerLogs
-            .Where(s => s.LeadId.HasValue && matchedLeadIds.Any(id => id == s.LeadId.Value))
+            .Where(s => s.LeadId.HasValue && matchedLeadIds.Contains(s.LeadId.Value))
             .OrderByDescending(s => s.CreatedAt)
             .Take(200)
             .ToListAsync();
@@ -242,6 +244,15 @@ public class Customer360Controller : ControllerBase
             Success = true,
             Data = result
         });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new ApiResponse<Customer360Dto>
+            {
+                Success = false,
+                Message = $"Error searching customer: {ex.Message}"
+            });
+        }
     }
 
     /// <summary>
