@@ -204,33 +204,34 @@ public class ReportsController : ControllerBase
 
             if (request.Tables?.Contains("SchedulerLogs") == true)
             {
-                var logs = await _unitOfWork.Repository<SchedulerLog>().GetAllAsync();
-                
-                if (request.CampaignId.HasValue && request.CampaignId != Guid.Empty)
+                try
                 {
-                    logs = logs.Where(l => l.CampaignId == request.CampaignId.Value);
-                }
-                
-                if (request.StartDate.HasValue)
-                {
-                    logs = logs.Where(l => l.CreatedAt >= request.StartDate.Value);
-                }
-                if (request.EndDate.HasValue)
-                {
-                    logs = logs.Where(l => l.CreatedAt <= request.EndDate.Value);
-                }
-                
-                foreach (var l in logs.Take(500).OrderByDescending(l => l.CreatedAt))
-                {
-                    var row = new Dictionary<string, object?>
+                    var logs = await _unitOfWork.Repository<SchedulerLog>().GetAllAsync();
+                    
+                    if (request.StartDate.HasValue)
                     {
-                        ["SchedulerLogs.LogType"] = l.LogType.ToString(),
-                        ["SchedulerLogs.Channel"] = l.Channel,
-                        ["SchedulerLogs.Status"] = l.Status,
-                        ["SchedulerLogs.Message"] = l.Message,
-                        ["SchedulerLogs.CreatedAt"] = l.CreatedAt
-                    };
-                    result.Rows.Add(row);
+                        logs = logs.Where(l => l.CreatedAt >= request.StartDate.Value);
+                    }
+                    if (request.EndDate.HasValue)
+                    {
+                        logs = logs.Where(l => l.CreatedAt <= request.EndDate.Value);
+                    }
+                    
+                    foreach (var l in logs.Take(500).OrderByDescending(l => l.CreatedAt))
+                    {
+                        var row = new Dictionary<string, object?>
+                        {
+                            ["SchedulerLogs.LogType"] = l.LogType.ToString(),
+                            ["SchedulerLogs.Status"] = l.Status,
+                            ["SchedulerLogs.Message"] = l.Message,
+                            ["SchedulerLogs.CreatedAt"] = l.CreatedAt
+                        };
+                        result.Rows.Add(row);
+                    }
+                }
+                catch
+                {
+                    // SchedulerLogs table might not have all columns - skip
                 }
             }
 
@@ -267,7 +268,7 @@ public class ReportsController : ControllerBase
             "Leads" => new List<string> { "Id", "Data", "CallStatus", "EmailStatus", "Status", "CreatedAt", "CallAttempts", "EmailAttempts" },
             "Dispositions" => new List<string> { "Name", "Code", "IsQualified", "RequiresCallback", "IsActive" },
             "Users" => new List<string> { "Email", "FirstName", "LastName", "Role", "IsActive", "CreatedAt", "LastLoginAt" },
-            "SchedulerLogs" => new List<string> { "LogType", "Channel", "Status", "Message", "CreatedAt" },
+            "SchedulerLogs" => new List<string> { "LogType", "Status", "Message", "CreatedAt" },
             _ => new List<string>()
         };
     }

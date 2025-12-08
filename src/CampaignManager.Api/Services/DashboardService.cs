@@ -183,7 +183,7 @@ public class DashboardService : IDashboardService
             .ToListAsync();
         var dispositionLookup = dispositionDefs.ToDictionary(d => d.Code, d => d);
 
-        // Get dispositions with filters
+        // Get dispositions with filters - use Lead.CampaignId as fallback if CampaignId column doesn't exist
         var dispositionsQuery = _unitOfWork.Repository<LeadDisposition>()
             .Query()
             .Include(d => d.DisposedBy)
@@ -192,11 +192,11 @@ public class DashboardService : IDashboardService
 
         if (campaignId.HasValue)
         {
-            dispositionsQuery = dispositionsQuery.Where(d => d.CampaignId == campaignId);
+            dispositionsQuery = dispositionsQuery.Where(d => d.Lead != null && d.Lead.CampaignId == campaignId);
         }
         else
         {
-            dispositionsQuery = dispositionsQuery.Where(d => campaignIds.Contains(d.CampaignId));
+            dispositionsQuery = dispositionsQuery.Where(d => d.Lead != null && campaignIds.Contains(d.Lead.CampaignId));
         }
 
         if (agentId.HasValue)
@@ -324,12 +324,12 @@ public class DashboardService : IDashboardService
             .ToListAsync();
         var dispositionLookup = dispositionDefs.ToDictionary(d => d.Code, d => d.Name);
 
-        // Get all dispositions with lead data
+        // Get all dispositions with lead data - use Lead.CampaignId as fallback
         var dispositions = await _unitOfWork.Repository<LeadDisposition>()
             .Query()
             .Include(d => d.Lead)
             .Include(d => d.DisposedBy)
-            .Where(d => campaignIds.Contains(d.CampaignId))
+            .Where(d => d.Lead != null && campaignIds.Contains(d.Lead.CampaignId))
             .Where(d => d.CreatedAt >= startDate && d.CreatedAt <= endDate)
             .OrderByDescending(d => d.CreatedAt)
             .ToListAsync();
@@ -399,8 +399,8 @@ public class DashboardService : IDashboardService
                 Phone = phone,
                 FirstName = firstName,
                 LastName = lastName,
-                CampaignId = d.CampaignId,
-                CampaignName = campaignDict.TryGetValue(d.CampaignId, out var name) ? name : "",
+                CampaignId = d.Lead?.CampaignId ?? Guid.Empty,
+                CampaignName = d.Lead?.CampaignId != null && campaignDict.TryGetValue(d.Lead.CampaignId, out var name) ? name : "",
                 DispositionCode = d.DispositionCode ?? "",
                 DispositionName = dispositionLookup.TryGetValue(d.DispositionCode ?? "", out var dispName) ? dispName : d.DispositionCode ?? "",
                 SubDisposition = d.SubDispositionCode,

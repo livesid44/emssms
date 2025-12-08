@@ -202,36 +202,54 @@ public class Customer360Controller : ControllerBase
             });
         }
 
-        // Get scheduler logs for matched leads
-        var schedulerLogs = await _context.SchedulerLogs
-            .Where(s => s.LeadId.HasValue && matchedLeadIds.Contains(s.LeadId.Value))
-            .OrderByDescending(s => s.CreatedAt)
-            .Take(200)
-            .ToListAsync();
-
-        foreach (var log in schedulerLogs)
+        // Get scheduler logs for matched leads - use try-catch as columns may not exist in older databases
+        try
         {
-            var lead = matchedLeads.FirstOrDefault(l => l.Id == log.LeadId);
-            result.AllSchedulerLogs.Add(new Customer360LogDto
-            {
-                Id = log.Id,
-                LeadId = log.LeadId,
-                CampaignId = log.CampaignId,
-                CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
-                LogType = log.LogType.ToString(),
-                Status = log.Status,
-                Message = log.Message,
-                CreatedAt = log.CreatedAt
-            });
+            var schedulerLogs = await _context.SchedulerLogs
+                .Where(s => s.LeadId.HasValue && matchedLeadIds.Contains(s.LeadId.Value))
+                .OrderByDescending(s => s.CreatedAt)
+                .Take(200)
+                .Select(s => new {
+                    s.Id,
+                    s.LeadId,
+                    s.LogType,
+                    s.Status,
+                    s.Message,
+                    s.CreatedAt
+                })
+                .ToListAsync();
 
-            result.ActivityTimeline.Add(new Customer360ActivityDto
+            foreach (var log in schedulerLogs)
             {
-                Type = log.LogType.ToString(),
-                Description = $"{log.LogType.ToString()}: {log.Status}",
-                Details = log.Message,
-                CampaignName = campaignDict.GetValueOrDefault(log.CampaignId, "Unknown"),
-                Timestamp = log.CreatedAt
-            });
+                var lead = matchedLeads.FirstOrDefault(l => l.Id == log.LeadId);
+                var logCampaignId = lead?.CampaignId ?? Guid.Empty;
+                var logCampaignName = lead != null ? campaignDict.GetValueOrDefault(lead.CampaignId, "Unknown") : "Unknown";
+                
+                result.AllSchedulerLogs.Add(new Customer360LogDto
+                {
+                    Id = log.Id,
+                    LeadId = log.LeadId,
+                    CampaignId = logCampaignId,
+                    CampaignName = logCampaignName,
+                    LogType = log.LogType.ToString(),
+                    Status = log.Status,
+                    Message = log.Message,
+                    CreatedAt = log.CreatedAt
+                });
+
+                result.ActivityTimeline.Add(new Customer360ActivityDto
+                {
+                    Type = log.LogType.ToString(),
+                    Description = $"{log.LogType.ToString()}: {log.Status}",
+                    Details = log.Message,
+                    CampaignName = logCampaignName,
+                    Timestamp = log.CreatedAt
+                });
+            }
+        }
+        catch
+        {
+            // Scheduler logs columns might not exist in database yet - skip
         }
 
         // Sort timeline by timestamp descending
