@@ -69,14 +69,17 @@ public class Customer360Controller : ControllerBase
         var campaignIds = campaigns.Select(c => c.Id).ToList();
         var campaignDict = campaigns.ToDictionary(c => c.Id, c => c.Name);
 
-        // Search leads by phone or email
+        // Search leads by phone or email - fetch all leads and search in JSON data
         var leadsQuery = _context.CampaignLeads.Where(l => campaignIds.Contains(l.CampaignId));
         var leads = await leadsQuery.ToListAsync();
 
         var matchedLeads = new List<CampaignLead>();
+        var normalizedSearchPhone = !string.IsNullOrWhiteSpace(phone) ? NormalizePhoneOrEmail(phone) : null;
+        var normalizedSearchEmail = !string.IsNullOrWhiteSpace(email) ? NormalizePhoneOrEmail(email) : null;
         
         foreach (var lead in leads)
         {
+            // Skip leads with no data
             if (string.IsNullOrEmpty(lead.Data)) continue;
             
             try
@@ -87,20 +90,34 @@ public class Customer360Controller : ControllerBase
                 bool matchesPhone = false;
                 bool matchesEmail = false;
                 
-                if (!string.IsNullOrWhiteSpace(phone))
+                // Search ALL fields for matching phone/email - more flexible approach
+                foreach (var kvp in data)
                 {
-                    matchesPhone = MatchesSearchValue(data, phone, 
-                        "phone", "mobile", "phone_number", "mobile_number", "contact_number", 
-                        "Phone", "Mobile", "PhoneNumber", "MobileNumber", "ContactNumber",
-                        "cell", "Cell", "telephone", "Telephone");
-                }
-                
-                if (!string.IsNullOrWhiteSpace(email))
-                {
-                    matchesEmail = MatchesSearchValue(data, email,
-                        "email", "email_id", "emailid", "customer_email", "contact_email",
-                        "Email", "Email_Id", "EmailId", "CustomerEmail", "ContactEmail",
-                        "email_address", "EmailAddress");
+                    var fieldValue = GetJsonElementValue(kvp.Value)?.ToString();
+                    if (string.IsNullOrEmpty(fieldValue)) continue;
+                    
+                    var normalizedFieldValue = NormalizePhoneOrEmail(fieldValue);
+                    
+                    // Check if searching for phone
+                    if (!string.IsNullOrWhiteSpace(normalizedSearchPhone))
+                    {
+                        // Match if either contains the other (handles country code variations)
+                        if (normalizedFieldValue.Contains(normalizedSearchPhone, StringComparison.OrdinalIgnoreCase) ||
+                            normalizedSearchPhone.Contains(normalizedFieldValue, StringComparison.OrdinalIgnoreCase))
+                        {
+                            matchesPhone = true;
+                        }
+                    }
+                    
+                    // Check if searching for email
+                    if (!string.IsNullOrWhiteSpace(normalizedSearchEmail))
+                    {
+                        if (normalizedFieldValue.Equals(normalizedSearchEmail, StringComparison.OrdinalIgnoreCase) ||
+                            normalizedFieldValue.Contains(normalizedSearchEmail, StringComparison.OrdinalIgnoreCase))
+                        {
+                            matchesEmail = true;
+                        }
+                    }
                 }
                 
                 if (matchesPhone || matchesEmail)
