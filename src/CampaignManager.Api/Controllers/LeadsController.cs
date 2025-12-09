@@ -90,7 +90,8 @@ public class LeadsController : ControllerBase
     [HttpPost("{id:guid}/send-email")]
     public async Task<ActionResult<ApiResponse<bool>>> SendEmail(Guid id, [FromBody] SendEmailRequest request)
     {
-        var result = await _leadService.SendEmailToLeadAsync(id, request.TemplateId);
+        var agentId = GetCurrentUserId();
+        var result = await _leadService.SendEmailToLeadAsync(id, request.TemplateId, agentId);
         return Ok(result);
     }
     

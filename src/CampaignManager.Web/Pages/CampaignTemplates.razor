@@ -192,6 +192,7 @@
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Month"))">Month</button>
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Year"))">Year</button>
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CompanyName"))">CompanyName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("AgentName"))">AgentName</button>
                                     <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("UnsubscribeLink"))">UnsubscribeLink</button>
                                 </div>
                             </div>
@@ -336,7 +337,7 @@
         try
         {
             var availableFields = campaignFields?.Select(f => f.FieldName).ToList() ?? new List<string>();
-            availableFields.AddRange(new[] { "LeadId", "CampaignName", "CurrentDate", "Today", "CompanyName" });
+            availableFields.AddRange(new[] { "LeadId", "CampaignName", "CurrentDate", "Today", "CompanyName", "AgentName", "CurrentTime", "DayOfWeek", "Month", "Year" });
 
             var response = await ApiService.PostAsync<System.Text.Json.JsonElement>("ai/generate-email-template", new
             {

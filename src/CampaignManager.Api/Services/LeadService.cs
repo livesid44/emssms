@@ -16,7 +16,7 @@ public interface ILeadService
     Task<ApiResponse<LeadDto>> DisposeLeadAsync(Guid leadId, Guid agentId, CreateDispositionRequest request);
     Task<CampaignStatsDto> GetCampaignStatsAsync(Guid campaignId);
     Task<QueueStatusDto> GetQueueStatusAsync(Guid campaignId);
-    Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId);
+    Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId, Guid? agentId = null);
 }
 
 public class LeadService : ILeadService
@@ -278,7 +278,7 @@ public class LeadService : ILeadService
         };
     }
 
-    public async Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId)
+    public async Task<ApiResponse<bool>> SendEmailToLeadAsync(Guid leadId, string templateId, Guid? agentId = null)
     {
         try
         {
@@ -306,6 +306,21 @@ public class LeadService : ILeadService
                 return ApiResponse<bool>.ErrorResponse("Template not found");
             }
 
+            // Get agent information if provided
+            string? agentName = null;
+            if (agentId.HasValue)
+            {
+                var agent = await _unitOfWork.Repository<User>().GetByIdAsync(agentId.Value);
+                if (agent != null)
+                {
+                    agentName = $"{agent.FirstName} {agent.LastName}".Trim();
+                    if (string.IsNullOrEmpty(agentName))
+                    {
+                        agentName = agent.Email;
+                    }
+                }
+            }
+
             // Parse lead data
             Dictionary<string, object?>? leadData = null;
             if (!string.IsNullOrEmpty(lead.Data))
@@ -325,8 +340,8 @@ public class LeadService : ILeadService
             }
 
             // Replace placeholders in template
-            var subject = ReplacePlaceholders(template.Subject ?? "", leadData, lead.Campaign?.Name);
-            var body = ReplacePlaceholders(template.Body ?? "", leadData, lead.Campaign?.Name);
+            var subject = ReplacePlaceholders(template.Subject ?? "", leadData, lead.Campaign?.Name, agentName);
+            var body = ReplacePlaceholders(template.Body ?? "", leadData, lead.Campaign?.Name, agentName);
 
             // Get API config for SMTP/SendGrid settings
             var apiConfig = await _unitOfWork.Repository<CampaignApiConfig>()
@@ -445,7 +460,7 @@ public class LeadService : ILeadService
         return null;
     }
 
-    private static string ReplacePlaceholders(string text, Dictionary<string, object?>? leadData, string? campaignName)
+    private static string ReplacePlaceholders(string text, Dictionary<string, object?>? leadData, string? campaignName, string? agentName)
     {
         if (string.IsNullOrEmpty(text)) return text;
 
@@ -465,11 +480,13 @@ public class LeadService : ILeadService
         // Replace system fields
         result = result.Replace("{{CompanyName}}", campaignName ?? "", StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"), StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{CurrentDate}}", DateTime.Now.ToString("MMMM dd, yyyy"), StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"), StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString(), StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"), StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{Year}}", DateTime.Now.Year.ToString(), StringComparison.OrdinalIgnoreCase);
         result = result.Replace("{{UnsubscribeLink}}", "#unsubscribe", StringComparison.OrdinalIgnoreCase);
+        result = result.Replace("{{AgentName}}", agentName ?? "System", StringComparison.OrdinalIgnoreCase);
 
         return result;
     }
