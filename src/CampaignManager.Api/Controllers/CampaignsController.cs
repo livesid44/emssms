@@ -94,6 +94,7 @@ public class CampaignsController : ControllerBase
     }
 
     // Campaign Fields
+    [AllowAnonymous]
     [HttpGet("{id:guid}/fields")]
     public async Task<ActionResult<ApiResponse<List<CampaignFieldDto>>>> GetFields(Guid id)
     {
