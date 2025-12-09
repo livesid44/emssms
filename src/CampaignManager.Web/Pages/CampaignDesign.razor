@@ -427,12 +427,14 @@ else if (campaign != null)
                             <div class="card-body">
                                 <p class="text-muted small mb-3">Configure individual working hours for each day of the week. Enable/disable days and set custom start/end times.</p>
                                 
-                                @foreach (var day in daySchedules)
+                                @for (int i = 0; i < daySchedules.Count; i++)
                                 {
+                                    var index = i; // Capture index for lambda
+                                    var day = daySchedules[index];
                                     <div class="row mb-3 align-items-center border-bottom pb-2">
                                         <div class="col-md-2">
                                             <div class="form-check form-switch">
-                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" @bind="day.Enabled" />
+                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" checked="@day.Enabled" @onchange="@(e => { daySchedules[index].Enabled = (bool)e.Value!; StateHasChanged(); })" />
                                                 <label class="form-check-label fw-bold" for="day_@day.DayOfWeek">
                                                     @day.DayOfWeek
                                                 </label>
@@ -440,11 +442,11 @@ else if (campaign != null)
                                         </div>
                                         <div class="col-md-4">
                                             <label class="form-label small mb-1">Start Time</label>
-                                            <input type="time" class="form-control form-control-sm" @bind="day.StartTime" disabled="@(!day.Enabled)" />
+                                            <input type="time" class="form-control form-control-sm" value="@day.StartTime" @onchange="@(e => { daySchedules[index].StartTime = e.Value?.ToString() ?? "09:00"; })" disabled="@(!day.Enabled)" />
                                         </div>
                                         <div class="col-md-4">
                                             <label class="form-label small mb-1">End Time</label>
-                                            <input type="time" class="form-control form-control-sm" @bind="day.EndTime" disabled="@(!day.Enabled)" />
+                                            <input type="time" class="form-control form-control-sm" value="@day.EndTime" @onchange="@(e => { daySchedules[index].EndTime = e.Value?.ToString() ?? "17:00"; })" disabled="@(!day.Enabled)" />
                                         </div>
                                         <div class="col-md-2 text-center">
                                             @if (day.Enabled)
