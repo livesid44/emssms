@@ -359,9 +359,11 @@ public class LeadService : ILeadService
                 var autoDisposition = new LeadDisposition
                 {
                     LeadId = leadId,
+                    CampaignId = lead.CampaignId, // Required field - must be set
                     DispositionCode = "EMAIL_SENT",
                     SubDispositionCode = template.Name ?? templateId,
                     Comments = $"Email template '{template.Name}' sent automatically by system",
+                    DisposedById = null, // System disposition, no specific user
                     CreatedAt = DateTime.UtcNow
                 };
                 await _unitOfWork.Repository<LeadDisposition>().AddAsync(autoDisposition);
