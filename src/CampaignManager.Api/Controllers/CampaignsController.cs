@@ -95,10 +95,10 @@ public class CampaignsController : ControllerBase
 
     // Campaign Fields
     [HttpGet("{id:guid}/fields")]
-    public async Task<ActionResult<List<CampaignFieldDto>>> GetFields(Guid id)
+    public async Task<ActionResult<ApiResponse<List<CampaignFieldDto>>>> GetFields(Guid id)
     {
         var result = await _campaignService.GetFieldsAsync(id);
-        return Ok(result);
+        return Ok(ApiResponse<List<CampaignFieldDto>>.SuccessResponse(result));
     }
 
     [HttpPost("{id:guid}/fields")]
@@ -1067,18 +1067,6 @@ public class CampaignsController : ControllerBase
 
         return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
     }
-
-    /// <summary>
-    /// Get custom fields for a campaign
-    /// </summary>
-    [HttpGet("{id:guid}/fields")]
-    [AllowAnonymous] // Allow access for template editor
-    public async Task<ActionResult<ApiResponse<List<CampaignFieldDto>>>> GetCampaignFields(Guid id)
-    {
-        var fields = await _campaignService.GetFieldsAsync(id);
-        return Ok(ApiResponse<List<CampaignFieldDto>>.SuccessResponse(fields));
-    }
-
     /// <summary>
     /// Add an email template to a campaign
     /// </summary>
