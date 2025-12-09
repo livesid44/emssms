@@ -2033,6 +2033,7 @@ namespace EmailManagementAPI.Services
         public async Task<TicketReportResponse> GetTicketReportAsync(DateTime? startDate, DateTime? endDate, 
             string? status, int? agentId, int? dispositionId)
         {
+            const int IST_OFFSET_MINUTES = 330; // IST is UTC+5:30
             var response = new TicketReportResponse();
             
             using var conn = GetConnection();
@@ -2065,20 +2066,27 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
             }
             
+            if (dispositionId.HasValue && dispositionId.Value > 0)
+            {
+                whereClauses.Add("resolver.DispositionId = @DispositionId");
+                cmd.Parameters.AddWithValue("@DispositionId", dispositionId.Value);
+            }
+            
             var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
             
             // Main query - get all ticket details
-            // Convert dates to IST (UTC+5:30) by adding 5 hours 30 minutes
+            // Convert dates to IST (UTC+5:30) by adding 330 minutes
             cmd.CommandText = $@"
                 SELECT 
+                    i.Id,
                     i.TicketId,
                     i.Subject,
                     d.Name AS Disposition,
                     sd.Name AS SubDisposition,
-                    DATEADD(MINUTE, 330, i.CreatedAt) AS CreatedOn_IST,
+                    DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.CreatedAt) AS CreatedOn_IST,
                     u.FullName AS AssignedToUser,
-                    CASE WHEN i.AssignedAt IS NOT NULL THEN DATEADD(MINUTE, 330, i.AssignedAt) ELSE NULL END AS AssignedOn_IST,
-                    CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEADD(MINUTE, 330, i.ResolvedAt) ELSE NULL END AS ResolvedAt_IST,
+                    CASE WHEN i.AssignedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.AssignedAt) ELSE NULL END AS AssignedOn_IST,
+                    CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.ResolvedAt) ELSE NULL END AS ResolvedAt_IST,
                     resolver.PerformedByName AS ResolvedBy,
                     i.Status,
                     i.Name AS CustomerName,
@@ -2106,18 +2114,19 @@ namespace EmailManagementAPI.Services
             {
                 var ticket = new TicketReportDto
                 {
-                    TicketId = reader.GetString(0),
-                    Subject = reader.IsDBNull(1) ? "" : reader.GetString(1),
-                    Disposition = reader.IsDBNull(2) ? null : reader.GetString(2),
-                    SubDisposition = reader.IsDBNull(3) ? null : reader.GetString(3),
-                    CreatedOn = reader.GetDateTime(4), // Already in IST
-                    AssignedToUser = reader.IsDBNull(5) ? null : reader.GetString(5),
-                    AssignedOn = reader.IsDBNull(6) ? null : reader.GetDateTime(6), // Already in IST
-                    ResolvedAt = reader.IsDBNull(7) ? null : reader.GetDateTime(7), // Already in IST
-                    ResolvedBy = reader.IsDBNull(8) ? null : reader.GetString(8),
-                    Status = reader.GetString(9),
-                    CustomerName = reader.GetString(10),
-                    CustomerEmail = reader.GetString(11)
+                    Id = reader.GetString(0), // Interaction ID
+                    TicketId = reader.GetString(1),
+                    Subject = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    Disposition = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    SubDisposition = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    CreatedOn = reader.GetDateTime(5), // Already in IST
+                    AssignedToUser = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    AssignedOn = reader.IsDBNull(7) ? null : reader.GetDateTime(7), // Already in IST
+                    ResolvedAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8), // Already in IST
+                    ResolvedBy = reader.IsDBNull(9) ? null : reader.GetString(9),
+                    Status = reader.GetString(10),
+                    CustomerName = reader.GetString(11),
+                    CustomerEmail = reader.GetString(12)
                 };
                 response.Tickets.Add(ticket);
             }

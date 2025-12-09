@@ -349,4 +349,31 @@ namespace BlazorEmailUI.Models
         public string? CreatedBy { get; set; }
         public string? UpdatedBy { get; set; }
     }
+
+    // Ticket Report DTOs
+    public class TicketReportDto
+    {
+        public string Id { get; set; } = ""; // Interaction ID for navigation
+        public string TicketId { get; set; } = "";
+        public string Subject { get; set; } = "";
+        public string? Disposition { get; set; }
+        public string? SubDisposition { get; set; }
+        public DateTime CreatedOn { get; set; }
+        public string? AssignedToUser { get; set; }
+        public DateTime? AssignedOn { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public string? ResolvedBy { get; set; }
+        public string Status { get; set; } = "";
+        public string CustomerName { get; set; } = "";
+        public string CustomerEmail { get; set; } = "";
+    }
+
+    public class TicketReportResponse
+    {
+        public List<TicketReportDto> Tickets { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int OpenCount { get; set; }
+        public int ClosedCount { get; set; }
+        public int InProgressCount { get; set; }
+    }
 }

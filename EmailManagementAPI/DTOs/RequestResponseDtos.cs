@@ -401,6 +401,7 @@ namespace EmailManagementAPI.DTOs
 
     public class TicketReportDto
     {
+        public string Id { get; set; } = ""; // Interaction ID for navigation
         public string TicketId { get; set; } = "";
         public string Subject { get; set; } = "";
         public string? Disposition { get; set; }
