@@ -1075,32 +1075,7 @@ public class CampaignsController : ControllerBase
     [AllowAnonymous] // Allow access for template editor
     public async Task<ActionResult<ApiResponse<List<CampaignFieldDto>>>> GetCampaignFields(Guid id)
     {
-        var campaign = await _unitOfWork.Repository<Campaign>()
-            .Query()
-            .FirstOrDefaultAsync(c => c.Id == id);
-
-        if (campaign == null)
-            return NotFound(ApiResponse<List<CampaignFieldDto>>.ErrorResponse("Campaign not found"));
-
-        var fields = new List<CampaignFieldDto>();
-
-        // Deserialize custom fields if they exist
-        if (!string.IsNullOrEmpty(campaign.CustomFieldsJson))
-        {
-            try
-            {
-                var customFields = JsonSerializer.Deserialize<List<CampaignFieldDto>>(campaign.CustomFieldsJson);
-                if (customFields != null)
-                {
-                    fields = customFields;
-                }
-            }
-            catch
-            {
-                // If deserialization fails, return empty list
-            }
-        }
-
+        var fields = await _campaignService.GetFieldsAsync(id);
         return Ok(ApiResponse<List<CampaignFieldDto>>.SuccessResponse(fields));
     }
 
