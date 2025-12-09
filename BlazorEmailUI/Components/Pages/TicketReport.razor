@@ -1,0 +1,333 @@
+@page "/reports/tickets"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Ticket Report - Email Management</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    Navigation.NavigateTo("/login");
+    return;
+}
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Ticket Report
+        </h2>
+        <div>
+            <button class="btn btn-outline-primary me-2" @onclick="LoadReport">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+            <button class="btn btn-success" @onclick="ExportToCSV">
+                <i class="bi bi-download me-1"></i>Export CSV
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label">From Date</label>
+                    <input type="date" class="form-control" @bind="fromDate" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">To Date</label>
+                    <input type="date" class="form-control" @bind="toDate" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
+                    <select class="form-select" @bind="selectedStatus">
+                        <option value="">All Status</option>
+                        <option value="Open">Open</option>
+                        <option value="Assigned">Assigned</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Closed">Closed</option>
+                        <option value="Resolved">Resolved</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Assigned To</label>
+                    <select class="form-select" @bind="selectedAgentId">
+                        <option value="0">All Agents</option>
+                        @foreach (var agent in agents)
+                        {
+                            <option value="@agent.Id">@agent.FullName</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="LoadReport">
+                        <i class="bi bi-search me-1"></i>Apply Filters
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (report != null)
+    {
+        <!-- Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #007bff 0%, #0056b3 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.TotalCount</h3>
+                        <small>Total Tickets</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #28a745 0%, #20c997 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.OpenCount</h3>
+                        <small>Open Tickets</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #ffc107 0%, #fd7e14 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.InProgressCount</h3>
+                        <small>In Progress</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-center" style="background: linear-gradient(135deg, #6c757d 0%, #495057 100%); color: white;">
+                    <div class="card-body">
+                        <h3 class="mb-0">@report.ClosedCount</h3>
+                        <small>Closed/Resolved</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tickets Table -->
+        <div class="card shadow-sm" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-table me-2"></i>Ticket Details (@report.Tickets.Count tickets)
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0" id="ticketReportTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Ticket ID</th>
+                                <th>Subject</th>
+                                <th>Customer</th>
+                                <th>Status</th>
+                                <th>Disposition</th>
+                                <th>Sub Disposition</th>
+                                <th>Created On (IST)</th>
+                                <th>Assigned To</th>
+                                <th>Assigned On (IST)</th>
+                                <th>Resolved At (IST)</th>
+                                <th>Resolved By</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var ticket in report.Tickets)
+                            {
+                                <tr>
+                                    <td>
+                                        <a href="/interaction/@GetInteractionIdFromTicket(ticket.TicketId)" class="text-primary text-decoration-none">
+                                            <strong>@ticket.TicketId</strong>
+                                        </a>
+                                    </td>
+                                    <td>
+                                        <div style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" 
+                                             title="@ticket.Subject">
+                                            @ticket.Subject
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="small">
+                                            <div>@ticket.CustomerName</div>
+                                            <div class="text-muted">@ticket.CustomerEmail</div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge @GetStatusBadgeClass(ticket.Status)">@ticket.Status</span>
+                                    </td>
+                                    <td>@(ticket.Disposition ?? "-")</td>
+                                    <td>@(ticket.SubDisposition ?? "-")</td>
+                                    <td class="small">@ticket.CreatedOn.ToString("dd-MMM-yyyy HH:mm")</td>
+                                    <td>@(ticket.AssignedToUser ?? "-")</td>
+                                    <td class="small">@(ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
+                                    <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
+                                    <td>@(ticket.ResolvedBy ?? "-")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private TicketReportResponse? report;
+    private List<UserDto> agents = new();
+    private bool isLoading = true;
+    private string? fromDate;
+    private string? toDate;
+    private string selectedStatus = "";
+    private int selectedAgentId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAgents();
+        await LoadReport();
+    }
+
+    private async Task LoadAgents()
+    {
+        try
+        {
+            agents = await ApiService.GetAsync<List<UserDto>>("Users/agents") ?? new List<UserDto>();
+        }
+        catch
+        {
+            agents = new List<UserDto>();
+        }
+    }
+
+    private async Task LoadReport()
+    {
+        isLoading = true;
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (!string.IsNullOrWhiteSpace(fromDate))
+            {
+                queryParams.Add($"startDate={fromDate}");
+            }
+            
+            if (!string.IsNullOrWhiteSpace(toDate))
+            {
+                queryParams.Add($"endDate={toDate}");
+            }
+            
+            if (!string.IsNullOrWhiteSpace(selectedStatus))
+            {
+                queryParams.Add($"status={selectedStatus}");
+            }
+            
+            if (selectedAgentId > 0)
+            {
+                queryParams.Add($"agentId={selectedAgentId}");
+            }
+            
+            var query = queryParams.Count > 0 ? "?" + string.Join("&", queryParams) : "";
+            
+            report = await ApiService.GetAsync<TicketReportResponse>($"Reports/tickets{query}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading ticket report: {ex.Message}");
+            report = new TicketReportResponse();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ExportToCSV()
+    {
+        if (report == null || report.Tickets.Count == 0)
+        {
+            await JS.InvokeVoidAsync("alert", "No data to export");
+            return;
+        }
+
+        try
+        {
+            var csv = new System.Text.StringBuilder();
+            csv.AppendLine("Ticket ID,Subject,Customer Name,Customer Email,Status,Disposition,Sub Disposition,Created On (IST),Assigned To,Assigned On (IST),Resolved At (IST),Resolved By");
+            
+            foreach (var ticket in report.Tickets)
+            {
+                csv.AppendLine($"\"{ticket.TicketId}\",\"{EscapeCsv(ticket.Subject)}\",\"{EscapeCsv(ticket.CustomerName)}\",\"{ticket.CustomerEmail}\",\"{ticket.Status}\",\"{ticket.Disposition ?? ""}\",\"{ticket.SubDisposition ?? ""}\",\"{ticket.CreatedOn:dd-MMM-yyyy HH:mm}\",\"{ticket.AssignedToUser ?? ""}\",\"{ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedBy ?? ""}\"");
+            }
+            
+            var bytes = System.Text.Encoding.UTF8.GetBytes(csv.ToString());
+            var base64 = Convert.ToBase64String(bytes);
+            var filename = $"TicketReport_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
+            
+            await JS.InvokeVoidAsync("downloadFile", filename, "text/csv", base64);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error exporting to CSV: {ex.Message}");
+            await JS.InvokeVoidAsync("alert", $"Failed to export: {ex.Message}");
+        }
+    }
+
+    private string EscapeCsv(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        return value.Replace("\"", "\"\"");
+    }
+
+    private string GetStatusBadgeClass(string status)
+    {
+        return status.ToLower() switch
+        {
+            "open" => "bg-success",
+            "assigned" or "in progress" => "bg-warning text-dark",
+            "closed" or "resolved" => "bg-secondary",
+            _ => "bg-info"
+        };
+    }
+
+    private string GetInteractionIdFromTicket(string ticketId)
+    {
+        // Ticket ID format is typically like TICK-000001
+        // We need to query for the interaction ID, but for now return the ticket ID
+        // The backend should handle this
+        return ticketId;
+    }
+
+    public class TicketReportResponse
+    {
+        public List<TicketReportDto> Tickets { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int OpenCount { get; set; }
+        public int ClosedCount { get; set; }
+        public int InProgressCount { get; set; }
+    }
+
+    public class TicketReportDto
+    {
+        public string TicketId { get; set; } = "";
+        public string Subject { get; set; } = "";
+        public string? Disposition { get; set; }
+        public string? SubDisposition { get; set; }
+        public DateTime CreatedOn { get; set; }
+        public string? AssignedToUser { get; set; }
+        public DateTime? AssignedOn { get; set; }
+        public DateTime? ResolvedAt { get; set; }
+        public string? ResolvedBy { get; set; }
+        public string Status { get; set; } = "";
+        public string CustomerName { get; set; } = "";
+        public string CustomerEmail { get; set; } = "";
+    }
+}

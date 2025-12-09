@@ -50,5 +50,22 @@ namespace EmailManagementAPI.Controllers
                 return StatusCode(500, "Error retrieving interaction logs");
             }
         }
+
+        // GET: api/Reports/tickets
+        [HttpGet("tickets")]
+        public async Task<IActionResult> GetTicketReport([FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate, 
+            [FromQuery] string? status, [FromQuery] int? agentId, [FromQuery] int? dispositionId)
+        {
+            try
+            {
+                var report = await _dbService.GetTicketReportAsync(startDate, endDate, status, agentId, dispositionId);
+                return Ok(report);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting ticket report");
+                return StatusCode(500, "Error retrieving ticket report");
+            }
+        }
     }
 }
