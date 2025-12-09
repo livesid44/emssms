@@ -221,13 +221,13 @@
                                                 <td>@lead.Phone</td>
                                                 <td>@lead.Email</td>
                                                 <td>
-                                                    <span class="badge @GetStatusBadgeClass(lead.Status.ToString())">@lead.Status</span>
+                                                    <span class="badge @GetStatusBadgeClass(lead.Status)">@GetStatusText(lead.Status)</span>
                                                 </td>
                                                 <td>
-                                                    <span title="@lead.EmailAttempts attempts">@lead.EmailStatus</span>
+                                                    <span title="@lead.EmailAttempts attempts">@GetEmailStatusText(lead.EmailStatus)</span>
                                                 </td>
                                                 <td>
-                                                    <span title="@lead.CallAttempts attempts">@lead.CallStatus</span>
+                                                    <span title="@lead.CallAttempts attempts">@GetCallStatusText(lead.CallStatus)</span>
                                                 </td>
                                                 <td>@lead.CreatedAt.ToString("MMM dd, yyyy")</td>
                                                 <td>
@@ -725,14 +725,53 @@
         _ => "bg-secondary"
     };
 
-    private string GetStatusBadgeClass(string status) => status switch
+    private string GetStatusBadgeClass(int status) => status switch
     {
-        "New" => "bg-primary",
-        "InProgress" => "bg-info",
-        "Pending" => "bg-warning",
-        "Disposed" => "bg-secondary",
-        "Completed" => "bg-success",
+        0 => "bg-primary",      // New
+        1 => "bg-info",         // InProgress
+        2 => "bg-warning",      // Pending
+        3 => "bg-secondary",    // Disposed
+        4 => "bg-success",      // Completed
         _ => "bg-secondary"
+    };
+
+    private string GetStatusText(int status) => status switch
+    {
+        0 => "New",
+        1 => "In Progress",
+        2 => "Pending",
+        3 => "Disposed",
+        4 => "Completed",
+        5 => "Callback Scheduled",
+        6 => "Do Not Call",
+        7 => "Invalid",
+        _ => "Unknown"
+    };
+
+    private string GetEmailStatusText(int status) => status switch
+    {
+        0 => "Not Sent",
+        1 => "Sent",
+        2 => "Delivered",
+        3 => "Opened",
+        4 => "Clicked",
+        5 => "Bounced",
+        6 => "Failed",
+        _ => "Unknown"
+    };
+
+    private string GetCallStatusText(int status) => status switch
+    {
+        0 => "Not Called",
+        1 => "Called",
+        2 => "Connected",
+        3 => "Busy",
+        4 => "No Answer",
+        5 => "Voicemail",
+        6 => "Failed",
+        7 => "Wrong Number",
+        8 => "Do Not Call",
+        _ => "Unknown"
     };
 
     private string GetLogTypeBadgeClass(string logType) => logType.ToLower() switch
@@ -778,9 +817,9 @@
         public string? LastName { get; set; }
         public string? Phone { get; set; }
         public string? Email { get; set; }
-        public string Status { get; set; } = string.Empty;
-        public string EmailStatus { get; set; } = string.Empty;
-        public string CallStatus { get; set; } = string.Empty;
+        public int Status { get; set; }
+        public int EmailStatus { get; set; }
+        public int CallStatus { get; set; }
         public int EmailAttempts { get; set; }
         public int CallAttempts { get; set; }
         public DateTime CreatedAt { get; set; }
