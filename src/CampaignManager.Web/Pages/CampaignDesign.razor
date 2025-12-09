@@ -432,7 +432,7 @@ else if (campaign != null)
                                     <div class="row mb-3 align-items-center border-bottom pb-2">
                                         <div class="col-md-2">
                                             <div class="form-check form-switch">
-                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" @bind="day.IsEnabled" />
+                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" @bind="day.Enabled" />
                                                 <label class="form-check-label fw-bold" for="day_@day.DayOfWeek">
                                                     @day.DayOfWeek
                                                 </label>
@@ -440,14 +440,14 @@ else if (campaign != null)
                                         </div>
                                         <div class="col-md-4">
                                             <label class="form-label small mb-1">Start Time</label>
-                                            <input type="time" class="form-control form-control-sm" @bind="day.StartTime" disabled="@(!day.IsEnabled)" />
+                                            <input type="time" class="form-control form-control-sm" @bind="day.StartTime" disabled="@(!day.Enabled)" />
                                         </div>
                                         <div class="col-md-4">
                                             <label class="form-label small mb-1">End Time</label>
-                                            <input type="time" class="form-control form-control-sm" @bind="day.EndTime" disabled="@(!day.IsEnabled)" />
+                                            <input type="time" class="form-control form-control-sm" @bind="day.EndTime" disabled="@(!day.Enabled)" />
                                         </div>
                                         <div class="col-md-2 text-center">
-                                            @if (day.IsEnabled)
+                                            @if (day.Enabled)
                                             {
                                                 <span class="badge bg-success"><i class="bi bi-check-circle"></i> Active</span>
                                             }
@@ -790,13 +790,13 @@ else if (campaign != null)
     {
         daySchedules = new List<DayScheduleDto>
         {
-            new DayScheduleDto { DayOfWeek = "Monday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Tuesday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Wednesday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Thursday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Friday", IsEnabled = true, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Saturday", IsEnabled = false, StartTime = "09:00", EndTime = "17:00" },
-            new DayScheduleDto { DayOfWeek = "Sunday", IsEnabled = false, StartTime = "09:00", EndTime = "17:00" }
+            new DayScheduleDto { DayOfWeek = "Monday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Tuesday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Wednesday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Thursday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Friday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Saturday", Enabled = false, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Sunday", Enabled = false, StartTime = "09:00", EndTime = "17:00" }
         };
     }
     
