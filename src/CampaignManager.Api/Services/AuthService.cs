@@ -21,11 +21,13 @@ public class AuthService : IAuthService
 {
     private readonly IUnitOfWork _unitOfWork;
     private readonly IConfiguration _configuration;
+    private readonly IAuditService _auditService;
 
-    public AuthService(IUnitOfWork unitOfWork, IConfiguration configuration)
+    public AuthService(IUnitOfWork unitOfWork, IConfiguration configuration, IAuditService auditService)
     {
         _unitOfWork = unitOfWork;
         _configuration = configuration;
+        _auditService = auditService;
     }
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
@@ -48,6 +50,9 @@ public class AuthService : IAuthService
         _unitOfWork.Repository<User>().Update(user);
         await _unitOfWork.SaveChangesAsync();
 
+        // Log successful login directly to audit log table
+        await LogLoginDirectAsync(user, true);
+
         var token = GenerateJwtToken(user);
         var expiryMinutes = int.Parse(_configuration["JwtSettings:ExpiryInMinutes"] ?? "60");
 
@@ -58,6 +63,34 @@ public class AuthService : IAuthService
             ExpiresAt = DateTime.UtcNow.AddMinutes(expiryMinutes),
             User = MapToUserDto(user)
         };
+    }
+
+    private async Task LogLoginDirectAsync(User user, bool success)
+    {
+        try
+        {
+            var auditLog = new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = user.ProjectId ?? Guid.Empty,
+                UserId = user.Id,
+                UserEmail = user.Email,
+                UserRole = user.Role.ToString(),
+                Action = success ? "Login" : "LoginFailed",
+                EntityType = "User",
+                EntityId = user.Id,
+                EntityName = user.Email,
+                Timestamp = DateTime.UtcNow,
+                Description = success ? "User logged in successfully" : "User login failed"
+            };
+
+            await _unitOfWork.Repository<AuditLog>().AddAsync(auditLog);
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Login audit logging failed: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -94,6 +127,9 @@ public class AuthService : IAuthService
         user.IsOnline = true;
         _unitOfWork.Repository<User>().Update(user);
         await _unitOfWork.SaveChangesAsync();
+
+        // Log agent auto-login
+        await LogLoginDirectAsync(user, true);
 
         var token = GenerateJwtToken(user);
         var expiryMinutes = int.Parse(_configuration["JwtSettings:ExpiryInMinutes"] ?? "60");

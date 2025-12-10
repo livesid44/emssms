@@ -46,6 +46,9 @@ builder.Services.AddDbContext<CampaignDbContext>(options =>
 // Unit of Work and Repository
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
+// HTTP Context Accessor
+builder.Services.AddHttpContextAccessor();
+
 // Services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
@@ -54,6 +57,7 @@ builder.Services.AddScoped<ICampaignService, CampaignService>();
 builder.Services.AddScoped<ILeadService, LeadService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IDataAccessService, DataAccessService>();
+builder.Services.AddScoped<IAuditService, AuditService>();
 
 // HTTP Client Factory for Voice API calls
 builder.Services.AddHttpClient();
