@@ -185,8 +185,8 @@
     private TicketReportResponse? report;
     private List<UserDto> agents = new();
     private bool isLoading = true;
-    private string? fromDate;
-    private string? toDate;
+    private DateTime? fromDate;
+    private DateTime? toDate;
     private string selectedStatus = "";
     private int selectedAgentId = 0;
 
@@ -215,14 +215,14 @@
         {
             var queryParams = new List<string>();
             
-            if (!string.IsNullOrWhiteSpace(fromDate))
+            if (fromDate.HasValue)
             {
-                queryParams.Add($"startDate={fromDate}");
+                queryParams.Add($"startDate={fromDate.Value:yyyy-MM-dd}");
             }
             
-            if (!string.IsNullOrWhiteSpace(toDate))
+            if (toDate.HasValue)
             {
-                queryParams.Add($"endDate={toDate}");
+                queryParams.Add($"endDate={toDate.Value:yyyy-MM-dd}");
             }
             
             if (!string.IsNullOrWhiteSpace(selectedStatus))
