@@ -1,8 +1,25 @@
-# Sample Campaign Data Generation
+# Sample Campaign Data Scripts
 
-This script generates realistic sample data for testing the Campaign Manager dashboard features.
+This directory contains scripts for generating and managing sample data for testing the Campaign Manager dashboard features.
 
-## What It Creates
+## Available Scripts
+
+### 1. `generate_sample_campaign_data.sql`
+Creates a complete demo environment with new project, campaign, users, and 100K leads.
+
+### 2. `generate_sample_leads_only.sql` 
+Adds 100K sample leads to your **existing** campaign (configure Project ID and Campaign ID in the script).
+
+### 3. `cleanup_sample_data.sql`
+Removes all sample data created by the generation scripts.
+
+---
+
+## Script 1: Complete Sample Environment
+
+**File**: `generate_sample_campaign_data.sql`
+
+### What It Creates
 
 - **1 Demo Project**: "Sample Demo Project"
 - **1 Demo Campaign**: "Demo Payment Reminder Campaign" with 100,000 leads
@@ -78,23 +95,69 @@ After running this script, you can test:
 - Progress is displayed during execution
 - Uses batched inserts for optimal performance
 
-## Cleanup
+---
 
-To remove the sample data:
+## Script 2: Add Leads to Existing Campaign
 
-```sql
--- Get the campaign ID first
-DECLARE @CampaignId UNIQUEIDENTIFIER;
-SELECT @CampaignId = Id FROM Campaigns WHERE Name = 'Demo Payment Reminder Campaign';
+**File**: `generate_sample_leads_only.sql`
 
--- Delete in order (respecting foreign keys)
-DELETE FROM LeadDispositions WHERE CampaignId = @CampaignId;
-DELETE FROM CampaignLeads WHERE CampaignId = @CampaignId;
-DELETE FROM Campaigns WHERE Id = @CampaignId;
-DELETE FROM Users WHERE Email LIKE '%@demo.local';
-DELETE FROM Dispositions WHERE ProjectId IN (SELECT Id FROM Projects WHERE Name = 'Sample Demo Project');
-DELETE FROM Projects WHERE Name = 'Sample Demo Project';
+### Purpose
+Adds 100,000 sample leads to your **existing** campaign without creating a new project or campaign.
+
+### How to Use
+
+1. **Get your Project and Campaign IDs**:
+   ```sql
+   -- Find your Project ID
+   SELECT Id, Name FROM Projects;
+   
+   -- Find your Campaign ID
+   SELECT Id, Name FROM Campaigns WHERE ProjectId = 'your-project-id';
+   ```
+
+2. **Edit the script** and replace the placeholder IDs at the top:
+   ```sql
+   DECLARE @TargetProjectId UNIQUEIDENTIFIER = 'PASTE-YOUR-PROJECT-ID-HERE';
+   DECLARE @TargetCampaignId UNIQUEIDENTIFIER = 'PASTE-YOUR-CAMPAIGN-ID-HERE';
+   ```
+
+3. **Run the script**:
+   ```powershell
+   sqlcmd -S YOUR_SERVER\SQLEXPRESS -d CampaignManagerDB -i deployment\scripts\generate_sample_leads_only.sql
+   ```
+
+### What It Creates
+- 100,000 leads for your campaign
+- 20 sample agents (if not already present)
+- 9 disposition codes (if not already present)
+- ~40,000 dispositions
+
+---
+
+## Script 3: Cleanup Sample Data
+
+**File**: `cleanup_sample_data.sql`
+
+### Purpose
+Removes ALL sample data created by the generation scripts.
+
+### How to Run
+
+```powershell
+sqlcmd -S YOUR_SERVER\SQLEXPRESS -d CampaignManagerDB -i deployment\scripts\cleanup_sample_data.sql
 ```
+
+### What It Removes
+- All leads from "Demo Payment Reminder Campaign"
+- All dispositions for those leads
+- Campaign fields
+- The demo campaign
+- Sample agents (agent1-20@demo.local)
+- Sample supervisors (supervisor1-4@demo.local)
+- Sample disposition codes
+- The "Sample Demo Project"
+
+**Note**: This script is safe to run multiple times. It will only delete data it recognizes as sample data.
 
 ## Security Warning
 
