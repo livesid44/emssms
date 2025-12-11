@@ -547,6 +547,7 @@ public class DashboardService : IDashboardService
         var query = _unitOfWork.Repository<LeadDisposition>()
             .Query()
             .Include(ld => ld.Lead)
+                .ThenInclude(l => l.Campaign)
             .Where(ld => ld.Lead != null && ld.Lead.Campaign != null && ld.Lead.Campaign.ProjectId == projectId);
 
         // Apply date filters
