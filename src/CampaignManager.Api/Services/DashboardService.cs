@@ -42,7 +42,7 @@ public class DashboardService : IDashboardService
         var activeAgentCount = users.Count(u => u.Role == UserRole.Agent && u.IsOnline);
 
         // Calculate channel distribution for all campaigns
-        var allLeads = campaigns.SelectMany(c => c.Leads ?? new List<Lead>()).ToList();
+        var allLeads = campaigns.SelectMany(c => c.Leads ?? Enumerable.Empty<CampaignLead>()).ToList();
         var channelDistribution = new ChannelDistributionDto
         {
             EmailLeads = allLeads.Count(l => l.EmailAttempts > 0 && l.CallAttempts == 0),
