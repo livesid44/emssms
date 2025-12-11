@@ -540,22 +540,23 @@ public class DashboardService : IDashboardService
             .Query()
             .Where(d => d.ProjectId == projectId)
             .ToListAsync();
+        
+        var dispositionDict = dispositions.ToDictionary(d => d.Code, d => d);
 
         // Build query for lead dispositions
         var query = _unitOfWork.Repository<LeadDisposition>()
             .Query()
             .Include(ld => ld.Lead)
-            .Include(ld => ld.Disposition)
             .Where(ld => ld.Lead != null && ld.Lead.Campaign != null && ld.Lead.Campaign.ProjectId == projectId);
 
         // Apply date filters
         if (fromDate.HasValue)
         {
-            query = query.Where(ld => ld.DisposedAt >= fromDate.Value);
+            query = query.Where(ld => ld.CreatedAt >= fromDate.Value);
         }
         if (toDate.HasValue)
         {
-            query = query.Where(ld => ld.DisposedAt <= toDate.Value.AddDays(1));
+            query = query.Where(ld => ld.CreatedAt <= toDate.Value.AddDays(1));
         }
 
         // Apply campaign filter
@@ -566,14 +567,13 @@ public class DashboardService : IDashboardService
 
         var leadDispositions = await query.ToListAsync();
 
-        // Group by disposition
+        // Group by disposition code
         var dispositionGroups = leadDispositions
-            .GroupBy(ld => ld.DispositionId)
+            .GroupBy(ld => ld.DispositionCode)
             .Select(g => new
             {
-                DispositionId = g.Key,
-                Count = g.Count(),
-                Disposition = g.First().Disposition
+                DispositionCode = g.Key,
+                Count = g.Count()
             })
             .OrderByDescending(x => x.Count)
             .ToList();
@@ -583,11 +583,11 @@ public class DashboardService : IDashboardService
 
         foreach (var group in dispositionGroups)
         {
-            var disp = group.Disposition;
+            dispositionDict.TryGetValue(group.DispositionCode, out var disp);
             dispositionStats.Add(new DispositionStatsDto
             {
-                DispositionCode = disp?.Code ?? "Unknown",
-                DispositionName = disp?.Name ?? "Unknown",
+                DispositionCode = group.DispositionCode,
+                DispositionName = disp?.Name ?? group.DispositionCode,
                 Count = group.Count,
                 Percentage = totalCount > 0 ? Math.Round((double)group.Count / totalCount * 100, 1) : 0,
                 IsPositive = disp?.IsQualified ?? false
@@ -605,5 +605,4 @@ public class DashboardService : IDashboardService
 
         return result;
     }
-}
 }
