@@ -51,8 +51,13 @@ BEGIN
     RETURN;
 END
 
-PRINT '✓ Using Project: ' + (SELECT Name FROM Projects WHERE Id = @TargetProjectId);
-PRINT '✓ Using Campaign: ' + (SELECT Name FROM Campaigns WHERE Id = @TargetCampaignId);
+DECLARE @ProjectName NVARCHAR(255);
+DECLARE @CampaignName NVARCHAR(255);
+SELECT @ProjectName = Name FROM Projects WHERE Id = @TargetProjectId;
+SELECT @CampaignName = Name FROM Campaigns WHERE Id = @TargetCampaignId;
+
+PRINT '✓ Using Project: ' + @ProjectName;
+PRINT '✓ Using Campaign: ' + @CampaignName;
 PRINT '';
 
 -- Create sample users (agents) if they don't exist
@@ -90,17 +95,17 @@ IF NOT EXISTS (SELECT 1 FROM Dispositions WHERE Code = 'CONNECTED')
 BEGIN
     PRINT 'Creating sample dispositions...';
     
-    INSERT INTO Dispositions (Id, Code, Name, Description, IsQualified, RequiresCallback, IsActive, DisplayOrder, CreatedAt)
+    INSERT INTO Dispositions (Id, Code, Name, IsQualified, RequiresCallback, IsActive, DisplayOrder, CreatedAt)
     VALUES
-        (NEWID(), 'CONNECTED', 'Connected', 'Successfully connected with customer', 1, 0, 1, 1, GETUTCDATE()),
-        (NEWID(), 'NOT_CONNECTED', 'Not Connected', 'Could not connect', 0, 1, 1, 2, GETUTCDATE()),
-        (NEWID(), 'CALLBACK', 'Callback Requested', 'Customer requested callback', 0, 1, 1, 3, GETUTCDATE()),
-        (NEWID(), 'DND', 'Do Not Disturb', 'Customer on DND list', 0, 0, 1, 4, GETUTCDATE()),
-        (NEWID(), 'INTERESTED', 'Interested', 'Customer showed interest', 1, 0, 1, 5, GETUTCDATE()),
-        (NEWID(), 'NOT_INTERESTED', 'Not Interested', 'Customer not interested', 0, 0, 1, 6, GETUTCDATE()),
-        (NEWID(), 'WRONG_NUMBER', 'Wrong Number', 'Invalid phone number', 0, 0, 1, 7, GETUTCDATE()),
-        (NEWID(), 'PAYMENT_DONE', 'Payment Completed', 'Payment received', 1, 0, 1, 8, GETUTCDATE()),
-        (NEWID(), 'PAYMENT_PENDING', 'Payment Pending', 'Payment still pending', 0, 1, 1, 9, GETUTCDATE());
+        (NEWID(), 'CONNECTED', 'Connected', 1, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), 'NOT_CONNECTED', 'Not Connected', 0, 1, 1, 2, GETUTCDATE()),
+        (NEWID(), 'CALLBACK', 'Callback Requested', 0, 1, 1, 3, GETUTCDATE()),
+        (NEWID(), 'DND', 'Do Not Disturb', 0, 0, 1, 4, GETUTCDATE()),
+        (NEWID(), 'INTERESTED', 'Interested', 1, 0, 1, 5, GETUTCDATE()),
+        (NEWID(), 'NOT_INTERESTED', 'Not Interested', 0, 0, 1, 6, GETUTCDATE()),
+        (NEWID(), 'WRONG_NUMBER', 'Wrong Number', 0, 0, 1, 7, GETUTCDATE()),
+        (NEWID(), 'PAYMENT_DONE', 'Payment Completed', 1, 0, 1, 8, GETUTCDATE()),
+        (NEWID(), 'PAYMENT_PENDING', 'Payment Pending', 0, 1, 1, 9, GETUTCDATE());
     
     PRINT '✓ Created 9 sample dispositions';
 END
@@ -192,5 +197,8 @@ ORDER BY NEWID();
 PRINT '✓ Generated ' + CAST(@@ROWCOUNT AS VARCHAR(10)) + ' dispositions';
 PRINT '';
 PRINT 'Sample leads generation completed successfully!';
-PRINT 'Total leads in campaign: ' + CAST((SELECT COUNT(*) FROM Leads WHERE CampaignId = @TargetCampaignId) AS VARCHAR(10));
+
+DECLARE @TotalLeadsInCampaign INT;
+SELECT @TotalLeadsInCampaign = COUNT(*) FROM Leads WHERE CampaignId = @TargetCampaignId;
+PRINT 'Total leads in campaign: ' + CAST(@TotalLeadsInCampaign AS VARCHAR(10));
 GO
