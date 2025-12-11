@@ -852,20 +852,20 @@ else if (activeTab == "export")
     // Custom Reports state
     private Dictionary<string, string> availableTables = new()
     {
-        { "campaigns", "Campaigns" },
-        { "leads", "Leads" },
-        { "dispositions", "Dispositions" },
-        { "users", "Users" },
-        { "scheduler_logs", "Scheduler Logs" }
+        { "Campaigns", "Campaigns" },
+        { "Leads", "Leads" },
+        { "Dispositions", "Dispositions" },
+        { "Users", "Users" },
+        { "SchedulerLogs", "Scheduler Logs" }
     };
     
     private Dictionary<string, Dictionary<string, string>> tableColumns = new()
     {
-        { "campaigns", new() { { "name", "Campaign Name" }, { "status", "Status" }, { "channels", "Channels" }, { "lead_count", "Lead Count" }, { "created_at", "Created Date" } } },
-        { "leads", new() { { "email", "Email" }, { "phone", "Phone" }, { "status", "Status" }, { "disposition", "Disposition" }, { "created_at", "Created Date" } } },
-        { "dispositions", new() { { "code", "Code" }, { "name", "Name" }, { "category", "Category" } } },
-        { "users", new() { { "name", "Name" }, { "email", "Email" }, { "role", "Role" }, { "last_login", "Last Login" } } },
-        { "scheduler_logs", new() { { "log_type", "Log Type" }, { "channel", "Channel" }, { "status", "Status" }, { "message", "Message" }, { "created_at", "Created At" } } }
+        { "Campaigns", new() { { "Name", "Campaign Name" }, { "Status", "Status" }, { "Channels", "Channels" }, { "Description", "Description" }, { "CreatedAt", "Created Date" } } },
+        { "Leads", new() { { "Data", "Lead Data" }, { "CallStatus", "Call Status" }, { "EmailStatus", "Email Status" }, { "Status", "Status" }, { "CallAttempts", "Call Attempts" }, { "EmailAttempts", "Email Attempts" }, { "CreatedAt", "Created Date" } } },
+        { "Dispositions", new() { { "Code", "Code" }, { "Name", "Name" }, { "IsQualified", "Qualified" }, { "RequiresCallback", "Requires Callback" }, { "IsActive", "Active" } } },
+        { "Users", new() { { "Email", "Email" }, { "FirstName", "First Name" }, { "LastName", "Last Name" }, { "Role", "Role" }, { "LastLoginAt", "Last Login" } } },
+        { "SchedulerLogs", new() { { "LogType", "Log Type" }, { "Status", "Status" }, { "Message", "Message" }, { "CreatedAt", "Created At" } } }
     };
     
     private List<string> selectedTables = new();
@@ -970,18 +970,16 @@ else if (activeTab == "export")
             };
 
             // Call API to generate report
-            var response = await ApiService.PostAsync<ApiResponse<List<Dictionary<string, object?>>>>($"reports/custom/generate", request);
+            var response = await ApiService.PostAsync<ReportResult>($"reports/generate", request);
             
-            if (response?.Success == true && response.Data != null)
+            if (response != null && response.Rows != null && response.Rows.Any())
             {
-                customReportPreview = response.Data;
-                reportMessage = $"Report generated successfully! {response.Data.Count} records found.";
+                customReportPreview = response.Rows;
+                reportMessage = $"Report generated successfully! {response.TotalRows} records found.";
             }
             else
             {
-                // Fallback to preview data if API not implemented yet
-                await PreviewReport();
-                reportMessage = "Report preview generated. Export functionality coming soon.";
+                reportError = "No data found matching the selected criteria.";
             }
         }
         catch
@@ -1317,5 +1315,12 @@ else if (activeTab == "export")
         public int RecordCount { get; set; }
         public bool IsEncrypted { get; set; }
         public DateTime? LastAuditDate { get; set; }
+    }
+    
+    private class ReportResult
+    {
+        public List<string> Columns { get; set; } = new();
+        public List<Dictionary<string, object?>> Rows { get; set; } = new();
+        public int TotalRows { get; set; }
     }
 }
