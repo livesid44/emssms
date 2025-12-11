@@ -1,0 +1,1149 @@
+@page "/agent-popup"
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+@inject ILocalStorageService LocalStorage
+@using CampaignManager.Web.Helpers
+
+<PageTitle>CTI Lead Popup - Campaign Manager</PageTitle>
+
+<style>
+    .lead-popup-container {
+        max-width: 1200px;
+        margin: 20px auto;
+        padding: 20px;
+    }
+    .lead-card {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        border-radius: 10px;
+    }
+    .lead-header {
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        padding: 20px;
+        border-radius: 10px 10px 0 0;
+    }
+    .field-row {
+        border-bottom: 1px solid #eee;
+        padding: 10px 0;
+    }
+    .field-row:last-child {
+        border-bottom: none;
+    }
+    .disposition-btn {
+        min-width: 120px;
+    }
+    .section-card {
+        margin-bottom: 20px;
+        border-radius: 8px;
+    }
+    .section-header {
+        background-color: #f8f9fa;
+        border-bottom: 1px solid #dee2e6;
+        padding: 12px 16px;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .section-header:hover {
+        background-color: #e9ecef;
+    }
+    .chat-container {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        z-index: 1000;
+    }
+    .chat-window {
+        width: 350px;
+        height: 450px;
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 5px 25px rgba(0,0,0,0.2);
+        display: flex;
+        flex-direction: column;
+    }
+    .chat-header {
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        padding: 15px;
+        border-radius: 10px 10px 0 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        padding: 15px;
+    }
+    .chat-input {
+        border-top: 1px solid #dee2e6;
+        padding: 10px;
+    }
+    .chat-bubble {
+        max-width: 80%;
+        padding: 10px 15px;
+        border-radius: 15px;
+        margin-bottom: 10px;
+    }
+    .chat-bubble.sent {
+        background-color: #5F46F8;
+        color: white;
+        margin-left: auto;
+    }
+    .chat-bubble.received {
+        background-color: #f1f1f1;
+        color: #333;
+    }
+    .chat-toggle-btn {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #5F46F8 0%, #8B6FF8 100%);
+        color: white;
+        border: none;
+        font-size: 24px;
+        cursor: pointer;
+        box-shadow: 0 4px 15px rgba(95, 70, 248, 0.4);
+    }
+    .history-item {
+        border-left: 3px solid #5F46F8;
+        padding-left: 15px;
+        margin-bottom: 15px;
+    }
+    .script-content {
+        background: #f8f9fa;
+        padding: 20px;
+        border-radius: 8px;
+        white-space: pre-wrap;
+        font-family: inherit;
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="d-flex justify-content-center align-items-center" style="height: 100vh;">
+        <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="lead-popup-container">
+        <div class="alert alert-danger">
+            <h4><i class="bi bi-exclamation-triangle me-2"></i>Error</h4>
+            <pre style="white-space: pre-wrap; font-family: inherit;">@errorMessage</pre>
+            <a href="/login" class="btn btn-primary mt-3">Login</a>
+        </div>
+    </div>
+}
+else if (lead != null)
+{
+    <div class="lead-popup-container">
+        <div class="lead-card">
+            <div class="lead-header">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h4 class="mb-0">Lead Details</h4>
+                        <small>ID: @lead.Id.ToString()[..8]...</small>
+                    </div>
+                    <div class="text-end">
+                        <span class="badge bg-light text-dark">Email: @GetStatusName(lead.EmailStatus)</span>
+                        <span class="badge bg-light text-dark ms-2">Call: @GetStatusName(lead.CallStatus)</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-body p-4">
+                <!-- Script Section - Always visible at top -->
+                <div class="card section-card mb-3" style="border: 2px solid #5F46F8; background-color: #f8f9ff;">
+                    <div class="section-header" @onclick="() => ToggleSection(0)" style="background-color: #5F46F8; color: white;">
+                        <i class="bi @(expandedSections.Contains(0) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                        <i class="bi bi-file-text me-2"></i>Call Script
+                    </div>
+                    @if (expandedSections.Contains(0))
+                    {
+                        <div class="card-body">
+                            @if (!string.IsNullOrEmpty(script))
+                            {
+                                <div class="script-content">
+                                    @((MarkupString)script.Replace("\n", "<br/>"))
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="text-muted">No script configured for this campaign</p>
+                            }
+                        </div>
+                    }
+                </div>
+                
+                <div class="row">
+                    <div class="col-lg-6">
+                        <!-- Lead Information -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(1)">
+                                <i class="bi @(expandedSections.Contains(1) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-person me-2"></i>Lead Information
+                            </div>
+                            @if (expandedSections.Contains(1))
+                            {
+                                <div class="card-body">
+                                @if (leadData != null && leadData.Any())
+                                    {
+                                        @foreach (var field in leadData)
+                                        {
+                                            var displayName = GetFieldDisplayName(field.Key);
+                                            var fieldValue = field.Value?.ToString() ?? "";
+                                            
+                                            // Apply PII masking for email and phone fields
+                                            if (PiiMaskingHelper.IsEmailField(field.Key))
+                                            {
+                                                fieldValue = PiiMaskingHelper.MaskEmail(fieldValue);
+                                            }
+                                            else if (PiiMaskingHelper.IsPhoneField(field.Key))
+                                            {
+                                                fieldValue = PiiMaskingHelper.MaskPhone(fieldValue);
+                                            }
+                                            
+                                            <div class="field-row row">
+                                                <div class="col-md-4"><strong>@displayName</strong></div>
+                                                <div class="col-md-8">@fieldValue</div>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No lead data available</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Disposition History -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(2)">
+                                <i class="bi @(expandedSections.Contains(2) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-clock-history me-2"></i>Disposition History & Logs
+                            </div>
+                            @if (expandedSections.Contains(2))
+                            {
+                                <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                                    @if (history != null && history.Any())
+                                    {
+                                        @foreach (var item in history)
+                                        {
+                                            <div class="history-item @(item.LogType == "SchedulerLog" ? "bg-light" : "")">
+                                                <div class="d-flex justify-content-between align-items-start">
+                                                    <div>
+                                                        <strong>@item.DispositionCode</strong>
+                                                        @if (item.LogType == "SchedulerLog")
+                                                        {
+                                                            <span class="badge bg-info ms-1">Log</span>
+                                                        }
+                                                    </div>
+                                                    <small class="text-muted">@item.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
+                                                </div>
+                                                @if (!string.IsNullOrEmpty(item.CampaignName))
+                                                {
+                                                    <small class="text-primary">Campaign: @item.CampaignName</small><br/>
+                                                }
+                                                @if (!string.IsNullOrEmpty(item.SubDispositionCode))
+                                                {
+                                                    <small class="text-muted">Sub: @item.SubDispositionCode</small><br/>
+                                                }
+                                                @if (!string.IsNullOrEmpty(item.Comments))
+                                                {
+                                                    <p class="mb-0 mt-1 small">@item.Comments</p>
+                                                }
+                                                <small class="text-muted">By: @item.DisposedByName</small>
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No previous dispositions found</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <!-- Record Disposition -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(3)">
+                                <i class="bi @(expandedSections.Contains(3) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-check-square me-2"></i>Record Disposition
+                            </div>
+                            @if (expandedSections.Contains(3))
+                            {
+                                <div class="card-body">
+                                    @if (dispositions != null && dispositions.Any())
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Disposition</label>
+                                            <div class="d-flex flex-wrap gap-2">
+                                                @foreach (var disposition in dispositions.Where(d => d.ParentId == null))
+                                                {
+                                                    <button class="btn @(selectedDisposition == disposition.Code ? "btn-primary" : "btn-outline-primary") disposition-btn"
+                                                            @onclick="() => SelectDisposition(disposition.Code)">
+                                                        @disposition.Name
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+
+                                        @if (!string.IsNullOrEmpty(selectedDisposition))
+                                        {
+                                            var parentDisp = dispositions.FirstOrDefault(d => d.Code == selectedDisposition);
+                                            var subDisps = dispositions.Where(d => d.ParentId != null).ToList();
+                                            var selectedSubDisp = !string.IsNullOrEmpty(selectedSubDisposition) 
+                                                ? dispositions.FirstOrDefault(d => d.Code == selectedSubDisposition) 
+                                                : null;
+                                            bool showDatePicker = (parentDisp?.RequiresDateTime == true || parentDisp?.RequiresCallback == true) ||
+                                                                 (selectedSubDisp?.RequiresDateTime == true || selectedSubDisp?.RequiresCallback == true);
+                                            
+                                            @if (subDisps.Any())
+                                            {
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold">Sub-Disposition</label>
+                                                    <select class="form-select" @bind="selectedSubDisposition">
+                                                        <option value="">-- Select --</option>
+                                                        @foreach (var sub in subDisps)
+                                                        {
+                                                            <option value="@sub.Code">@sub.Name</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                            }
+                                            
+                                            @if (showDatePicker)
+                                            {
+                                                <div class="mb-3">
+                                                    <label class="form-label fw-bold">
+                                                        <i class="bi bi-calendar-event me-1"></i>Callback/Appointment Date & Time
+                                                    </label>
+                                                    <input type="datetime-local" class="form-control" 
+                                                           value="@(callbackDateTime?.ToString("yyyy-MM-ddTHH:mm"))"
+                                                           @onchange="@((e) => callbackDateTime = DateTime.TryParse(e.Value?.ToString(), out var dt) ? dt : null)" />
+                                                </div>
+                                            }
+                                        }
+                                        
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Notes</label>
+                                            <textarea class="form-control" @bind="notes" rows="3" placeholder="Add notes about this interaction..."></textarea>
+                                        </div>
+                                        
+                                        <button class="btn btn-success btn-lg w-100" @onclick="SaveDisposition" disabled="@(string.IsNullOrEmpty(selectedDisposition) || isSaving)">
+                                            @if (isSaving)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                            }
+                                            <i class="bi bi-check-lg me-2"></i>Save Disposition
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No dispositions configured for this campaign</p>
+                                    }
+                                    
+                                    @if (!string.IsNullOrEmpty(saveMessage))
+                                    {
+                                        <div class="alert @(saveSuccess ? "alert-success" : "alert-danger") mt-3">
+                                            @saveMessage
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Send Email -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(4)">
+                                <i class="bi @(expandedSections.Contains(4) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-envelope me-2"></i>Send Email
+                            </div>
+                            @if (expandedSections.Contains(4))
+                            {
+                                <div class="card-body">
+                                    @if (templates != null && templates.Any())
+                                    {
+                                        <div class="mb-3">
+                                            <label class="form-label fw-bold">Select Template</label>
+                                            <div class="input-group">
+                                                <select class="form-select" @bind="selectedTemplate">
+                                                    <option value="">-- Select Template --</option>
+                                                    @foreach (var template in templates)
+                                                    {
+                                                        <option value="@template.Id">@template.Name</option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-outline-secondary" type="button" 
+                                                        @onclick="ShowTemplatePreview" 
+                                                        disabled="@string.IsNullOrEmpty(selectedTemplate)"
+                                                        title="Preview Template">
+                                                    <i class="bi bi-eye"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        
+                                        <button class="btn btn-primary w-100" @onclick="SendEmail" disabled="@(string.IsNullOrEmpty(selectedTemplate) || isSendingEmail)">
+                                            @if (isSendingEmail)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-2"></span>
+                                            }
+                                            <i class="bi bi-send me-2"></i>Send Email
+                                        </button>
+                                        
+                                        @if (!string.IsNullOrEmpty(emailSendMessage))
+                                        {
+                                            <div class="alert @(emailSendSuccess ? "alert-success" : "alert-danger") mt-3 mb-0">
+                                                @emailSendMessage
+                                            </div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No email templates configured for this campaign. Contact your administrator to set up email templates.</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- View Script -->
+                        <div class="card section-card">
+                            <div class="section-header" @onclick="() => ToggleSection(5)">
+                                <i class="bi @(expandedSections.Contains(5) ? "bi-chevron-down" : "bi-chevron-right") me-2"></i>
+                                <i class="bi bi-file-text me-2"></i>View Script
+                            </div>
+                            @if (expandedSections.Contains(5))
+                            {
+                                <div class="card-body">
+                                    @if (!string.IsNullOrEmpty(script))
+                                    {
+                                        <div class="script-content">
+                                            @((MarkupString)script.Replace("\n", "<br/>"))
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-muted">No script configured for this campaign</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Chat Button -->
+    <div class="chat-container">
+        @if (showChat)
+        {
+            <div class="chat-window">
+                <div class="chat-header">
+                    <span><i class="bi bi-chat-dots me-2"></i>Chat with Supervisor</span>
+                    <button class="btn btn-link text-white p-0" @onclick="() => showChat = false">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+                <div class="chat-messages">
+                    @if (chatMessages != null && chatMessages.Any())
+                    {
+                        @foreach (var msg in chatMessages)
+                        {
+                            <div class="chat-bubble @(msg.IsSent ? "sent" : "received")">
+                                @msg.Message
+                                <div style="font-size: 0.7em; opacity: 0.8;">@msg.SentAt.ToString("HH:mm")</div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-center text-muted">Start a conversation with your supervisor</p>
+                    }
+                </div>
+                <div class="chat-input">
+                    <div class="input-group">
+                        <input type="text" class="form-control" @bind="chatMessage" @onkeypress="HandleChatKeyPress" placeholder="Type a message..." />
+                        <button class="btn btn-primary" @onclick="SendChatMessage">
+                            <i class="bi bi-send"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <button class="chat-toggle-btn" @onclick="() => showChat = true" title="Chat with Supervisor">
+                <i class="bi bi-chat-dots"></i>
+            </button>
+        }
+    </div>
+    
+    <!-- Template Preview Modal -->
+    @if (showTemplatePreviewModal && previewTemplate != null)
+    {
+        <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title">
+                            <i class="bi bi-envelope-open me-2"></i>Template Preview: @previewTemplate.Name
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" @onclick="CloseTemplatePreview"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="fw-bold">Subject:</label>
+                            <div class="bg-light p-2 rounded">@previewTemplateSubject</div>
+                        </div>
+                        <div>
+                            <label class="fw-bold">Email Body:</label>
+                            <div class="border rounded p-3" style="min-height: 300px; max-height: 500px; overflow-y: auto;">
+                                @((MarkupString)previewTemplateBody)
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseTemplatePreview">Close</button>
+                        <button type="button" class="btn btn-primary" @onclick="SendEmailFromPreview" disabled="@isSendingEmail">
+                            @if (isSendingEmail)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            <i class="bi bi-send me-2"></i>Send This Email
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? LeadId { get; set; }
+    
+    [SupplyParameterFromQuery]
+    public string? AgentId { get; set; }
+    
+    private bool isLoading = true;
+    private string? errorMessage;
+    private CampaignLeadDto? lead;
+    private Dictionary<string, object?>? leadData;
+    private List<DispositionDto>? dispositions;
+    private List<LeadHistoryItem>? history;
+    private List<EmailTemplateDto>? templates;
+    private string? script;
+    private string? agentName;
+    private string? companyName;
+    
+    private string? selectedDisposition;
+    private string? selectedSubDisposition;
+    private string? notes;
+    private DateTime? callbackDateTime;
+    private bool isSaving;
+    private string? saveMessage;
+    private bool saveSuccess;
+    private Dictionary<string, string>? fieldDisplayNames; // Maps field name to display name
+    
+    private string? selectedTemplate;
+    private bool isSendingEmail;
+    private string? emailSendMessage;
+    private bool emailSendSuccess;
+    
+    // Template preview modal
+    private bool showTemplatePreviewModal;
+    private EmailTemplateDto? previewTemplate;
+    private string? previewTemplateSubject;
+    private string? previewTemplateBody;
+    
+    private bool showChat;
+    private string? chatMessage;
+    private List<ChatMessageDto>? chatMessages = new();
+    
+    private HashSet<int> expandedSections = new() { 0, 1, 3 }; // Script, Lead Info, and Disposition expanded by default
+    
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // If AgentId is provided, always auto-login as that agent (logout existing user first)
+            if (!string.IsNullOrEmpty(AgentId))
+            {
+                // Clear any existing session to ensure fresh login
+                await LocalStorage.RemoveItemAsync("authToken");
+                await LocalStorage.RemoveItemAsync("currentUser");
+                
+                await AutoLoginAgent();
+            }
+            
+            var token = await LocalStorage.GetItemAsync<string>("authToken");
+            if (string.IsNullOrEmpty(token))
+            {
+                await LocalStorage.SetItemAsync("returnUrl", Navigation.Uri);
+                errorMessage = "Please login to view this lead.";
+                isLoading = false;
+                return;
+            }
+            
+            // Load current user info if not already loaded
+            if (string.IsNullOrEmpty(agentName))
+            {
+                try
+                {
+                    var userInfo = await LocalStorage.GetItemAsync<UserInfoDto>("currentUser");
+                    if (userInfo != null)
+                    {
+                        agentName = $"{userInfo.FirstName} {userInfo.LastName}";
+                    }
+                }
+                catch { }
+            }
+            
+            if (string.IsNullOrEmpty(LeadId))
+            {
+                errorMessage = "Lead ID is required. URL format: /agent-popup?leadId={guid}&agentId={email}";
+                isLoading = false;
+                return;
+            }
+            
+            if (!Guid.TryParse(LeadId, out _))
+            {
+                errorMessage = $"Invalid Lead ID format: '{LeadId}'. Must be a valid GUID.";
+                isLoading = false;
+                return;
+            }
+            
+            await LoadLeadData();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading lead: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+    
+    private async Task AutoLoginAgent()
+    {
+        try
+        {
+            // URL decode and fix + sign encoding (+ in URL query is treated as space, but %2B is +)
+            var agentEmail = AgentId;
+            if (!string.IsNullOrEmpty(agentEmail))
+            {
+                // Replace space with + if it looks like an email (contains @)
+                // This handles the case where + was URL-decoded to space
+                if (agentEmail.Contains("@") && agentEmail.Contains(" ") && !agentEmail.Contains("+"))
+                {
+                    agentEmail = agentEmail.Replace(" ", "+");
+                }
+            }
+            
+            var request = new { AgentId = agentEmail };
+            var response = await ApiService.PostAsync<LoginResponseDto>("auth/agent-login", request);
+            
+            if (response?.Success == true && !string.IsNullOrEmpty(response.Token))
+            {
+                // Store the token
+                await LocalStorage.SetItemAsync("authToken", response.Token);
+                
+                // Store user info
+                if (response.User != null)
+                {
+                    await LocalStorage.SetItemAsync("currentUser", response.User);
+                    agentName = $"{response.User.FirstName} {response.User.LastName}";
+                }
+            }
+        }
+        catch
+        {
+            // If auto-login fails, continue with existing token if present
+        }
+    }
+    
+    private class LoginResponseDto
+    {
+        public bool Success { get; set; }
+        public string? Token { get; set; }
+        public string? ErrorMessage { get; set; }
+        public UserInfoDto? User { get; set; }
+    }
+    
+    private class UserInfoDto
+    {
+        public Guid Id { get; set; }
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+    }
+
+    private async Task LoadLeadData()
+    {
+        // Use the injected ApiService which has the correct API base URL from appsettings.json
+        var leadResponse = await ApiService.GetAsync<ApiResponse<CampaignLeadDto>>($"leads/{LeadId}");
+        
+        if (leadResponse?.Success == true && leadResponse.Data != null)
+        {
+            lead = leadResponse.Data;
+            
+            if (!string.IsNullOrEmpty(lead.Data))
+            {
+                try
+                {
+                    leadData = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+                }
+                catch
+                {
+                    leadData = new Dictionary<string, object?>();
+                }
+            }
+            
+            // Load dispositions
+            var dispResult = await ApiService.GetAsync<ApiResponse<List<DispositionDto>>>($"campaigns/{lead.CampaignId}/dispositions");
+            dispositions = dispResult?.Data;
+            
+            // Load history
+            var historyResult = await ApiService.GetAsync<ApiResponse<List<LeadHistoryItem>>>($"campaigns/{lead.CampaignId}/leads/{LeadId}/history");
+            history = historyResult?.Data;
+            
+            // Load templates
+            var templatesResult = await ApiService.GetAsync<ApiResponse<List<EmailTemplateDto>>>($"campaigns/{lead.CampaignId}/templates");
+            templates = templatesResult?.Data;
+            
+            // Load script and replace placeholders
+            var scriptResult = await ApiService.GetAsync<ApiResponse<string>>($"campaigns/{lead.CampaignId}/script");
+            script = ReplaceScriptPlaceholders(scriptResult?.Data);
+            
+            // Load campaign info for company name and custom fields
+            var campaignResult = await ApiService.GetAsync<CampaignInfoDto>($"campaigns/{lead.CampaignId}");
+            if (campaignResult != null)
+            {
+                companyName = campaignResult.Name;
+                
+                // Build display name mapping from custom fields
+                if (campaignResult.CustomFields != null)
+                {
+                    fieldDisplayNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var cf in campaignResult.CustomFields)
+                    {
+                        if (!string.IsNullOrEmpty(cf.FieldName) && !string.IsNullOrEmpty(cf.DisplayName))
+                        {
+                            fieldDisplayNames[cf.FieldName] = cf.DisplayName;
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            errorMessage = leadResponse?.Message ?? $"Lead not found with ID: {LeadId}";
+        }
+    }
+    
+    private string? ReplaceScriptPlaceholders(string? scriptText)
+    {
+        if (string.IsNullOrEmpty(scriptText)) return scriptText;
+        
+        var result = scriptText;
+        
+        // Replace agent name
+        if (!string.IsNullOrEmpty(agentName))
+        {
+            result = result.Replace("{{AgentName}}", agentName);
+        }
+        
+        // Replace company name
+        if (!string.IsNullOrEmpty(companyName))
+        {
+            result = result.Replace("{{CompanyName}}", companyName);
+        }
+        
+        // Replace lead data fields
+        if (leadData != null)
+        {
+            foreach (var field in leadData)
+            {
+                var placeholder = "{{" + field.Key + "}}";
+                var value = field.Value?.ToString() ?? "";
+                result = result.Replace(placeholder, value);
+            }
+        }
+        
+        // Replace generic system fields
+        result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"));
+        result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"));
+        result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString());
+        result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"));
+        result = result.Replace("{{Year}}", DateTime.Now.Year.ToString());
+        
+        return result;
+    }
+    
+    private class CampaignInfoDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public List<CustomFieldDto>? CustomFields { get; set; }
+    }
+    
+    private class CustomFieldDto
+    {
+        public string FieldName { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public string FieldType { get; set; } = "Text";
+    }
+    
+    private void ToggleSection(int sectionId)
+    {
+        if (expandedSections.Contains(sectionId))
+            expandedSections.Remove(sectionId);
+        else
+            expandedSections.Add(sectionId);
+    }
+    
+    private string GetFieldDisplayName(string fieldName)
+    {
+        // Try to find display name from campaign custom fields
+        if (fieldDisplayNames != null && fieldDisplayNames.TryGetValue(fieldName, out var displayName))
+        {
+            return displayName;
+        }
+        
+        // Fallback: Convert field_name or FieldName to "Field Name" format
+        if (string.IsNullOrEmpty(fieldName)) return fieldName;
+        
+        // Replace underscores with spaces and add spaces before capital letters
+        var result = fieldName.Replace("_", " ");
+        result = System.Text.RegularExpressions.Regex.Replace(result, "([a-z])([A-Z])", "$1 $2");
+        
+        // Capitalize first letter of each word
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result.ToLower());
+    }
+    
+    private void SelectDisposition(string code)
+    {
+        selectedDisposition = code;
+        selectedSubDisposition = null;
+    }
+    
+    private string GetStatusName(int status)
+    {
+        return status switch
+        {
+            0 => "Pending",
+            1 => "Sent",
+            2 => "Failed",
+            3 => "Completed",
+            _ => "Unknown"
+        };
+    }
+    
+    private async Task SaveDisposition()
+    {
+        if (string.IsNullOrEmpty(selectedDisposition) || lead == null) return;
+        
+        isSaving = true;
+        saveMessage = null;
+        
+        try
+        {
+            var request = new SaveDispositionRequest
+            {
+                DispositionCode = selectedDisposition,
+                SubDispositionCode = selectedSubDisposition,
+                Notes = notes,
+                CallbackDateTime = callbackDateTime
+            };
+            
+            var response = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/disposition", request);
+            
+            if (response?.Success == true)
+            {
+                saveMessage = "Disposition saved successfully!";
+                saveSuccess = true;
+                
+                // Check if selected disposition has a linked email template and auto-send
+                var selectedSubDisp = dispositions?.FirstOrDefault(d => d.Code == selectedSubDisposition);
+                var parentDisp = dispositions?.FirstOrDefault(d => d.Code == selectedDisposition);
+                
+                Guid? linkedTemplateId = selectedSubDisp?.LinkedEmailTemplateId ?? parentDisp?.LinkedEmailTemplateId;
+                if (linkedTemplateId.HasValue && linkedTemplateId.Value != Guid.Empty)
+                {
+                    // Auto-send the linked email template
+                    try
+                    {
+                        var emailRequest = new { TemplateId = linkedTemplateId.Value.ToString() };
+                        var emailResponse = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/send-email", emailRequest);
+                        if (emailResponse?.Success == true)
+                        {
+                            saveMessage += " Email sent automatically.";
+                        }
+                    }
+                    catch { /* Silently fail email if disposition was saved successfully */ }
+                }
+                
+                // Reload history
+                await LoadLeadData();
+                StateHasChanged(); // Force UI refresh to show new disposition
+            }
+            else
+            {
+                saveMessage = response?.Message ?? "Failed to save disposition";
+                saveSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            saveMessage = $"Error: {ex.Message}";
+            saveSuccess = false;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+    
+    private async Task SendEmail()
+    {
+        if (string.IsNullOrEmpty(selectedTemplate) || lead == null) return;
+        
+        isSendingEmail = true;
+        emailSendMessage = null;
+        try
+        {
+            var request = new { TemplateId = selectedTemplate };
+            var response = await ApiService.PostAsync<ApiResponse<bool>>($"leads/{lead.Id}/send-email", request);
+            
+            if (response?.Success == true)
+            {
+                emailSendMessage = "Email sent successfully!";
+                emailSendSuccess = true;
+                saveMessage = "Email sent successfully!";
+                saveSuccess = true;
+                
+                // Reload history to show the auto-disposition
+                await LoadLeadData();
+                StateHasChanged();
+            }
+            else
+            {
+                emailSendMessage = response?.Message ?? "Failed to send email. Please check campaign email configuration.";
+                emailSendSuccess = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            emailSendMessage = $"Error sending email: {ex.Message}";
+            emailSendSuccess = false;
+        }
+        finally
+        {
+            isSendingEmail = false;
+        }
+    }
+    
+    private void ShowTemplatePreview()
+    {
+        if (string.IsNullOrEmpty(selectedTemplate) || templates == null) return;
+        
+        previewTemplate = templates.FirstOrDefault(t => t.Id.ToString() == selectedTemplate);
+        if (previewTemplate != null)
+        {
+            // Replace placeholders in preview
+            previewTemplateSubject = ReplacePlaceholdersForPreview(previewTemplate.Subject ?? "");
+            previewTemplateBody = ReplacePlaceholdersForPreview(previewTemplate.Body ?? "");
+            showTemplatePreviewModal = true;
+        }
+    }
+    
+    private void CloseTemplatePreview()
+    {
+        showTemplatePreviewModal = false;
+        previewTemplate = null;
+    }
+    
+    private async Task SendEmailFromPreview()
+    {
+        CloseTemplatePreview();
+        await SendEmail();
+    }
+    
+    private string ReplacePlaceholdersForPreview(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        
+        var result = text;
+        
+        // Replace with actual lead data
+        if (leadData != null)
+        {
+            foreach (var field in leadData)
+            {
+                var placeholder = "{{" + field.Key + "}}";
+                var value = field.Value?.ToString() ?? $"[{field.Key}]";
+                result = result.Replace(placeholder, value);
+            }
+        }
+        
+        // Replace agent name
+        result = result.Replace("{{AgentName}}", agentName ?? "[Agent Name]");
+        result = result.Replace("{{CompanyName}}", companyName ?? lead?.CampaignName ?? "[Company Name]");
+        
+        // Replace generic system fields
+        result = result.Replace("{{Today}}", DateTime.Now.ToString("MMMM dd, yyyy"));
+        result = result.Replace("{{CurrentTime}}", DateTime.Now.ToString("hh:mm tt"));
+        result = result.Replace("{{DayOfWeek}}", DateTime.Now.DayOfWeek.ToString());
+        result = result.Replace("{{Month}}", DateTime.Now.ToString("MMMM"));
+        result = result.Replace("{{Year}}", DateTime.Now.Year.ToString());
+        
+        return result;
+    }
+    
+    private async Task HandleChatKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SendChatMessage();
+        }
+    }
+    
+    private async Task SendChatMessage()
+    {
+        if (string.IsNullOrWhiteSpace(chatMessage)) return;
+        
+        var messageText = chatMessage;
+        chatMessage = string.Empty;
+        
+        chatMessages ??= new();
+        chatMessages.Add(new ChatMessageDto
+        {
+            Message = messageText,
+            IsSent = true,
+            SentAt = DateTime.Now
+        });
+        StateHasChanged();
+        
+        try
+        {
+            // Get supervisor ID (first supervisor for the campaign)
+            var supervisorId = lead?.SupervisorId ?? Guid.Empty;
+            
+            if (supervisorId != Guid.Empty)
+            {
+                var request = new { ReceiverId = supervisorId, Message = messageText };
+                await ApiService.PostAsync<ApiResponse<object>>("chat/send", request);
+            }
+        }
+        catch
+        {
+            // Still show confirmation even if API fails
+        }
+        
+        // Show confirmation
+        chatMessages.Add(new ChatMessageDto
+        {
+            Message = "Message sent to supervisor.",
+            IsSent = false,
+            SentAt = DateTime.Now
+        });
+        StateHasChanged();
+    }
+    
+    private async Task LoadChatMessages()
+    {
+        if (lead?.SupervisorId == null) return;
+        
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<ChatMessageDto>>>($"chat/messages/{lead.SupervisorId}");
+            if (response?.Success == true && response.Data != null)
+            {
+                chatMessages = response.Data.Select(m => new ChatMessageDto
+                {
+                    Message = m.Message,
+                    IsSent = m.SenderId == (Guid.TryParse(AgentId, out var agentGuid) ? agentGuid : Guid.Empty),
+                    SentAt = m.SentAt
+                }).ToList();
+            }
+        }
+        catch { }
+    }
+    
+    private class SaveDispositionRequest
+    {
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? SubDispositionCode { get; set; }
+        public string? Notes { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
+    }
+    
+    private class DispositionDto
+    {
+        public Guid Id { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public Guid? ParentId { get; set; }
+        public bool RequiresCallback { get; set; }
+        public bool RequiresDateTime { get; set; }
+        public Guid? LinkedEmailTemplateId { get; set; }
+    }
+    
+    private class LeadHistoryItem
+    {
+        public Guid Id { get; set; }
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? SubDispositionCode { get; set; }
+        public string? Comments { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
+        public string DisposedByName { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; }
+        public string? CampaignName { get; set; }
+        public string LogType { get; set; } = "Disposition";
+    }
+    
+    private class EmailTemplateDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string Subject { get; set; } = string.Empty;
+        public string Body { get; set; } = string.Empty;
+    }
+    
+    private class ChatMessageDto
+    {
+        public string Message { get; set; } = string.Empty;
+        public bool IsSent { get; set; }
+        public DateTime SentAt { get; set; }
+        public Guid SenderId { get; set; }
+    }
+    
+    private class CampaignLeadDto
+    {
+        public Guid Id { get; set; }
+        public Guid CampaignId { get; set; }
+        public string? CampaignName { get; set; }
+        public string? Data { get; set; }
+        public int EmailStatus { get; set; }
+        public int CallStatus { get; set; }
+        public int EmailAttempts { get; set; }
+        public int CallAttempts { get; set; }
+        public Guid? SupervisorId { get; set; }
+    }
+    
+    private class ApiResponse<T>
+    {
+        public bool Success { get; set; }
+        public T? Data { get; set; }
+        public string? Message { get; set; }
+        public List<string>? Errors { get; set; }
+    }
+}

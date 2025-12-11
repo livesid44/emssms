@@ -1,0 +1,892 @@
+@page "/customer-360"
+@inject IApiService ApiService
+@inject IAuthService AuthService
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
+
+<PageTitle>Customer 360 - Campaign Manager</PageTitle>
+
+<div class="customer360-container">
+    <div class="page-header">
+        <div class="header-left">
+            <h2><i class="bi bi-person-lines-fill me-2"></i>Customer 360</h2>
+            <p class="text-muted">Unified view of customer interactions across all campaigns</p>
+        </div>
+    </div>
+
+    <!-- Search Section -->
+    <div class="card search-card mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Search By</label>
+                    <select class="form-select" @bind="searchType">
+                        <option value="phone">Phone Number</option>
+                        <option value="email">Email Address</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold">@GetSearchLabel()</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi @GetSearchIcon()"></i></span>
+                        <input type="@(searchType == "email" ? "email" : "text")" 
+                               class="form-control" 
+                               placeholder="@GetSearchPlaceholder()" 
+                               @bind="searchValue" 
+                               @bind:event="oninput" 
+                               @onkeypress="HandleKeyPress" />
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Filter by Campaign (Optional)</label>
+                    <select class="form-select" @bind="selectedCampaignId">
+                        <option value="">All Campaigns</option>
+                        @if (campaigns != null)
+                        {
+                            @foreach (var campaign in campaigns)
+                            {
+                                <option value="@campaign.Id">@campaign.Name</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="SearchCustomer" disabled="@isLoading">
+                        @if (isLoading)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-search me-2"></i>
+                        }
+                        Search Customer
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            <i class="bi bi-exclamation-triangle me-2"></i>@errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = null"></button>
+        </div>
+    }
+
+    @if (customerData != null)
+    {
+        <!-- Summary Stats -->
+        <div class="row g-4 mb-4">
+            <div class="col-md-3">
+                <div class="stat-card leads-card">
+                    <div class="stat-icon"><i class="bi bi-people-fill"></i></div>
+                    <div class="stat-content">
+                        <div class="stat-value">@customerData.MatchedLeads.Count</div>
+                        <div class="stat-label">Matched Leads</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card campaigns-card">
+                    <div class="stat-icon"><i class="bi bi-megaphone-fill"></i></div>
+                    <div class="stat-content">
+                        <div class="stat-value">@customerData.MatchedLeads.Select(l => l.CampaignId).Distinct().Count()</div>
+                        <div class="stat-label">Campaigns</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card dispositions-card">
+                    <div class="stat-icon"><i class="bi bi-chat-dots-fill"></i></div>
+                    <div class="stat-content">
+                        <div class="stat-value">@customerData.AllDispositions.Count</div>
+                        <div class="stat-label">Total Dispositions</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card logs-card">
+                    <div class="stat-icon"><i class="bi bi-activity"></i></div>
+                    <div class="stat-content">
+                        <div class="stat-value">@customerData.ActivityTimeline.Count</div>
+                        <div class="stat-label">Total Activities</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content Tabs -->
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <button class="nav-link @(activeTab == "timeline" ? "active" : "")" @onclick="@(() => SetActiveTab("timeline"))">
+                    <i class="bi bi-clock-history me-2"></i>Activity Timeline
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link @(activeTab == "leads" ? "active" : "")" @onclick="@(() => SetActiveTab("leads"))">
+                    <i class="bi bi-person-badge me-2"></i>Lead Records (@customerData.MatchedLeads.Count)
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link @(activeTab == "dispositions" ? "active" : "")" @onclick="@(() => SetActiveTab("dispositions"))">
+                    <i class="bi bi-chat-left-text me-2"></i>Dispositions (@customerData.AllDispositions.Count)
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link @(activeTab == "logs" ? "active" : "")" @onclick="@(() => SetActiveTab("logs"))">
+                    <i class="bi bi-journal-text me-2"></i>System Logs (@customerData.AllSchedulerLogs.Count)
+                </button>
+            </li>
+        </ul>
+
+        <!-- Tab Content -->
+        <div class="tab-content">
+            @if (activeTab == "timeline")
+            {
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5 class="mb-0"><i class="bi bi-clock-history me-2"></i>Activity Timeline</h5>
+                        <span class="badge bg-secondary">@customerData.ActivityTimeline.Count activities</span>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (customerData.ActivityTimeline.Any())
+                        {
+                            <div class="timeline-container">
+                                @foreach (var activity in customerData.ActivityTimeline.Take(100))
+                                {
+                                    <div class="timeline-item">
+                                        <div class="timeline-marker @GetActivityMarkerClass(activity.Type)">
+                                            <i class="bi @GetActivityIcon(activity.Type)"></i>
+                                        </div>
+                                        <div class="timeline-content">
+                                            <div class="timeline-header">
+                                                <span class="timeline-type badge @GetActivityBadgeClass(activity.Type)">@activity.Type</span>
+                                                <span class="timeline-campaign">@activity.CampaignName</span>
+                                                <span class="timeline-time">@activity.Timestamp.ToString("MMM dd, yyyy HH:mm")</span>
+                                            </div>
+                                            <div class="timeline-description">@activity.Description</div>
+                                            @if (!string.IsNullOrEmpty(activity.Details))
+                                            {
+                                                <div class="timeline-details">@activity.Details</div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(activity.PerformedBy))
+                                            {
+                                                <div class="timeline-user"><i class="bi bi-person me-1"></i>@activity.PerformedBy</div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="empty-state">
+                                <i class="bi bi-clock-history"></i>
+                                <p>No activity found for this customer</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else if (activeTab == "leads")
+            {
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="bi bi-person-badge me-2"></i>Lead Records</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (customerData.MatchedLeads.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Campaign</th>
+                                            <th>Name</th>
+                                            <th>Phone</th>
+                                            <th>Email</th>
+                                            <th>Status</th>
+                                            <th>Email Status</th>
+                                            <th>Call Status</th>
+                                            <th>Created</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var lead in customerData.MatchedLeads)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <span class="badge bg-primary">@lead.CampaignName</span>
+                                                </td>
+                                                <td>@($"{lead.FirstName} {lead.LastName}".Trim())</td>
+                                                <td>@PiiMaskingHelper.MaskPhone(lead.Phone)</td>
+                                                <td>@PiiMaskingHelper.MaskEmail(lead.Email)</td>
+                                                <td>
+                                                    <span class="badge @GetStatusBadgeClass(lead.Status)">@GetStatusText(lead.Status)</span>
+                                                </td>
+                                                <td>
+                                                    <span title="@lead.EmailAttempts attempts">@GetEmailStatusText(lead.EmailStatus)</span>
+                                                </td>
+                                                <td>
+                                                    <span title="@lead.CallAttempts attempts">@GetCallStatusText(lead.CallStatus)</span>
+                                                </td>
+                                                <td>@lead.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => ToggleLeadDetails(lead.Id)">
+                                                        <i class="bi bi-eye"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                            @if (expandedLeadId == lead.Id && lead.ParsedData != null)
+                                            {
+                                                <tr class="lead-details-row">
+                                                    <td colspan="9">
+                                                        <div class="lead-details-content">
+                                                            <h6 class="mb-3">Lead Details</h6>
+                                                            <div class="row">
+                                                                @foreach (var field in lead.ParsedData)
+                                                                {
+                                                                    <div class="col-md-4 mb-2">
+                                                                        <strong>@FormatFieldName(field.Key):</strong>
+                                                                        <span>@MaskFieldValue(field.Key, field.Value?.ToString())</span>
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="empty-state">
+                                <i class="bi bi-person-x"></i>
+                                <p>No leads found matching the search criteria</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else if (activeTab == "dispositions")
+            {
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="bi bi-chat-left-text me-2"></i>All Dispositions</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (customerData.AllDispositions.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Date/Time</th>
+                                            <th>Campaign</th>
+                                            <th>Disposition</th>
+                                            <th>Sub-Disposition</th>
+                                            <th>Comments</th>
+                                            <th>Callback</th>
+                                            <th>By</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var disp in customerData.AllDispositions)
+                                        {
+                                            <tr>
+                                                <td>@disp.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                                                <td><span class="badge bg-primary">@disp.CampaignName</span></td>
+                                                <td><span class="badge bg-secondary">@disp.DispositionCode</span></td>
+                                                <td>@(disp.SubDispositionCode ?? "-")</td>
+                                                <td class="text-truncate" style="max-width: 200px;" title="@disp.Comments">
+                                                    @(disp.Comments ?? "-")
+                                                </td>
+                                                <td>
+                                                    @if (disp.CallbackDateTime.HasValue)
+                                                    {
+                                                        <span class="text-info">
+                                                            <i class="bi bi-calendar-event me-1"></i>
+                                                            @disp.CallbackDateTime.Value.ToString("MMM dd, HH:mm")
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>-</span>
+                                                    }
+                                                </td>
+                                                <td>@(disp.DisposedByName ?? "System")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="empty-state">
+                                <i class="bi bi-chat-left-dots"></i>
+                                <p>No dispositions recorded for this customer</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else if (activeTab == "logs")
+            {
+                <div class="card">
+                    <div class="card-header">
+                        <h5 class="mb-0"><i class="bi bi-journal-text me-2"></i>System Logs</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (customerData.AllSchedulerLogs.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Date/Time</th>
+                                            <th>Campaign</th>
+                                            <th>Type</th>
+                                            <th>Status</th>
+                                            <th>Message</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var log in customerData.AllSchedulerLogs)
+                                        {
+                                            <tr>
+                                                <td>@log.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                                                <td><span class="badge bg-primary">@log.CampaignName</span></td>
+                                                <td>
+                                                    <span class="badge @GetLogTypeBadgeClass(log.LogType)">@log.LogType</span>
+                                                </td>
+                                                <td>
+                                                    <span class="badge @GetLogStatusBadgeClass(log.Status)">@log.Status</span>
+                                                </td>
+                                                <td class="text-truncate" style="max-width: 300px;" title="@log.Message">
+                                                    @(log.Message ?? "-")
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="empty-state">
+                                <i class="bi bi-journal-x"></i>
+                                <p>No system logs found for this customer</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else if (!isLoading && hasSearched)
+    {
+        <div class="empty-state-large">
+            <i class="bi bi-search"></i>
+            <h4>No Results Found</h4>
+            <p>No customer records found matching your search criteria. Try a different search value or campaign filter.</p>
+        </div>
+    }
+    else if (!hasSearched)
+    {
+        <div class="empty-state-large">
+            <i class="bi bi-person-lines-fill"></i>
+            <h4>Customer 360 View</h4>
+            <p>Select search type (Phone or Email) and enter a value to view complete customer interaction history across all campaigns.</p>
+        </div>
+    }
+</div>
+
+<style>
+    .customer360-container {
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+
+    .page-header {
+        margin-bottom: 24px;
+    }
+
+    .page-header h2 {
+        margin-bottom: 4px;
+        color: var(--primary-text);
+    }
+
+    .search-card {
+        background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+        border: 1px solid var(--border-light);
+    }
+
+    /* Stats Cards */
+    .stat-card {
+        display: flex;
+        align-items: center;
+        padding: 20px;
+        border-radius: 12px;
+        background: white;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    .stat-icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 16px;
+    }
+
+    .stat-icon i {
+        font-size: 24px;
+        color: white;
+    }
+
+    .leads-card .stat-icon { background: linear-gradient(135deg, #5F46F8, #8B6FF8); }
+    .campaigns-card .stat-icon { background: linear-gradient(135deg, #2563eb, #60a5fa); }
+    .dispositions-card .stat-icon { background: linear-gradient(135deg, #16a34a, #4ade80); }
+    .logs-card .stat-icon { background: linear-gradient(135deg, #f59e0b, #fbbf24); }
+
+    .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--primary-text);
+        line-height: 1;
+    }
+
+    .stat-label {
+        font-size: 13px;
+        color: var(--secondary-text);
+        margin-top: 4px;
+    }
+
+    /* Timeline */
+    .timeline-container {
+        padding: 20px;
+        max-height: 600px;
+        overflow-y: auto;
+    }
+
+    .timeline-item {
+        display: flex;
+        gap: 16px;
+        padding-bottom: 20px;
+        margin-bottom: 20px;
+        border-bottom: 1px solid var(--border-light);
+    }
+
+    .timeline-item:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+    }
+
+    .timeline-marker {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .timeline-marker i {
+        color: white;
+        font-size: 18px;
+    }
+
+    .timeline-marker.disposition { background: linear-gradient(135deg, #5F46F8, #8B6FF8); }
+    .timeline-marker.email { background: linear-gradient(135deg, #2563eb, #60a5fa); }
+    .timeline-marker.call { background: linear-gradient(135deg, #16a34a, #4ade80); }
+    .timeline-marker.sms { background: linear-gradient(135deg, #f59e0b, #fbbf24); }
+    .timeline-marker.default { background: linear-gradient(135deg, #6b7280, #9ca3af); }
+
+    .timeline-content {
+        flex: 1;
+    }
+
+    .timeline-header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 8px;
+        flex-wrap: wrap;
+    }
+
+    .timeline-campaign {
+        background: rgba(95, 70, 248, 0.1);
+        color: #5F46F8;
+        padding: 2px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+
+    .timeline-time {
+        color: var(--secondary-text);
+        font-size: 12px;
+        margin-left: auto;
+    }
+
+    .timeline-description {
+        font-weight: 500;
+        color: var(--primary-text);
+        margin-bottom: 4px;
+    }
+
+    .timeline-details {
+        color: var(--secondary-text);
+        font-size: 13px;
+    }
+
+    .timeline-user {
+        font-size: 12px;
+        color: var(--secondary-text);
+        margin-top: 8px;
+    }
+
+    /* Lead Details Row */
+    .lead-details-row td {
+        background: #f8f9fa !important;
+    }
+
+    .lead-details-content {
+        padding: 15px;
+    }
+
+    /* Empty States */
+    .empty-state, .empty-state-large {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--secondary-text);
+    }
+
+    .empty-state i, .empty-state-large i {
+        font-size: 48px;
+        margin-bottom: 16px;
+        color: #d1d5db;
+    }
+
+    .empty-state-large i {
+        font-size: 64px;
+    }
+
+    .empty-state-large h4 {
+        color: var(--primary-text);
+        margin-bottom: 8px;
+    }
+
+    /* Badge classes */
+    .badge.bg-success { background-color: #16a34a !important; }
+    .badge.bg-warning { background-color: #f59e0b !important; }
+    .badge.bg-danger { background-color: #dc2626 !important; }
+    .badge.bg-info { background-color: #2563eb !important; }
+</style>
+
+@code {
+    private string searchType = "phone"; // Default to phone search
+    private string searchValue = "";
+    private string? selectedCampaignId;
+    private bool isLoading = false;
+    private bool hasSearched = false;
+    private string? errorMessage;
+    private string activeTab = "timeline";
+    private Guid? expandedLeadId;
+
+    private Customer360Dto? customerData;
+    private List<CampaignDropdownDto>? campaigns;
+
+    private string GetSearchLabel() => searchType == "phone" ? "Phone Number" : "Email Address";
+    private string GetSearchIcon() => searchType == "phone" ? "bi-telephone" : "bi-envelope";
+    private string GetSearchPlaceholder() => searchType == "phone" ? "Enter phone number" : "Enter email address";
+
+    private void SetActiveTab(string tab)
+    {
+        activeTab = tab;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCampaigns();
+    }
+
+    private async Task LoadCampaigns()
+    {
+        try
+        {
+            var response = await ApiService.GetAsync<ApiResponse<List<CampaignDropdownDto>>>("customer360/campaigns");
+            if (response?.Success == true)
+            {
+                campaigns = response.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading campaigns: {ex.Message}");
+        }
+    }
+
+    private async Task HandleKeyPress(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SearchCustomer();
+        }
+    }
+
+    private async Task SearchCustomer()
+    {
+        if (string.IsNullOrWhiteSpace(searchValue))
+        {
+            errorMessage = $"Please enter a {GetSearchLabel().ToLower()} to search.";
+            return;
+        }
+
+        isLoading = true;
+        hasSearched = true;
+        errorMessage = null;
+        customerData = null;
+
+        try
+        {
+            var queryParams = new List<string>();
+            
+            // Add search parameter based on selected type
+            if (searchType == "phone")
+                queryParams.Add($"phone={Uri.EscapeDataString(searchValue)}");
+            else
+                queryParams.Add($"email={Uri.EscapeDataString(searchValue)}");
+            
+            if (!string.IsNullOrWhiteSpace(selectedCampaignId))
+                queryParams.Add($"campaignId={selectedCampaignId}");
+
+            var url = $"customer360/search?{string.Join("&", queryParams)}";
+            var response = await ApiService.GetAsync<ApiResponse<Customer360Dto>>(url);
+
+            if (response?.Success == true)
+            {
+                customerData = response.Data;
+            }
+            else
+            {
+                errorMessage = response?.Message ?? "Failed to search customer data.";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error searching: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleLeadDetails(Guid leadId)
+    {
+        expandedLeadId = expandedLeadId == leadId ? null : leadId;
+    }
+
+    private string FormatFieldName(string fieldName)
+    {
+        // Convert snake_case or camelCase to Title Case
+        var result = System.Text.RegularExpressions.Regex.Replace(fieldName, "([a-z])([A-Z])", "$1 $2");
+        result = result.Replace("_", " ");
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result.ToLower());
+    }
+
+    private string MaskFieldValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return value ?? "";
+
+        // Check if field contains email or phone data and mask it
+        if (PiiMaskingHelper.IsEmailField(fieldName))
+            return PiiMaskingHelper.MaskEmail(value);
+        
+        if (PiiMaskingHelper.IsPhoneField(fieldName))
+            return PiiMaskingHelper.MaskPhone(value);
+
+        return value;
+    }
+
+    private string GetActivityMarkerClass(string type) => type.ToLower() switch
+    {
+        "disposition" => "disposition",
+        "email" => "email",
+        "call" or "voice" => "call",
+        "sms" => "sms",
+        _ => "default"
+    };
+
+    private string GetActivityIcon(string type) => type.ToLower() switch
+    {
+        "disposition" => "bi-chat-dots",
+        "email" => "bi-envelope",
+        "call" or "voice" => "bi-telephone",
+        "sms" => "bi-chat-left-text",
+        _ => "bi-activity"
+    };
+
+    private string GetActivityBadgeClass(string type) => type.ToLower() switch
+    {
+        "disposition" => "bg-primary",
+        "email" => "bg-info",
+        "call" or "voice" => "bg-success",
+        "sms" => "bg-warning",
+        _ => "bg-secondary"
+    };
+
+    private string GetStatusBadgeClass(int status) => status switch
+    {
+        0 => "bg-primary",      // New
+        1 => "bg-info",         // InProgress
+        2 => "bg-warning",      // Pending
+        3 => "bg-secondary",    // Disposed
+        4 => "bg-success",      // Completed
+        _ => "bg-secondary"
+    };
+
+    private string GetStatusText(int status) => status switch
+    {
+        0 => "New",
+        1 => "In Progress",
+        2 => "Pending",
+        3 => "Disposed",
+        4 => "Completed",
+        5 => "Callback Scheduled",
+        6 => "Do Not Call",
+        7 => "Invalid",
+        _ => "Unknown"
+    };
+
+    private string GetEmailStatusText(int status) => status switch
+    {
+        0 => "Not Sent",
+        1 => "Sent",
+        2 => "Delivered",
+        3 => "Opened",
+        4 => "Clicked",
+        5 => "Bounced",
+        6 => "Failed",
+        _ => "Unknown"
+    };
+
+    private string GetCallStatusText(int status) => status switch
+    {
+        0 => "Not Called",
+        1 => "Called",
+        2 => "Connected",
+        3 => "Busy",
+        4 => "No Answer",
+        5 => "Voicemail",
+        6 => "Failed",
+        7 => "Wrong Number",
+        8 => "Do Not Call",
+        _ => "Unknown"
+    };
+
+    private string GetLogTypeBadgeClass(string logType) => logType.ToLower() switch
+    {
+        "email" => "bg-info",
+        "call" or "voice" => "bg-success",
+        "sms" => "bg-warning",
+        _ => "bg-secondary"
+    };
+
+    private string GetLogStatusBadgeClass(string status) => status switch
+    {
+        "Success" => "bg-success",
+        "Failed" => "bg-danger",
+        "Pending" => "bg-warning",
+        _ => "bg-secondary"
+    };
+
+    // DTOs for API response
+    public class ApiResponse<T>
+    {
+        public bool Success { get; set; }
+        public string? Message { get; set; }
+        public T? Data { get; set; }
+    }
+
+    public class Customer360Dto
+    {
+        public string? SearchPhone { get; set; }
+        public string? SearchEmail { get; set; }
+        public List<Customer360LeadDto> MatchedLeads { get; set; } = new();
+        public List<Customer360DispositionDto> AllDispositions { get; set; } = new();
+        public List<Customer360LogDto> AllSchedulerLogs { get; set; } = new();
+        public List<Customer360ActivityDto> ActivityTimeline { get; set; } = new();
+    }
+
+    public class Customer360LeadDto
+    {
+        public Guid Id { get; set; }
+        public Guid CampaignId { get; set; }
+        public string CampaignName { get; set; } = string.Empty;
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
+        public string? Phone { get; set; }
+        public string? Email { get; set; }
+        public int Status { get; set; }
+        public int EmailStatus { get; set; }
+        public int CallStatus { get; set; }
+        public int EmailAttempts { get; set; }
+        public int CallAttempts { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public Dictionary<string, object?>? ParsedData { get; set; }
+    }
+
+    public class Customer360DispositionDto
+    {
+        public Guid Id { get; set; }
+        public Guid LeadId { get; set; }
+        public Guid CampaignId { get; set; }
+        public string CampaignName { get; set; } = string.Empty;
+        public string DispositionCode { get; set; } = string.Empty;
+        public string? SubDispositionCode { get; set; }
+        public string? Comments { get; set; }
+        public DateTime? CallbackDateTime { get; set; }
+        public string? DisposedByName { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class Customer360LogDto
+    {
+        public Guid Id { get; set; }
+        public Guid? LeadId { get; set; }
+        public Guid CampaignId { get; set; }
+        public string CampaignName { get; set; } = string.Empty;
+        public string LogType { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public string? Message { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+
+    public class Customer360ActivityDto
+    {
+        public string Type { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string? Details { get; set; }
+        public string CampaignName { get; set; } = string.Empty;
+        public string? PerformedBy { get; set; }
+        public DateTime Timestamp { get; set; }
+    }
+
+    public class CampaignDropdownDto
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}

@@ -1,0 +1,426 @@
+@page "/campaigns/{CampaignId:guid}/templates"
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Email Templates - Campaign Manager</PageTitle>
+
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <button class="btn btn-link text-decoration-none p-0 me-2" @onclick="GoBack">
+                <i class="bi bi-arrow-left"></i>
+            </button>
+            <h4 class="d-inline mb-0"><i class="bi bi-envelope me-2"></i>Email Templates</h4>
+        </div>
+        <button class="btn btn-primary" @onclick="ShowCreateModal">
+            <i class="bi bi-plus-lg me-1"></i> New Template
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            @successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @if (templates != null && templates.Any())
+            {
+                @foreach (var template in templates)
+                {
+                    <div class="col-md-6 col-lg-4">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+                                <h6 class="mb-0">
+                                    @if (template.IsDefault)
+                                    {
+                                        <i class="bi bi-star-fill text-warning me-1"></i>
+                                    }
+                                    @template.Name
+                                </h6>
+                                <span class="badge @(template.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(template.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-2">
+                                    <small class="text-muted">Subject:</small>
+                                    <div class="text-truncate">@template.Subject</div>
+                                </div>
+                                <div class="mb-2">
+                                    <small class="text-muted">Preview:</small>
+                                    <div class="small text-muted border rounded p-2" style="max-height: 80px; overflow: hidden;">
+                                        @((MarkupString)GetBodyPreview(template.Body))
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-footer bg-transparent border-0">
+                                <div class="btn-group btn-group-sm w-100">
+                                    <button class="btn btn-outline-primary" @onclick="() => EditTemplate(template)">
+                                        <i class="bi bi-pencil"></i> Edit
+                                    </button>
+                                    <button class="btn btn-outline-info" @onclick="() => PreviewTemplate(template)">
+                                        <i class="bi bi-eye"></i> Preview
+                                    </button>
+                                    @if (!template.IsDefault)
+                                    {
+                                        <button class="btn btn-outline-warning" @onclick="() => SetDefault(template)">
+                                            <i class="bi bi-star"></i> Default
+                                        </button>
+                                    }
+                                    <button class="btn btn-outline-danger" @onclick="() => DeleteTemplate(template.Id)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body text-center py-5">
+                            <i class="bi bi-envelope fs-1 text-muted mb-3 d-block"></i>
+                            <h5>No Email Templates</h5>
+                            <p class="text-muted">Create templates that agents can use to send emails to leads.</p>
+                            <button class="btn btn-primary" @onclick="ShowCreateModal">
+                                <i class="bi bi-plus-lg me-1"></i> Create Template
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@* Create/Edit Template Modal *@
+@if (showModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEditing ? "Edit Template" : "Create Template")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-8">
+                            <div class="mb-3">
+                                <label class="form-label">Template Name *</label>
+                                <input type="text" class="form-control" @bind="editTemplate.Name" placeholder="e.g., Welcome Email" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Subject Line *</label>
+                                <input type="text" class="form-control" @bind="editTemplate.Subject" placeholder="e.g., Welcome to {{CompanyName}}" />
+                                <small class="text-muted">Use {{FieldName}} for dynamic fields</small>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email Body (HTML)</label>
+                                <div class="input-group mb-2">
+                                    <input type="text" class="form-control" @bind="aiContext" 
+                                           placeholder="Describe your email purpose (e.g., 'follow-up reminder', 'promotional offer')..." />
+                                    <button class="btn btn-outline-info" type="button" @onclick="GenerateWithAI" disabled="@isGeneratingAI">
+                                        @if (isGeneratingAI)
+                                        {
+                                            <span class="spinner-border spinner-border-sm me-1"></span>
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-magic me-1"></i>
+                                        }
+                                        Generate with AI
+                                    </button>
+                                </div>
+                                <textarea class="form-control font-monospace" rows="15" @bind="editTemplate.Body" 
+                                          placeholder="<html><body>Hello {{Name}},...</body></html>"></textarea>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" @bind="editTemplate.IsDefault" id="isDefault">
+                                        <label class="form-check-label" for="isDefault">Set as default template</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" @bind="editTemplate.IsActive" id="isActive">
+                                        <label class="form-check-label" for="isActive">Template is active</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="card bg-light border-0">
+                                <div class="card-header bg-transparent">
+                                    <h6 class="mb-0"><i class="bi bi-braces me-2"></i>Available Fields</h6>
+                                </div>
+                                <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+                                    <p class="small text-muted">Click to insert field placeholder:</p>
+                                    @if (campaignFields != null)
+                                    {
+                                        @foreach (var field in campaignFields)
+                                        {
+                                            <button class="btn btn-sm btn-outline-secondary mb-1 me-1" 
+                                                    @onclick="() => InsertField(field.FieldName)">
+                                                {{@field.FieldName}}
+                                            </button>
+                                        }
+                                    }
+                                    <hr />
+                                    <p class="small text-muted">System fields:</p>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("LeadId"))">LeadId</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CampaignName"))">CampaignName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CurrentDate"))">CurrentDate</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Today"))">Today</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CurrentTime"))">CurrentTime</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("DayOfWeek"))">DayOfWeek</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Month"))">Month</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("Year"))">Year</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("CompanyName"))">CompanyName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("AgentName"))">AgentName</button>
+                                    <button class="btn btn-sm btn-outline-primary mb-1 me-1" @onclick="@(() => InsertField("UnsubscribeLink"))">UnsubscribeLink</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveTemplate">
+                        <i class="bi bi-check-lg me-1"></i> Save Template
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Preview Modal *@
+@if (showPreview && previewTemplate != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Preview: @previewTemplate.Name</h5>
+                    <button type="button" class="btn-close" @onclick="() => showPreview = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <strong>Subject:</strong> @previewTemplate.Subject
+                    </div>
+                    <div class="border rounded p-3">
+                        @((MarkupString)previewTemplate.Body)
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => showPreview = false">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid CampaignId { get; set; }
+    
+    private List<EmailTemplateDto>? templates;
+    private List<CampaignFieldDto>? campaignFields;
+    private bool isLoading = true;
+    private bool showModal = false;
+    private bool showPreview = false;
+    private bool isEditing = false;
+    private bool isGeneratingAI = false;
+    private string aiContext = "";
+    private EmailTemplateDto editTemplate = new();
+    private EmailTemplateDto? previewTemplate;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTemplates();
+        await LoadFields();
+    }
+
+    private async Task LoadTemplates()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await ApiService.GetAsync<ApiResponse<List<EmailTemplateDto>>>($"campaigns/{CampaignId}/templates");
+            templates = result?.Data;
+        }
+        catch { }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadFields()
+    {
+        try
+        {
+            var result = await ApiService.GetAsync<ApiResponse<List<CampaignFieldDto>>>($"campaigns/{CampaignId}/fields");
+            campaignFields = result?.Data;
+        }
+        catch { }
+    }
+
+    private void ShowCreateModal()
+    {
+        editTemplate = new EmailTemplateDto
+        {
+            CampaignId = CampaignId,
+            IsActive = true,
+            Body = "<html>\n<body>\n<p>Hello {{Name}},</p>\n<p>Your message here...</p>\n<p>Best regards</p>\n</body>\n</html>"
+        };
+        isEditing = false;
+        showModal = true;
+    }
+
+    private void EditTemplate(EmailTemplateDto template)
+    {
+        editTemplate = new EmailTemplateDto
+        {
+            Id = template.Id,
+            CampaignId = template.CampaignId,
+            Name = template.Name,
+            Subject = template.Subject,
+            Body = template.Body,
+            IsDefault = template.IsDefault,
+            IsActive = template.IsActive
+        };
+        isEditing = true;
+        showModal = true;
+    }
+
+    private void PreviewTemplate(EmailTemplateDto template)
+    {
+        previewTemplate = template;
+        showPreview = true;
+    }
+
+    private void CloseModal() => showModal = false;
+
+    private void InsertField(string fieldName)
+    {
+        editTemplate.Body += $"{{{{{fieldName}}}}}";
+    }
+
+    private async Task GenerateWithAI()
+    {
+        if (string.IsNullOrWhiteSpace(aiContext))
+        {
+            successMessage = "Please enter a description of your email purpose.";
+            return;
+        }
+
+        isGeneratingAI = true;
+        StateHasChanged();
+
+        try
+        {
+            var availableFields = campaignFields?.Select(f => f.FieldName).ToList() ?? new List<string>();
+            availableFields.AddRange(new[] { "LeadId", "CampaignName", "CurrentDate", "Today", "CompanyName", "AgentName", "CurrentTime", "DayOfWeek", "Month", "Year" });
+
+            var response = await ApiService.PostAsync<System.Text.Json.JsonElement>("ai/generate-email-template", new
+            {
+                context = aiContext,
+                availableFields = availableFields
+            });
+
+            if (response.ValueKind != System.Text.Json.JsonValueKind.Undefined)
+            {
+                if (response.TryGetProperty("data", out var data))
+                {
+                    if (data.TryGetProperty("subject", out var subject))
+                        editTemplate.Subject = subject.GetString() ?? "";
+                    if (data.TryGetProperty("body", out var body))
+                        editTemplate.Body = body.GetString() ?? "";
+                }
+                
+                successMessage = "AI generated template applied!";
+            }
+        }
+        catch (Exception ex)
+        {
+            successMessage = $"AI generation failed: {ex.Message}";
+        }
+        finally
+        {
+            isGeneratingAI = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SaveTemplate()
+    {
+        try
+        {
+            if (isEditing)
+            {
+                await ApiService.PutAsync<ApiResponse<EmailTemplateDto>>($"campaigns/{CampaignId}/templates/{editTemplate.Id}", editTemplate);
+                successMessage = "Template updated successfully!";
+            }
+            else
+            {
+                await ApiService.PostAsync<ApiResponse<EmailTemplateDto>>($"campaigns/{CampaignId}/templates", editTemplate);
+                successMessage = "Template created successfully!";
+            }
+            showModal = false;
+            await LoadTemplates();
+        }
+        catch { }
+    }
+
+    private async Task SetDefault(EmailTemplateDto template)
+    {
+        await ApiService.PostAsync<ApiResponse<object>>($"campaigns/{CampaignId}/templates/{template.Id}/set-default", null);
+        await LoadTemplates();
+        successMessage = $"'{template.Name}' is now the default template.";
+    }
+
+    private async Task DeleteTemplate(Guid id)
+    {
+        await ApiService.DeleteAsync($"campaigns/{CampaignId}/templates/{id}");
+        await LoadTemplates();
+        successMessage = "Template deleted.";
+    }
+
+    private void GoBack() => Navigation.NavigateTo($"/campaigns/{CampaignId}");
+
+    private string GetBodyPreview(string body)
+    {
+        if (string.IsNullOrEmpty(body)) return "";
+        // Strip HTML tags for preview
+        var text = System.Text.RegularExpressions.Regex.Replace(body, "<[^>]*>", " ");
+        return text.Length > 100 ? text.Substring(0, 100) + "..." : text;
+    }
+
+    public class EmailTemplateDto
+    {
+        public Guid Id { get; set; }
+        public Guid CampaignId { get; set; }
+        public string Name { get; set; } = "";
+        public string Subject { get; set; } = "";
+        public string Body { get; set; } = "";
+        public bool IsDefault { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

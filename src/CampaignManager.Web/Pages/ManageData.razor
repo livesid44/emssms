@@ -1,0 +1,338 @@
+@page "/data-upload"
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+
+<PageTitle>Manage Data - Campaign Manager</PageTitle>
+
+<div class="container">
+    <section>
+        <div class="row pb-4">
+            <div class="col-lg-6">
+                <h3 class="sub-heading22">Manage Campaign Data</h3>
+            </div>
+            <div class="col-lg-6 d-flex justify-content-end">
+                <button class="btn btn-primary" @onclick="RefreshData">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 15 15" fill="none">
+                        <path d="M7.5 1.25C4.05 1.25 1.25 4.05 1.25 7.5C1.25 10.95 4.05 13.75 7.5 13.75C10.95 13.75 13.75 10.95 13.75 7.5" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                    &nbsp; Refresh
+                </button>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(successMessage))
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle me-2"></i>@successMessage
+                <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="bi bi-exclamation-circle me-2"></i>@errorMessage
+                <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+            </div>
+        }
+
+        @if (isLoading)
+        {
+            <div class="d-flex justify-content-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else if (campaigns != null && campaigns.Any())
+        {
+            <div class="main-sec">
+                <p class="secondarytextcolor mb-4">Select a campaign to upload data or view its leads.</p>
+                
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Campaign Name</th>
+                                <th class="text-center">Channels</th>
+                                <th class="text-center">Fields</th>
+                                <th class="text-center">Total Leads</th>
+                                <th class="text-center">Status</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var campaign in campaigns)
+                            {
+                                <tr>
+                                    <td class="fw-semibold">@campaign.Name</td>
+                                    <td class="text-center">@GetChannelsDisplay(campaign.Channels)</td>
+                                    <td class="text-center">@campaign.Fields.Count</td>
+                                    <td class="text-center">@campaign.LeadCount</td>
+                                    <td class="text-center">
+                                        <span class="badge @GetStatusBadgeClass(campaign.Status)">@campaign.Status</span>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-primary" @onclick="() => GoToUpload(campaign.Id)">
+                                                Upload Data
+                                            </button>
+                                            <button class="btn btn-outline-secondary" @onclick="() => ViewLeads(campaign.Id)">
+                                                View Leads
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="main-sec">
+                <div class="text-center py-5">
+                    <img src="./images/managedata.svg" alt="No campaigns" width="64" class="mb-3 opacity-50">
+                    <h5>No Campaigns Found</h5>
+                    <p class="secondarytextcolor">Create a campaign first to upload data.</p>
+                    <a href="campaigns" class="btn btn-primary mt-3">Go to Campaigns</a>
+                </div>
+            </div>
+        }
+    </section>
+</div>
+
+@* View Leads Modal *@
+@if (showLeadsModal && selectedCampaign != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Leads for @selectedCampaign.Name</h5>
+                    <button type="button" class="btn-close" @onclick="CloseLeadsModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (isLoadingLeads)
+                    {
+                        <div class="d-flex justify-content-center py-3">
+                            <div class="spinner-border text-primary" role="status"></div>
+                        </div>
+                    }
+                    else if (leads != null && leads.Any())
+                    {
+                        <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                            <table class="table table-sm">
+                                <thead class="table-light sticky-top">
+                                    <tr>
+                                        <th>#</th>
+                                        @foreach (var field in selectedCampaign.Fields.OrderBy(f => f.DisplayOrder))
+                                        {
+                                            <th>@field.DisplayName</th>
+                                        }
+                                        <th>Email Status</th>
+                                        <th>Call Status</th>
+                                        <th>Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @{ int rowNum = 1; }
+                                    @foreach (var lead in leads)
+                                    {
+                                        var fieldData = GetLeadFieldData(lead);
+                                        <tr>
+                                            <td>@rowNum</td>
+                                            @foreach (var field in selectedCampaign.Fields.OrderBy(f => f.DisplayOrder))
+                                            {
+                                                <td>@MaskFieldValue(field.FieldName, GetFieldValue(fieldData, field.FieldName))</td>
+                                            }
+                                            <td><span class="badge @GetEmailStatusBadge(lead.EmailStatus)">@lead.EmailStatus</span></td>
+                                            <td><span class="badge @GetCallStatusBadge(lead.CallStatus)">@lead.CallStatus</span></td>
+                                            <td>@lead.CreatedAt.ToString("MM/dd HH:mm")</td>
+                                        </tr>
+                                        rowNum++;
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="text-muted mt-2">Showing @leads.Count leads</p>
+                    }
+                    else
+                    {
+                        <p class="text-center text-muted py-3">No leads found for this campaign.</p>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseLeadsModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<CampaignDto>? campaigns;
+    private bool isLoading = true;
+    private string? successMessage;
+    private string? errorMessage;
+    
+    private bool showLeadsModal = false;
+    private CampaignDto? selectedCampaign;
+    private List<LeadDto>? leads;
+    private bool isLoadingLeads = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCampaigns();
+    }
+
+    private async Task LoadCampaigns()
+    {
+        isLoading = true;
+        try
+        {
+            var result = await ApiService.GetAsync<PagedResult<CampaignDto>>("campaigns?pageSize=100");
+            campaigns = result?.Items ?? new List<CampaignDto>();
+        }
+        catch
+        {
+            campaigns = new List<CampaignDto>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task RefreshData()
+    {
+        await LoadCampaigns();
+    }
+
+    private void ClearMessages()
+    {
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private void GoToUpload(Guid campaignId)
+    {
+        Navigation.NavigateTo($"/campaigns/{campaignId}/upload");
+    }
+
+    private async Task ViewLeads(Guid campaignId)
+    {
+        selectedCampaign = campaigns?.FirstOrDefault(c => c.Id == campaignId);
+        if (selectedCampaign == null) return;
+        
+        showLeadsModal = true;
+        isLoadingLeads = true;
+        leads = null;
+        
+        try
+        {
+            var result = await ApiService.GetAsync<PagedResult<LeadDto>>($"campaigns/{campaignId}/leads?pageSize=100");
+            leads = result?.Items ?? new List<LeadDto>();
+        }
+        catch
+        {
+            leads = new List<LeadDto>();
+        }
+        finally
+        {
+            isLoadingLeads = false;
+        }
+    }
+
+    private void CloseLeadsModal()
+    {
+        showLeadsModal = false;
+        selectedCampaign = null;
+        leads = null;
+    }
+
+    private string GetFieldValue(Dictionary<string, object?>? fieldData, string fieldName)
+    {
+        if (fieldData == null) return "-";
+        return fieldData.TryGetValue(fieldName, out var value) ? value?.ToString() ?? "-" : "-";
+    }
+
+    private string MaskFieldValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value == "-")
+            return value ?? "-";
+
+        // Use field name to detect if masking is needed
+        if (PiiMaskingHelper.IsEmailField(fieldName))
+            return PiiMaskingHelper.MaskEmail(value);
+        
+        if (PiiMaskingHelper.IsPhoneField(fieldName))
+            return PiiMaskingHelper.MaskPhone(value);
+
+        return value;
+    }
+
+    private Dictionary<string, object?>? GetLeadFieldData(LeadDto lead)
+    {
+        // Use ParsedData if available, otherwise try to parse Data
+        if (lead.ParsedData != null)
+            return lead.ParsedData;
+        
+        if (string.IsNullOrEmpty(lead.Data))
+            return null;
+            
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(lead.Data);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private string GetChannelsDisplay(ChannelType channels)
+    {
+        var channelList = new List<string>();
+        if ((channels & ChannelType.Email) == ChannelType.Email) channelList.Add("Email");
+        if ((channels & ChannelType.Call) == ChannelType.Call) channelList.Add("Call");
+        if ((channels & ChannelType.VoiceBot) == ChannelType.VoiceBot) channelList.Add("VoiceBot");
+        if ((channels & ChannelType.WhatsApp) == ChannelType.WhatsApp) channelList.Add("WhatsApp");
+        if ((channels & ChannelType.SMS) == ChannelType.SMS) channelList.Add("SMS");
+        return channelList.Count > 0 ? string.Join(", ", channelList) : "None";
+    }
+
+    private string GetStatusBadgeClass(CampaignStatus status) => status switch
+    {
+        CampaignStatus.Draft => "bg-secondary",
+        CampaignStatus.Active => "bg-success",
+        CampaignStatus.Paused => "bg-warning",
+        CampaignStatus.Completed => "bg-info",
+        CampaignStatus.Archived => "bg-dark",
+        _ => "bg-secondary"
+    };
+
+    private string GetEmailStatusBadge(LeadEmailStatus status) => status switch
+    {
+        LeadEmailStatus.Pending => "bg-secondary",
+        LeadEmailStatus.Sent => "bg-success",
+        LeadEmailStatus.Failed => "bg-danger",
+        LeadEmailStatus.Bounced => "bg-warning",
+        _ => "bg-secondary"
+    };
+
+    private string GetCallStatusBadge(LeadCallStatus status) => status switch
+    {
+        LeadCallStatus.Pending => "bg-secondary",
+        LeadCallStatus.Dialed => "bg-info",
+        LeadCallStatus.Connected => "bg-primary",
+        LeadCallStatus.RightPartyContact => "bg-success",
+        LeadCallStatus.NoAnswer => "bg-warning",
+        LeadCallStatus.Busy => "bg-warning",
+        LeadCallStatus.Voicemail => "bg-secondary",
+        LeadCallStatus.Failed => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

@@ -1,0 +1,263 @@
+@page "/campaigns/{CampaignId:guid}/upload"
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Upload Data - Campaign Manager</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Upload Campaign Data</h1>
+    <button class="btn btn-outline-secondary" @onclick="GoBack">Back to Campaign</button>
+</div>
+
+@if (campaign != null)
+{
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Campaign: @campaign.Name</h5>
+                    <span class="badge @GetChannelsBadge()">@GetChannelsDisplay()</span>
+                </div>
+                <div class="card-body">
+                    <p><strong>Fields:</strong></p>
+                    @if (campaign.Fields.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Field Name</th>
+                                        <th>Type</th>
+                                        <th>Required</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var field in campaign.Fields.OrderBy(f => f.DisplayOrder))
+                                    {
+                                        <tr>
+                                            <td>@field.FieldName <small class="text-muted">(@field.DisplayName)</small></td>
+                                            <td><span class="badge bg-secondary">@field.FieldType</span></td>
+                                            <td>@(field.IsRequired ? "✓" : "-")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warning">
+                            <i class="bi bi-exclamation-triangle me-2"></i>
+                            No fields defined. Please define fields in campaign design first.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="bi bi-upload me-2"></i>Upload Excel/CSV</h5>
+                </div>
+                <div class="card-body">
+                    @if (campaign.Fields.Any())
+                    {
+                        <div class="mb-3 p-3 bg-light rounded">
+                            <p class="mb-2"><strong>Step 1:</strong> Download the template with correct headers</p>
+                            <button class="btn btn-outline-primary" @onclick="DownloadTemplate">
+                                <i class="bi bi-download me-2"></i>Download Excel Template
+                            </button>
+                        </div>
+                        
+                        <div class="mb-3 p-3 bg-light rounded">
+                            <p class="mb-2"><strong>Step 2:</strong> Fill in your data and upload</p>
+                            <InputFile class="form-control mb-2" OnChange="HandleFileUpload" accept=".xlsx,.csv" />
+                            <button class="btn btn-success" disabled="@(!fileSelected || isUploading)" @onclick="ProcessUpload">
+                                @if (isUploading)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2"></span>
+                                    <span>Uploading...</span>
+                                }
+                                else
+                                {
+                                    <i class="bi bi-cloud-upload me-2"></i>
+                                    <span>Upload Data</span>
+                                }
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">Define campaign fields first to enable data upload.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0"><i class="bi bi-code-slash me-2"></i>API Push (for developers)</h5>
+                </div>
+                <div class="card-body">
+                    <p><strong>Single Lead Endpoint:</strong></p>
+                    <code class="d-block mb-2 p-2 bg-dark text-light rounded">POST /api/campaigns/@CampaignId/leads</code>
+                    
+                    <p class="mt-3"><strong>Bulk Upload Endpoint:</strong></p>
+                    <code class="d-block mb-2 p-2 bg-dark text-light rounded">POST /api/campaigns/@CampaignId/leads/bulk</code>
+                    
+                    <details class="mt-3">
+                        <summary class="text-primary cursor-pointer">View sample request body</summary>
+                        <pre class="bg-light p-2 mt-2 rounded"><code>{
+  "leads": [
+    {
+@foreach (var field in campaign.Fields.Take(3))
+{
+      @($"      \"{field.FieldName}\": \"value\",")<br />
+}
+    }
+  ]
+}</code></pre>
+                    </details>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(uploadMessage))
+    {
+        <div class="alert @(uploadSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show mt-3" role="alert">
+            <i class="bi @(uploadSuccess ? "bi-check-circle" : "bi-exclamation-circle") me-2"></i>
+            @uploadMessage
+            <button type="button" class="btn-close" @onclick="() => uploadMessage = null"></button>
+        </div>
+    }
+}
+else
+{
+    <div class="d-flex justify-content-center py-5">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid CampaignId { get; set; }
+
+    private CampaignDto? campaign;
+    private bool fileSelected = false;
+    private bool isUploading = false;
+    private string? uploadMessage;
+    private bool uploadSuccess = false;
+    private IBrowserFile? selectedFile;
+
+    protected override async Task OnInitializedAsync()
+    {
+        campaign = await ApiService.GetAsync<CampaignDto>($"campaigns/{CampaignId}");
+    }
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            // Download template via API service and trigger browser download
+            var apiBaseUrl = ApiService.GetBaseUrl();
+            var url = $"{apiBaseUrl}/campaigns/{CampaignId}/template";
+            await JS.InvokeVoidAsync("open", url, "_blank");
+        }
+        catch (Exception ex)
+        {
+            uploadMessage = $"Error downloading template: {ex.Message}";
+            uploadSuccess = false;
+        }
+    }
+
+    private string GetChannelsDisplay()
+    {
+        if (campaign == null) return "None";
+        var channels = new List<string>();
+        if ((campaign.Channels & ChannelType.Email) == ChannelType.Email) channels.Add("Email");
+        if ((campaign.Channels & ChannelType.Call) == ChannelType.Call) channels.Add("Call");
+        return channels.Count > 0 ? string.Join(" + ", channels) : "None";
+    }
+
+    private string GetChannelsBadge()
+    {
+        if (campaign == null) return "bg-secondary";
+        if ((campaign.Channels & ChannelType.Email) == ChannelType.Email && 
+            (campaign.Channels & ChannelType.Call) == ChannelType.Call)
+            return "bg-info";
+        if ((campaign.Channels & ChannelType.Email) == ChannelType.Email)
+            return "bg-primary";
+        if ((campaign.Channels & ChannelType.Call) == ChannelType.Call)
+            return "bg-success";
+        return "bg-secondary";
+    }
+
+    private void HandleFileUpload(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        fileSelected = selectedFile != null;
+    }
+
+    private async Task ProcessUpload()
+    {
+        if (selectedFile == null) return;
+
+        isUploading = true;
+        uploadMessage = null;
+
+        try
+        {
+            // Upload the file to the server for processing
+            using var content = new MultipartFormDataContent();
+            using var stream = selectedFile.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB max
+            using var memoryStream = new MemoryStream();
+            await stream.CopyToAsync(memoryStream);
+            memoryStream.Position = 0;
+            
+            var fileContent = new ByteArrayContent(memoryStream.ToArray());
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            content.Add(fileContent, "file", selectedFile.Name);
+
+            var result = await ApiService.PostFormAsync<BulkLeadUploadResult>($"campaigns/{CampaignId}/leads/upload", content);
+
+            if (result != null && result.SuccessCount > 0)
+            {
+                uploadSuccess = true;
+                uploadMessage = $"Successfully uploaded {result.SuccessCount} of {result.TotalCount} leads.";
+                if (result.Errors.Any())
+                {
+                    uploadMessage += $" Errors: {string.Join(", ", result.Errors)}";
+                }
+            }
+            else if (result != null && result.Errors.Any())
+            {
+                uploadSuccess = false;
+                uploadMessage = $"Upload failed: {string.Join(", ", result.Errors)}";
+            }
+            else
+            {
+                uploadSuccess = false;
+                uploadMessage = "Upload failed. Please try again.";
+            }
+        }
+        catch (Exception ex)
+        {
+            uploadSuccess = false;
+            uploadMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isUploading = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo($"/campaigns/{CampaignId}/design");
+    }
+}

@@ -1,0 +1,287 @@
+@inject NavigationManager Navigation
+
+<nav class="slim-nav">
+    <AuthorizeView Roles="SubAdmin,Supervisor,Agent">
+        <NavLink class="nav-icon" href="" Match="NavLinkMatch.All" title="Dashboard">
+            <i class="bi bi-house-door-fill"></i>
+            <span class="nav-tooltip">Dashboard</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin">
+        <NavLink class="nav-icon" href="" Match="NavLinkMatch.All" title="System Dashboard">
+            <i class="bi bi-speedometer2"></i>
+            <span class="nav-tooltip">System Dashboard</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin">
+        <NavLink class="nav-icon" href="projects" title="Projects">
+            <i class="bi bi-building"></i>
+            <span class="nav-tooltip">Projects</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin">
+        <NavLink class="nav-icon" href="settings" title="Settings">
+            <i class="bi bi-gear-fill"></i>
+            <span class="nav-tooltip">Settings</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin">
+        <NavLink class="nav-icon" href="audit-logs" title="Audit Logs">
+            <i class="bi bi-journal-text"></i>
+            <span class="nav-tooltip">Audit Logs</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin">
+        <NavLink class="nav-icon" href="users" title="Users">
+            <i class="bi bi-people-fill"></i>
+            <span class="nav-tooltip">Users</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin,Supervisor">
+        <div class="nav-icon-group">
+            <div class="nav-icon has-submenu" title="Manage Campaign">
+                <i class="bi bi-megaphone-fill"></i>
+                <span class="nav-tooltip">Campaigns</span>
+            </div>
+            <div class="nav-submenu">
+                <NavLink class="submenu-item" href="campaigns">
+                    <i class="bi bi-list-ul"></i>
+                    <span>All Campaigns</span>
+                </NavLink>
+                <NavLink class="submenu-item" href="scheduler">
+                    <i class="bi bi-calendar-check"></i>
+                    <span>Scheduler</span>
+                </NavLink>
+                <NavLink class="submenu-item" href="data-upload">
+                    <i class="bi bi-cloud-upload"></i>
+                    <span>Manage Data</span>
+                </NavLink>
+            </div>
+        </div>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin,Supervisor">
+        <NavLink class="nav-icon" href="reports" title="Reports">
+            <i class="bi bi-graph-up"></i>
+            <span class="nav-tooltip">Reports</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Agent">
+        <NavLink class="nav-icon" href="agent" title="Agent UI">
+            <i class="bi bi-headset"></i>
+            <span class="nav-tooltip">Agent UI</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Supervisor">
+        <NavLink class="nav-icon" href="supervisor" title="Supervisor">
+            <i class="bi bi-person-badge"></i>
+            <span class="nav-tooltip">Supervisor</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin">
+        <NavLink class="nav-icon" href="settings" title="Settings">
+            <i class="bi bi-gear-fill"></i>
+            <span class="nav-tooltip">Settings</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin">
+        <NavLink class="nav-icon" href="dnc" title="DNC Management">
+            <i class="bi bi-shield-x"></i>
+            <span class="nav-tooltip">DNC List</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin">
+        <NavLink class="nav-icon" href="audit-logs" title="Audit Logs">
+            <i class="bi bi-journal-text"></i>
+            <span class="nav-tooltip">Audit Logs</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SubAdmin,Supervisor">
+        <NavLink class="nav-icon" href="customer-360" title="Customer 360">
+            <i class="bi bi-person-lines-fill"></i>
+            <span class="nav-tooltip">Customer 360</span>
+        </NavLink>
+    </AuthorizeView>
+</nav>
+
+<style>
+    .slim-nav {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 15px 0;
+        gap: 5px;
+    }
+
+    .nav-icon {
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 10px;
+        color: var(--text-sidebar);
+        text-decoration: none;
+        transition: all 0.2s ease;
+        position: relative;
+        cursor: pointer;
+    }
+
+    .nav-icon i {
+        font-size: 20px;
+    }
+
+    .nav-icon:hover {
+        background: rgba(95, 70, 248, 0.15);
+        color: #5F46F8;
+    }
+
+    .nav-icon.active {
+        background: var(--primary-color);
+        color: white;
+    }
+
+    /* Tooltip on hover */
+    .nav-tooltip {
+        position: absolute;
+        left: 100%;
+        margin-left: 15px;
+        padding: 8px 14px;
+        background: #1f2937;
+        color: white;
+        font-size: 13px;
+        font-weight: 500;
+        border-radius: 6px;
+        white-space: nowrap;
+        opacity: 0;
+        visibility: hidden;
+        transition: all 0.2s ease;
+        pointer-events: none;
+        z-index: 1000;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    }
+
+    .nav-tooltip::before {
+        content: '';
+        position: absolute;
+        left: -6px;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 6px solid transparent;
+        border-right-color: #1f2937;
+    }
+
+    .nav-icon:hover .nav-tooltip {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    /* Icon Group with Submenu */
+    .nav-icon-group {
+        position: relative;
+        width: 100%;
+        display: flex;
+        justify-content: center;
+    }
+
+    .nav-icon-group .nav-icon {
+        width: 44px;
+        height: 44px;
+    }
+
+    /* Submenu appears on hover to the right */
+    .nav-submenu {
+        position: absolute;
+        left: 100%;
+        top: 0;
+        margin-left: 10px;
+        background: var(--bg-card);
+        border: 1px solid var(--border-light);
+        border-radius: 8px;
+        padding: 8px;
+        min-width: 180px;
+        opacity: 0;
+        visibility: hidden;
+        transform: translateX(-10px);
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 1001;
+    }
+
+    .nav-icon-group:hover .nav-submenu {
+        opacity: 1;
+        visibility: visible;
+        transform: translateX(0);
+    }
+
+    .nav-icon-group:hover .nav-icon {
+        background: rgba(95, 70, 248, 0.15);
+        color: #5F46F8;
+    }
+
+    /* Hide tooltip when submenu is shown */
+    .nav-icon-group:hover .nav-tooltip {
+        display: none;
+    }
+
+    .submenu-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        color: var(--primary-text);
+        text-decoration: none;
+        border-radius: 6px;
+        font-size: 13px;
+        transition: all 0.2s ease;
+    }
+
+    .submenu-item:hover {
+        background: rgba(95, 70, 248, 0.1);
+        color: #5F46F8;
+    }
+
+    .submenu-item.active {
+        background: rgba(95, 70, 248, 0.15);
+        color: #5F46F8;
+        font-weight: 600;
+    }
+
+    .submenu-item i {
+        font-size: 16px;
+        width: 20px;
+        text-align: center;
+    }
+
+    /* Mobile adjustments */
+    @@media (max-width: 768px) {
+        .nav-icon {
+            width: 38px;
+            height: 38px;
+        }
+
+        .nav-icon i {
+            font-size: 18px;
+        }
+
+        .nav-submenu {
+            min-width: 160px;
+        }
+    }
+</style>
+
+@code {
+    // No toggle needed - submenu appears on hover
+}

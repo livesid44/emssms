@@ -1,0 +1,1470 @@
+@page "/campaigns/{CampaignId:guid}/design"
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
+@inject IApiService ApiService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Design Campaign - Campaign Manager</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>Design Campaign</h1>
+    <div class="d-flex gap-2">
+        <a href="/campaigns/@CampaignId/dispositions" class="btn btn-outline-info">
+            <i class="bi bi-list-check me-1"></i>Manage Dispositions
+        </a>
+        <a href="/campaigns/@CampaignId/script" class="btn btn-outline-warning">
+            <i class="bi bi-file-text me-1"></i>Manage Script
+        </a>
+        <button class="btn btn-outline-secondary" @onclick="GoBack">Back to Campaigns</button>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show position-fixed" role="alert" 
+         style="top: 80px; right: 20px; z-index: 1050; min-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+        <strong><i class="bi bi-check-circle me-2"></i>Success!</strong> @successMessage
+        <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show position-fixed" role="alert"
+         style="top: 80px; right: 20px; z-index: 1050; min-width: 300px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+        <strong><i class="bi bi-exclamation-circle me-2"></i>Error!</strong> @errorMessage
+        <button type="button" class="btn-close" @onclick="ClearMessages"></button>
+    </div>
+}
+
+@if (isLoading)
+{
+    <div class="d-flex justify-content-center">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+    </div>
+}
+else if (campaign != null)
+{
+    <div class="row">
+        <div class="col-12">
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Step 1: Basic Details</h5>
+                    <span class="badge @GetStatusBadgeClass(campaign.Status)">@campaign.Status</span>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <p><strong>Name:</strong> @campaign.Name</p>
+                            <p><strong>Description:</strong> @(campaign.Description ?? "N/A")</p>
+                        </div>
+                        <div class="col-md-6">
+                            <p><strong>Channels:</strong> @GetChannelsDisplay(campaign.Channels)</p>
+                            <p><strong>Created:</strong> @campaign.CreatedAt.ToString("yyyy-MM-dd HH:mm")</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Step 2: Define Input Feed (Fields)</h5>
+                    <button class="btn btn-sm btn-primary" @onclick="ShowAddFieldModal">Add Field</button>
+                </div>
+                <div class="card-body">
+                    @if (campaign.Fields.Any())
+                    {
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Field Name</th>
+                                    <th>Display Name</th>
+                                    <th>Type</th>
+                                    <th>Required</th>
+                                    <th>Channel Use</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var field in campaign.Fields.OrderBy(f => f.DisplayOrder))
+                                {
+                                    <tr>
+                                        <td>@field.FieldName</td>
+                                        <td>@field.DisplayName</td>
+                                        <td>@field.FieldType</td>
+                                        <td>@(field.IsRequired ? "Yes" : "No")</td>
+                                        <td>
+                                            @if (field.UseForEmail)
+                                            {
+                                                <span class="badge bg-primary me-1"><i class="bi bi-envelope"></i> Email</span>
+                                            }
+                                            @if (field.UseForVoice)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-telephone"></i> Voice</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteField(field.Id)">Delete</button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No fields defined yet. Add fields to define the data structure for this campaign.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Step 3: Configure API</h5>
+                </div>
+                <div class="card-body">
+                    @* Email Configuration Section *@
+                    @if (HasChannel(ChannelType.Email))
+                    {
+                        <div class="mb-4">
+                            <h6 class="text-primary"><i class="bi bi-envelope"></i> Email Configuration (SendGrid)</h6>
+                            <hr />
+                            <EditForm Model="@apiConfig" OnValidSubmit="SaveApiConfig">
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">SendGrid API Key</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.SendGridApiKey" type="password" />
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">From Email</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.SendGridFromEmail" />
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">From Name</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.SendGridFromName" />
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">Template ID (optional - use for pre-built templates)</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.SendGridTemplateId" />
+                                    </div>
+                                </div>
+
+                                @* Email Subject with Field Picker *@
+                                <div class="mb-3">
+                                    <label class="form-label">Email Subject</label>
+                                    <div class="input-group">
+                                        <InputText class="form-control" @bind-Value="apiConfig.EmailSubject" placeholder="Enter subject line. Use {{FieldName}} for dynamic fields" />
+                                        <div class="dropdown">
+                                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                                Insert Field
+                                            </button>
+                                            <ul class="dropdown-menu">
+                                                @foreach (var field in campaign.Fields)
+                                                {
+                                                    <li><a class="dropdown-item" href="javascript:void(0)" @onclick="() => InsertFieldToSubject(field.FieldName)">@field.DisplayName ({{@field.FieldName}})</a></li>
+                                                }
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @* AI Template Generator *@
+                                <div class="mb-3 p-3 bg-light rounded border">
+                                    <div class="d-flex align-items-center mb-2">
+                                        <i class="bi bi-robot text-primary me-2" style="font-size: 1.2rem;"></i>
+                                        <strong>AI Template Generator</strong>
+                                    </div>
+                                    <div class="row">
+                                        <div class="col-md-8 mb-2">
+                                            <input type="text" class="form-control" @bind="aiEmailContext" placeholder="Describe your email purpose (e.g., 'welcome email for new customers', 'promotional offer for sale', 'follow-up reminder')" />
+                                        </div>
+                                        <div class="col-md-4 mb-2">
+                                            <button type="button" class="btn btn-primary w-100" @onclick="GenerateAIEmailTemplate" disabled="@isGeneratingAiTemplate">
+                                                @if (isGeneratingAiTemplate)
+                                                {
+                                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                                    <span>Generating...</span>
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-magic me-1"></i>
+                                                    <span>Generate with AI</span>
+                                                }
+                                            </button>
+                                        </div>
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(aiTemplateMessage))
+                                    {
+                                        <small class="text-success"><i class="bi bi-check-circle me-1"></i>@aiTemplateMessage</small>
+                                    }
+                                </div>
+
+                                @* HTML Email Template Designer *@
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label mb-0">Email Template (HTML)</label>
+                                        <div class="btn-group btn-group-sm">
+                                            <button type="button" class="btn @(showHtmlEditor ? "btn-primary" : "btn-outline-primary")" @onclick="() => showHtmlEditor = true">
+                                                Edit HTML
+                                            </button>
+                                            <button type="button" class="btn @(!showHtmlEditor ? "btn-primary" : "btn-outline-primary")" @onclick="() => showHtmlEditor = false">
+                                                Preview
+                                            </button>
+                                        </div>
+                                    </div>
+                                    
+                                    @* Field Picker Panel *@
+                                    <div class="card mb-2 bg-light">
+                                        <div class="card-body py-2">
+                                            <small class="text-muted d-block mb-1">Click to insert dynamic field placeholders:</small>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                @foreach (var field in campaign.Fields)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-info" @onclick="() => InsertFieldToTemplate(field.FieldName)">
+                                                        {{@field.FieldName}}
+                                                    </button>
+                                                }
+                                                @if (!campaign.Fields.Any())
+                                                {
+                                                    <span class="text-muted">No fields defined. Add fields in Step 2 first.</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    @if (showHtmlEditor)
+                                    {
+                                        <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.EmailTemplateHtml" rows="15" 
+                                                       placeholder="Enter your HTML email template here. Use {{FieldName}} for dynamic content." />
+                                    }
+                                    else
+                                    {
+                                        <div class="border rounded p-3 bg-white" style="min-height: 300px;">
+                                            @if (!string.IsNullOrEmpty(apiConfig.EmailTemplateHtml))
+                                            {
+                                                @((MarkupString)GetPreviewHtml())
+                                            }
+                                            else
+                                            {
+                                                <p class="text-muted">No template content yet. Switch to Edit HTML to create your email template.</p>
+                                            }
+                                        </div>
+                                    }
+                                    <small class="text-muted">Use {{FieldName}} syntax to insert dynamic lead data. Example: Hello {{FirstName}}, your account {{AccountNumber}} is ready.</small>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="submit" class="btn btn-success">Save Email Configuration</button>
+                                    <button type="button" class="btn btn-outline-primary" @onclick="ShowTestEmailModal">
+                                        <i class="bi bi-send-check me-1"></i>Test SendGrid API
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowSchedulerLogs()">
+                                        <i class="bi bi-journal-text me-1"></i>View Logs
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    }
+
+                    @* Voice/Call Configuration Section *@
+                    @if (HasChannel(ChannelType.Call))
+                    {
+                        <div class="mb-4">
+                            <h6 class="text-success"><i class="bi bi-telephone"></i> Voice Configuration (WebEx/Custom API)</h6>
+                            <hr />
+                            <EditForm Model="@apiConfig" OnValidSubmit="SaveApiConfig">
+                                <div class="row">
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">Dialer Mode</label>
+                                        <InputSelect class="form-select" @bind-Value="apiConfig.DialerMode">
+                                            <option value="Manual">Manual</option>
+                                            <option value="Predictive">Predictive</option>
+                                            <option value="Progressive">Progressive</option>
+                                        </InputSelect>
+                                        <small class="text-muted">Select the dialing strategy</small>
+                                    </div>
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">API Endpoint</label>
+                                        <InputText class="form-control" @bind-Value="apiConfig.WebExApiEndpoint" placeholder="https://api.wxcc-us1.cisco.com/v1/tasks" />
+                                    </div>
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">HTTP Method</label>
+                                        <InputSelect class="form-select" @bind-Value="apiConfig.VoiceHttpMethod">
+                                            <option value="POST">POST</option>
+                                            <option value="PUT">PUT</option>
+                                            <option value="PATCH">PATCH</option>
+                                        </InputSelect>
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Authorization Token (Bearer)</label>
+                                    <InputText class="form-control" @bind-Value="apiConfig.WebExAuthToken" type="password" placeholder="Your API token" />
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Additional Headers (JSON - optional)</label>
+                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.VoiceHeaders" rows="3" 
+                                                   placeholder='{"X-Custom-Header": "value", "X-Another": "value2"}'/>
+                                    <small class="text-muted">Additional headers as JSON object. Authorization header is added automatically from token above.</small>
+                                </div>
+
+                                @* Voice Request Template with Field Picker *@
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="form-label mb-0">Request Template (JSON Body)</label>
+                                    </div>
+                                    
+                                    @* Field Picker Panel for Voice *@
+                                    <div class="card mb-2 bg-light">
+                                        <div class="card-body py-2">
+                                            <small class="text-muted d-block mb-1">Click to insert dynamic field placeholders:</small>
+                                            <div class="d-flex flex-wrap gap-1">
+                                                <button type="button" class="btn btn-sm btn-outline-warning" @onclick="@(() => InsertFieldToVoiceTemplate("LeadId"))">
+                                                    @("{{")}LeadId@("}}") 
+                                                </button>
+                                                @foreach (var field in campaign.Fields)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-outline-success" @onclick="@(() => InsertFieldToVoiceTemplate(field.FieldName))">
+                                                        @("{{")}@field.FieldName@("}}")
+                                                    </button>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <InputTextArea class="form-control font-monospace" @bind-Value="apiConfig.VoiceRequestTemplate" rows="10" 
+                                                   placeholder="Enter JSON request template with field placeholders like {{Phone}} and {{LeadId}}"/>
+                                    <small class="text-muted">Use @("{{FieldName}}") for lead data and @("{{LeadId}}") for the lead ID. This JSON will be sent as the request body.</small>
+                                </div>
+
+                                <div class="d-flex gap-2">
+                                    <button type="submit" class="btn btn-success">Save Voice Configuration</button>
+                                    <button type="button" class="btn btn-outline-success" @onclick="ShowTestVoiceModal">
+                                        <i class="bi bi-telephone-outbound me-1"></i>Test Voice API
+                                    </button>
+                                    <button type="button" class="btn btn-outline-secondary" @onclick="() => ShowSchedulerLogs()">
+                                        <i class="bi bi-journal-text me-1"></i>View Logs
+                                    </button>
+                                </div>
+                            </EditForm>
+                        </div>
+                    }
+
+                    @if (!HasChannel(ChannelType.Email) && !HasChannel(ChannelType.Call))
+                    {
+                        <p class="text-muted">Selected channels are coming soon!</p>
+                    }
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Step 4: Define Strategy</h5>
+                </div>
+                <div class="card-body">
+                    @* AI Strategy Generator *@
+                    <div class="mb-4 p-3 bg-light rounded border">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-robot text-primary me-2" style="font-size: 1.2rem;"></i>
+                            <strong>AI Strategy Recommendations</strong>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-8 mb-2">
+                                <input type="text" class="form-control" @bind="aiStrategyGoal" placeholder="Describe your campaign goal (e.g., 'urgent customer callback', 'sales conversion', 'survey completion', 'awareness announcement')" />
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <button type="button" class="btn btn-primary w-100" @onclick="GenerateAIStrategy" disabled="@isGeneratingAiStrategy">
+                                    @if (isGeneratingAiStrategy)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-1"></span>
+                                        <span>Generating...</span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-magic me-1"></i>
+                                        <span>Get AI Recommendations</span>
+                                    }
+                                </button>
+                            </div>
+                        </div>
+                        @if (!string.IsNullOrEmpty(aiStrategyMessage))
+                        {
+                            <small class="text-success"><i class="bi bi-check-circle me-1"></i>@aiStrategyMessage</small>
+                        }
+                    </div>
+
+                    <EditForm Model="@strategy" OnValidSubmit="SaveStrategy">
+                        @if (HasChannel(ChannelType.Email) && HasChannel(ChannelType.Call))
+                        {
+                            <h6 class="text-muted mb-3"><i class="bi bi-arrow-right-circle me-2"></i>Journey Sequencing</h6>
+                            <div class="row mb-4">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Channel Sequence</label>
+                                    <InputSelect class="form-select" @bind-Value="strategy.ChannelSequence">
+                                        <option value="Both">Both (Trigger Together)</option>
+                                        <option value="EmailFirst">Email First</option>
+                                        <option value="VoiceFirst">Voice First</option>
+                                    </InputSelect>
+                                    <small class="text-muted">Define which channel triggers first</small>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Delay After Upload (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.DelayAfterUploadMinutes" />
+                                    <small class="text-muted">Wait time before first trigger</small>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Delay Between Channels (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.DelayBetweenChannelsMinutes" />
+                                    <small class="text-muted">Wait time between Email and Voice</small>
+                                </div>
+                            </div>
+                            <hr />
+                        }
+                        
+                        <h6 class="text-muted mb-3"><i class="bi bi-clock me-2"></i>Day-Wise Working Schedule</h6>
+                        <div class="card mb-4">
+                            <div class="card-body">
+                                <p class="text-muted small mb-3">Configure individual working hours for each day of the week. Enable/disable days and set custom start/end times.</p>
+                                
+                                @for (int i = 0; i < daySchedules.Count; i++)
+                                {
+                                    var index = i; // Capture index for lambda
+                                    var day = daySchedules[index];
+                                    <div class="row mb-3 align-items-center border-bottom pb-2">
+                                        <div class="col-md-2">
+                                            <div class="form-check form-switch">
+                                                <input type="checkbox" class="form-check-input" id="day_@day.DayOfWeek" checked="@day.Enabled" @onchange="@(e => { daySchedules[index].Enabled = (bool)e.Value!; StateHasChanged(); })" />
+                                                <label class="form-check-label fw-bold" for="day_@day.DayOfWeek">
+                                                    @day.DayOfWeek
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small mb-1">Start Time</label>
+                                            <input type="time" class="form-control form-control-sm" value="@day.StartTime" @onchange="@(e => { daySchedules[index].StartTime = e.Value?.ToString() ?? "09:00"; })" disabled="@(!day.Enabled)" />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small mb-1">End Time</label>
+                                            <input type="time" class="form-control form-control-sm" value="@day.EndTime" @onchange="@(e => { daySchedules[index].EndTime = e.Value?.ToString() ?? "17:00"; })" disabled="@(!day.Enabled)" />
+                                        </div>
+                                        <div class="col-md-2 text-center">
+                                            @if (day.Enabled)
+                                            {
+                                                <span class="badge bg-success"><i class="bi bi-check-circle"></i> Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary"><i class="bi bi-x-circle"></i> Disabled</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                
+                                <div class="alert alert-info mt-3">
+                                    <i class="bi bi-info-circle me-2"></i>
+                                    <strong>Note:</strong> Campaign scheduler will automatically start/stop based on these day-wise schedules. Disable days when you don't want the campaign to run.
+                                </div>
+                            </div>
+                        </div>
+                        <hr />
+                        
+                        <h6 class="text-muted mb-3"><i class="bi bi-repeat me-2"></i>Retry Settings</h6>
+                        <div class="row">
+                            @if (HasChannel(ChannelType.Email))
+                            {
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Max Email Attempts</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.MaxEmailAttempts" />
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Email Retry Interval (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.EmailRetryIntervalMinutes" />
+                                </div>
+                            }
+                            @if (HasChannel(ChannelType.Call))
+                            {
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Max Call Attempts</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.MaxCallAttempts" />
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <label class="form-label">Call Retry Interval (minutes)</label>
+                                    <InputNumber class="form-control" @bind-Value="strategy.CallRetryIntervalMinutes" />
+                                </div>
+                            }
+                        </div>
+                        <button type="submit" class="btn btn-success">Save Strategy</button>
+                    </EditForm>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end">
+                <button class="btn btn-primary me-2" @onclick="ActivateCampaign">Activate Campaign</button>
+                <button class="btn btn-outline-primary" @onclick="GoToDataUpload">Upload Data</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showFieldModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Add Field</h5>
+                    <button type="button" class="btn-close" @onclick="CloseFieldModal"></button>
+                </div>
+                <EditForm Model="@newField" OnValidSubmit="AddField">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label">Field Name (unique identifier)</label>
+                            <InputText class="form-control" @bind-Value="newField.FieldName" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Display Name</label>
+                            <InputText class="form-control" @bind-Value="newField.DisplayName" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Field Type</label>
+                            <InputSelect class="form-select" @bind-Value="newField.FieldType">
+                                <option value="@FieldType.String">String</option>
+                                <option value="@FieldType.Number">Number</option>
+                                <option value="@FieldType.Date">Date</option>
+                                <option value="@FieldType.Boolean">Boolean</option>
+                                <option value="@FieldType.Email">Email</option>
+                                <option value="@FieldType.Phone">Phone</option>
+                            </InputSelect>
+                        </div>
+                        <div class="mb-3 form-check">
+                            <InputCheckbox class="form-check-input" @bind-Value="newField.IsRequired" />
+                            <label class="form-check-label">Required</label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Display Order</label>
+                            <InputNumber class="form-control" @bind-Value="newField.DisplayOrder" />
+                        </div>
+                        
+                        <hr />
+                        <h6 class="text-muted">Channel Mapping</h6>
+                        <p class="small text-muted">Select which channels should use this field as the contact address</p>
+                        <div class="alert alert-info small">
+                            <i class="bi bi-info-circle me-1"></i>
+                            <strong>Note:</strong> You can select only ONE option below. A field cannot be used for both Email and Phone. 
+                            Additionally, each campaign can have only one Email field and one Phone field.
+                        </div>
+                        
+                        @if (!IsEmailFieldAlreadyAssigned() || newField.UseForEmail)
+                        {
+                            <div class="mb-2 form-check">
+                                <InputCheckbox class="form-check-input" id="useForEmail" @bind-Value="newField.UseForEmail" />
+                                <label class="form-check-label" for="useForEmail">
+                                    <i class="bi bi-envelope me-1"></i> Use for Email Campaign
+                                    <small class="text-muted d-block">This field will be used as the recipient email address</small>
+                                </label>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mb-2 alert alert-warning py-2 small">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Email field already assigned to: <strong>@GetEmailFieldName()</strong>
+                            </div>
+                        }
+                        
+                        @if (!IsPhoneFieldAlreadyAssigned() || newField.UseForVoice)
+                        {
+                            <div class="mb-2 form-check">
+                                <InputCheckbox class="form-check-input" id="useForVoice" @bind-Value="newField.UseForVoice" />
+                                <label class="form-check-label" for="useForVoice">
+                                    <i class="bi bi-telephone me-1"></i> Use for Voice Campaign
+                                    <small class="text-muted d-block">This field will be used as the phone number to dial</small>
+                                </label>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="mb-2 alert alert-warning py-2 small">
+                                <i class="bi bi-exclamation-triangle me-1"></i>
+                                Phone field already assigned to: <strong>@GetPhoneFieldName()</strong>
+                            </div>
+                        }
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseFieldModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Add</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@* Test Email Modal *@
+@if (showTestEmailModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Test SendGrid API</h5>
+                    <button type="button" class="btn-close" @onclick="CloseTestEmailModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Send a test email to verify your SendGrid configuration.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Test Email Address</label>
+                        <input type="email" class="form-control" @bind="testEmailAddress" placeholder="your@email.com" />
+                    </div>
+                    @if (isTestingApi)
+                    {
+                        <div class="d-flex align-items-center">
+                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                            <span>Sending test email...</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(testApiResult))
+                    {
+                        <div class="alert @(testApiSuccess ? "alert-success" : "alert-danger") mt-3">
+                            @testApiResult
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseTestEmailModal">Close</button>
+                    <button type="button" class="btn btn-primary" @onclick="SendTestEmail" disabled="@isTestingApi">
+                        <i class="bi bi-send me-1"></i>Send Test Email
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Test Voice Modal *@
+@if (showTestVoiceModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Test Voice API</h5>
+                    <button type="button" class="btn-close" @onclick="CloseTestVoiceModal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">Send a test call to verify your Voice API configuration.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Test Phone Number</label>
+                        <input type="tel" class="form-control" @bind="testPhoneNumber" placeholder="+1234567890" />
+                    </div>
+                    @if (isTestingVoiceApi)
+                    {
+                        <div class="d-flex align-items-center">
+                            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+                            <span>Testing Voice API...</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(testVoiceApiResult))
+                    {
+                        <div class="alert @(testVoiceApiSuccess ? "alert-success" : "alert-danger") mt-3">
+                            @testVoiceApiResult
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseTestVoiceModal">Close</button>
+                    <button type="button" class="btn btn-success" @onclick="SendTestVoiceCall" disabled="@isTestingVoiceApi">
+                        <i class="bi bi-telephone me-1"></i>Test Voice Call
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* Scheduler Logs Modal *@
+@if (showLogsModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Scheduler Logs</h5>
+                    <button type="button" class="btn-close" @onclick="CloseLogsModal"></button>
+                </div>
+                <div class="modal-body">
+                    @if (isLoadingLogs)
+                    {
+                        <div class="d-flex justify-content-center">
+                            <div class="spinner-border" role="status"></div>
+                        </div>
+                    }
+                    else if (schedulerLogs != null && schedulerLogs.Any())
+                    {
+                        <table class="table table-sm table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Type</th>
+                                    <th>Lead ID</th>
+                                    <th>Status</th>
+                                    <th>Message</th>
+                                    <th>Error Details / Response</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var log in schedulerLogs)
+                                {
+                                    <tr class="@(log.Status == "Failed" || log.Status == "Error" ? "table-danger" : "")">
+                                        <td><small>@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</small></td>
+                                        <td><span class="badge @GetLogTypeBadge(log.LogType)">@log.LogType</span></td>
+                                        <td>
+                                            @if (log.LeadId.HasValue)
+                                            {
+                                                <small class="text-monospace">@log.LeadId.Value.ToString().Substring(0, 8)...</small>
+                                            }
+                                            else
+                                            {
+                                                <small class="text-muted">-</small>
+                                            }
+                                        </td>
+                                        <td>
+                                            <span class="badge @(log.Status == "Success" ? "bg-success" : log.Status == "Failed" ? "bg-danger" : "bg-secondary")">
+                                                @log.Status
+                                            </span>
+                                        </td>
+                                        <td><small>@log.Message</small></td>
+                                        <td style="max-width: 300px; word-wrap: break-word;">
+                                            @if (!string.IsNullOrEmpty(log.Details))
+                                            {
+                                                <small class="@(log.Status == "Success" ? "text-success" : "text-danger")">@log.Details</small>
+                                            }
+                                            else
+                                            {
+                                                <small class="text-muted">-</small>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+                    else
+                    {
+                        <p class="text-muted text-center">No scheduler logs found for this campaign.</p>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-primary" @onclick="LoadSchedulerLogs">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    </button>
+                    <button type="button" class="btn btn-secondary" @onclick="CloseLogsModal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid CampaignId { get; set; }
+
+    private CampaignDto? campaign;
+    private UpdateApiConfigRequest apiConfig = new();
+    private UpdateStrategyRequest strategy = new();
+    private CreateCampaignFieldRequest newField = new();
+    private bool isLoading = true;
+    private bool showFieldModal = false;
+    private bool showHtmlEditor = true;
+    private string? successMessage;
+    private string? errorMessage;
+    
+    // Day-wise schedule
+    private List<DayScheduleDto> daySchedules = new();
+    
+    // Working Window helpers for time inputs
+    private string workingWindowStartStr => strategy.WorkingWindowStart?.ToString(@"hh\:mm") ?? "09:00";
+    private string workingWindowEndStr => strategy.WorkingWindowEnd?.ToString(@"hh\:mm") ?? "18:00";
+    private bool autoStartScheduler => strategy.AutoStartScheduler ?? true;
+    
+    private void InitializeDaySchedules()
+    {
+        daySchedules = new List<DayScheduleDto>
+        {
+            new DayScheduleDto { DayOfWeek = "Monday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Tuesday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Wednesday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Thursday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Friday", Enabled = true, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Saturday", Enabled = false, StartTime = "09:00", EndTime = "17:00" },
+            new DayScheduleDto { DayOfWeek = "Sunday", Enabled = false, StartTime = "09:00", EndTime = "17:00" }
+        };
+    }
+    
+    private void OnWorkingWindowStartChanged(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var ts))
+            strategy.WorkingWindowStart = ts;
+    }
+    
+    private void OnWorkingWindowEndChanged(ChangeEventArgs e)
+    {
+        if (TimeSpan.TryParse(e.Value?.ToString(), out var ts))
+            strategy.WorkingWindowEnd = ts;
+    }
+    
+    private void OnAutoStartChanged(ChangeEventArgs e)
+    {
+        strategy.AutoStartScheduler = e.Value is bool b ? b : bool.TryParse(e.Value?.ToString(), out var parsed) && parsed;
+    }
+    
+    // Test Email Modal
+    private bool showTestEmailModal = false;
+    private string testEmailAddress = "";
+    private bool isTestingApi = false;
+    private string? testApiResult;
+    private bool testApiSuccess = false;
+    
+    // Test Voice Modal
+    private bool showTestVoiceModal = false;
+    private string testPhoneNumber = "";
+    private bool isTestingVoiceApi = false;
+    private string? testVoiceApiResult;
+    private bool testVoiceApiSuccess = false;
+    
+    // Scheduler Logs Modal
+    private bool showLogsModal = false;
+    private bool isLoadingLogs = false;
+    private List<SchedulerLogDto>? schedulerLogs;
+
+    protected override async Task OnInitializedAsync()
+    {
+        InitializeDaySchedules();
+        await LoadCampaign();
+    }
+
+    private async Task LoadCampaign()
+    {
+        isLoading = true;
+        try
+        {
+            campaign = await ApiService.GetAsync<CampaignDto>($"campaigns/{CampaignId}");
+            if (campaign?.ApiConfig != null)
+            {
+                apiConfig = new UpdateApiConfigRequest
+                {
+                    SendGridApiKey = campaign.ApiConfig.SendGridApiKey,
+                    SendGridFromEmail = campaign.ApiConfig.SendGridFromEmail,
+                    SendGridFromName = campaign.ApiConfig.SendGridFromName,
+                    SendGridTemplateId = campaign.ApiConfig.SendGridTemplateId,
+                    EmailTemplateHtml = campaign.ApiConfig.EmailTemplateHtml,
+                    EmailSubject = campaign.ApiConfig.EmailSubject,
+                    WebExApiEndpoint = campaign.ApiConfig.WebExApiEndpoint,
+                    WebExAuthToken = campaign.ApiConfig.WebExAuthToken,
+                    WebExCurl = campaign.ApiConfig.WebExCurl,
+                    VoiceRequestTemplate = campaign.ApiConfig.VoiceRequestTemplate,
+                    VoiceHttpMethod = campaign.ApiConfig.VoiceHttpMethod ?? "POST",
+                    VoiceHeaders = campaign.ApiConfig.VoiceHeaders,
+                    DialerMode = campaign.ApiConfig.DialerMode ?? "Manual",
+                    ParameterMappings = campaign.ApiConfig.ParameterMappings,
+                    EnableDeliveryEncryption = campaign.ApiConfig.EnableDeliveryEncryption,
+                    EncryptedFields = campaign.ApiConfig.EncryptedFields,
+                    EncryptEntirePayload = campaign.ApiConfig.EncryptEntirePayload
+                };
+            }
+            if (campaign?.Strategy != null)
+            {
+                strategy = new UpdateStrategyRequest
+                {
+                    MaxEmailAttempts = campaign.Strategy.MaxEmailAttempts,
+                    MaxCallAttempts = campaign.Strategy.MaxCallAttempts,
+                    EmailRetryIntervalMinutes = campaign.Strategy.EmailRetryIntervalMinutes,
+                    CallRetryIntervalMinutes = campaign.Strategy.CallRetryIntervalMinutes,
+                    WorkingDays = campaign.Strategy.WorkingDays,
+                    ChannelSequence = campaign.Strategy.ChannelSequence ?? "Both",
+                    DelayAfterUploadMinutes = campaign.Strategy.DelayAfterUploadMinutes,
+                    DelayBetweenChannelsMinutes = campaign.Strategy.DelayBetweenChannelsMinutes,
+                    WorkingWindowStart = campaign.Strategy.WorkingWindowStart,
+                    WorkingWindowEnd = campaign.Strategy.WorkingWindowEnd,
+                    AutoStartScheduler = campaign.Strategy.AutoStartScheduler,
+                    CallStartTime = campaign.Strategy.CallStartTime,
+                    CallEndTime = campaign.Strategy.CallEndTime,
+                    DayWiseScheduleJson = campaign.Strategy.DayWiseScheduleJson
+                };
+                
+                // Load day schedules from JSON if available
+                if (!string.IsNullOrEmpty(campaign.Strategy.DayWiseScheduleJson))
+                {
+                    try
+                    {
+                        var loadedSchedules = System.Text.Json.JsonSerializer.Deserialize<List<DayScheduleDto>>(campaign.Strategy.DayWiseScheduleJson);
+                        if (loadedSchedules != null && loadedSchedules.Count > 0)
+                        {
+                            daySchedules = loadedSchedules;
+                        }
+                    }
+                    catch
+                    {
+                        // If deserialization fails, keep the initialized default schedules
+                    }
+                }
+            }
+        }
+        catch { }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ClearMessages()
+    {
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private async Task ShowSuccessMessage(string message)
+    {
+        ClearMessages();
+        successMessage = message;
+        StateHasChanged();
+        await Task.Delay(3000);
+        successMessage = null;
+        StateHasChanged();
+    }
+
+    private void ShowErrorMessage(string message)
+    {
+        ClearMessages();
+        errorMessage = message;
+        StateHasChanged();
+    }
+
+    private bool HasChannel(ChannelType channel)
+    {
+        return campaign != null && (campaign.Channels & channel) == channel;
+    }
+
+    private string GetChannelsDisplay(ChannelType channels)
+    {
+        var channelList = new List<string>();
+        if ((channels & ChannelType.Email) == ChannelType.Email) channelList.Add("Email");
+        if ((channels & ChannelType.Call) == ChannelType.Call) channelList.Add("Call");
+        if ((channels & ChannelType.VoiceBot) == ChannelType.VoiceBot) channelList.Add("VoiceBot");
+        if ((channels & ChannelType.WhatsApp) == ChannelType.WhatsApp) channelList.Add("WhatsApp");
+        if ((channels & ChannelType.SMS) == ChannelType.SMS) channelList.Add("SMS");
+        return channelList.Count > 0 ? string.Join(", ", channelList) : "None";
+    }
+
+    private void InsertFieldToSubject(string fieldName)
+    {
+        apiConfig.EmailSubject = (apiConfig.EmailSubject ?? "") + "{{" + fieldName + "}}";
+    }
+
+    private void InsertFieldToTemplate(string fieldName)
+    {
+        apiConfig.EmailTemplateHtml = (apiConfig.EmailTemplateHtml ?? "") + "{{" + fieldName + "}}";
+    }
+
+    private void InsertFieldToVoiceTemplate(string fieldName)
+    {
+        apiConfig.VoiceRequestTemplate = (apiConfig.VoiceRequestTemplate ?? "") + "{{" + fieldName + "}}";
+    }
+
+    private string GetPreviewHtml()
+    {
+        var html = apiConfig.EmailTemplateHtml ?? "";
+        
+        // Basic HTML sanitization - remove script tags and event handlers
+        // Note: This is a preview for the template designer (admin users only)
+        // For production email sending, proper sanitization should be done server-side
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"<script[^>]*>[\s\S]*?</script>", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\s*on\w+\s*=\s*""[^""]*""", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        html = System.Text.RegularExpressions.Regex.Replace(html, @"\s*on\w+\s*=\s*'[^']*'", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        
+        // Replace field placeholders with sample values for preview
+        if (campaign?.Fields != null)
+        {
+            foreach (var field in campaign.Fields)
+            {
+                var safeDisplayName = System.Net.WebUtility.HtmlEncode(field.DisplayName ?? field.FieldName);
+                html = html.Replace("{{" + field.FieldName + "}}", $"<span class='badge bg-info'>[{safeDisplayName}]</span>");
+            }
+        }
+        return html;
+    }
+
+    private void ShowAddFieldModal()
+    {
+        newField = new CreateCampaignFieldRequest { DisplayOrder = campaign?.Fields.Count ?? 0 };
+        showFieldModal = true;
+    }
+
+    private void CloseFieldModal()
+    {
+        showFieldModal = false;
+    }
+
+    private async Task AddField()
+    {
+        // Validation: Field cannot be marked as both Email and Phone
+        if (newField.UseForEmail && newField.UseForVoice)
+        {
+            ShowErrorMessage("A field cannot be marked as both Email and Phone. Please select only one.");
+            return;
+        }
+
+        // Validation: Only one field can be marked for Email
+        if (newField.UseForEmail && campaign?.Fields.Any(f => f.UseForEmail) == true)
+        {
+            ShowErrorMessage("Only one field per campaign can be marked for Email. Please unmark the existing email field first.");
+            return;
+        }
+
+        // Validation: Only one field can be marked for Phone
+        if (newField.UseForVoice && campaign?.Fields.Any(f => f.UseForVoice) == true)
+        {
+            ShowErrorMessage("Only one field per campaign can be marked for Phone. Please unmark the existing phone field first.");
+            return;
+        }
+
+        var (result, error) = await ApiService.PostWithErrorAsync<ApiResponse<CampaignFieldDto>>($"campaigns/{CampaignId}/fields", newField);
+        if (result?.Success == true)
+        {
+            showFieldModal = false;
+            await LoadCampaign();
+            _ = ShowSuccessMessage("Field added successfully!");
+        }
+        else
+        {
+            ShowErrorMessage(error ?? "Failed to add field");
+        }
+    }
+
+    private async Task DeleteField(Guid fieldId)
+    {
+        var success = await ApiService.DeleteAsync($"campaigns/fields/{fieldId}");
+        if (success)
+        {
+            await LoadCampaign();
+            _ = ShowSuccessMessage("Field deleted successfully!");
+        }
+        else
+        {
+            ShowErrorMessage("Failed to delete field");
+        }
+    }
+
+    private async Task SaveApiConfig()
+    {
+        var (result, error) = await ApiService.PutWithErrorAsync<ApiResponse<CampaignApiConfigDto>>($"campaigns/{CampaignId}/api-config", apiConfig);
+        if (result?.Success == true)
+        {
+            _ = ShowSuccessMessage("API configuration saved successfully!");
+        }
+        else
+        {
+            ShowErrorMessage(error ?? "Failed to save API configuration");
+        }
+    }
+
+    private async Task SaveStrategy()
+    {
+        // Serialize day schedules to JSON and add to strategy
+        strategy.DayWiseScheduleJson = System.Text.Json.JsonSerializer.Serialize(daySchedules);
+        
+        var (result, error) = await ApiService.PutWithErrorAsync<ApiResponse<CampaignStrategyDto>>($"campaigns/{CampaignId}/strategy", strategy);
+        if (result?.Success == true)
+        {
+            _ = ShowSuccessMessage("Strategy saved successfully!");
+        }
+        else
+        {
+            ShowErrorMessage(error ?? "Failed to save strategy");
+        }
+    }
+
+    private async Task ActivateCampaign()
+    {
+        var update = new UpdateCampaignRequest { Status = CampaignStatus.Active };
+        var (result, error) = await ApiService.PutWithErrorAsync<ApiResponse<CampaignDto>>($"campaigns/{CampaignId}", update);
+        if (result?.Success == true)
+        {
+            await LoadCampaign();
+            _ = ShowSuccessMessage("Campaign activated successfully!");
+        }
+        else
+        {
+            ShowErrorMessage(error ?? "Failed to activate campaign");
+        }
+    }
+
+    private void GoToDataUpload()
+    {
+        Navigation.NavigateTo($"/campaigns/{CampaignId}/upload");
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/campaigns");
+    }
+
+    private string GetStatusBadgeClass(CampaignStatus status) => status switch
+    {
+        CampaignStatus.Draft => "bg-secondary",
+        CampaignStatus.Active => "bg-success",
+        CampaignStatus.Paused => "bg-warning",
+        CampaignStatus.Completed => "bg-info",
+        CampaignStatus.Archived => "bg-dark",
+        _ => "bg-secondary"
+    };
+
+    // Test Email Modal Methods
+    private void ShowTestEmailModal()
+    {
+        testEmailAddress = "";
+        testApiResult = null;
+        testApiSuccess = false;
+        showTestEmailModal = true;
+    }
+
+    private void CloseTestEmailModal()
+    {
+        showTestEmailModal = false;
+    }
+
+    private async Task SendTestEmail()
+    {
+        if (string.IsNullOrWhiteSpace(testEmailAddress))
+        {
+            testApiResult = "Please enter a test email address";
+            testApiSuccess = false;
+            return;
+        }
+
+        isTestingApi = true;
+        testApiResult = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new TestApiRequest { TestEmail = testEmailAddress };
+            var (result, error) = await ApiService.PostWithErrorAsync<TestApiResponse>($"campaigns/{CampaignId}/test-email", request);
+            
+            if (result != null)
+            {
+                testApiSuccess = result.Success;
+                testApiResult = result.Message;
+            }
+            else
+            {
+                testApiSuccess = false;
+                testApiResult = error ?? "Failed to send test email";
+            }
+        }
+        catch (Exception ex)
+        {
+            testApiSuccess = false;
+            testApiResult = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isTestingApi = false;
+        }
+    }
+
+    // Test Voice Modal Methods
+    private void ShowTestVoiceModal()
+    {
+        testPhoneNumber = "";
+        testVoiceApiResult = null;
+        testVoiceApiSuccess = false;
+        showTestVoiceModal = true;
+    }
+
+    private void CloseTestVoiceModal()
+    {
+        showTestVoiceModal = false;
+    }
+
+    private async Task SendTestVoiceCall()
+    {
+        if (string.IsNullOrWhiteSpace(testPhoneNumber))
+        {
+            testVoiceApiResult = "Please enter a test phone number";
+            testVoiceApiSuccess = false;
+            return;
+        }
+
+        isTestingVoiceApi = true;
+        testVoiceApiResult = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new { TestPhone = testPhoneNumber };
+            var (result, error) = await ApiService.PostWithErrorAsync<TestApiResponse>($"campaigns/{CampaignId}/test-voice", request);
+            
+            if (result != null)
+            {
+                testVoiceApiSuccess = result.Success;
+                testVoiceApiResult = result.Message;
+            }
+            else
+            {
+                testVoiceApiSuccess = false;
+                testVoiceApiResult = error ?? "Failed to send test voice call";
+            }
+        }
+        catch (Exception ex)
+        {
+            testVoiceApiSuccess = false;
+            testVoiceApiResult = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isTestingVoiceApi = false;
+        }
+    }
+
+    // Scheduler Logs Modal Methods
+    private void ShowSchedulerLogs()
+    {
+        schedulerLogs = null;
+        showLogsModal = true;
+        _ = LoadSchedulerLogs();
+    }
+
+    private void CloseLogsModal()
+    {
+        showLogsModal = false;
+    }
+
+    private async Task LoadSchedulerLogs()
+    {
+        isLoadingLogs = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ApiService.GetAsync<PagedResult<SchedulerLogDto>>($"campaigns/{CampaignId}/logs?pageSize=100");
+            schedulerLogs = result?.Items ?? new List<SchedulerLogDto>();
+        }
+        catch
+        {
+            schedulerLogs = new List<SchedulerLogDto>();
+        }
+        finally
+        {
+            isLoadingLogs = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetLogTypeBadge(string logType) => logType switch
+    {
+        "EmailSent" => "bg-success",
+        "EmailFailed" => "bg-danger",
+        "CallInitiated" => "bg-info",
+        "CallFailed" => "bg-danger",
+        "ApiTestSuccess" => "bg-success",
+        "ApiTestFailed" => "bg-warning",
+        "SchedulerStarted" => "bg-primary",
+        "SchedulerStopped" => "bg-secondary",
+        "Error" => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    // AI Template Generation
+    private string aiEmailContext = "";
+    private bool isGeneratingAiTemplate = false;
+    private string? aiTemplateMessage;
+
+    // AI Strategy Generation
+    private string aiStrategyGoal = "";
+    private bool isGeneratingAiStrategy = false;
+    private string? aiStrategyMessage;
+
+    private async Task GenerateAIEmailTemplate()
+    {
+        if (string.IsNullOrWhiteSpace(aiEmailContext))
+        {
+            ShowErrorMessage("Please enter a description of your email purpose");
+            return;
+        }
+
+        isGeneratingAiTemplate = true;
+        aiTemplateMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var request = new
+            {
+                context = aiEmailContext,
+                targetAudience = "General",
+                tone = "Professional",
+                availableFields = campaign?.Fields?.Select(f => f.FieldName).ToList() ?? new List<string>()
+            };
+
+            var result = await ApiService.PostAsync<AiTemplateResponse>("ai/generate-email-template", request);
+            if (result?.Success == true && result.Data != null)
+            {
+                apiConfig.EmailSubject = result.Data.Subject ?? apiConfig.EmailSubject;
+                apiConfig.EmailTemplateHtml = result.Data.Body ?? apiConfig.EmailTemplateHtml;
+                aiTemplateMessage = "Template generated successfully! Review and customize as needed.";
+                showHtmlEditor = true;
+            }
+            else
+            {
+                ShowErrorMessage("Failed to generate template. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error generating template: {ex.Message}");
+        }
+        finally
+        {
+            isGeneratingAiTemplate = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GenerateAIStrategy()
+    {
+        if (string.IsNullOrWhiteSpace(aiStrategyGoal))
+        {
+            ShowErrorMessage("Please describe your campaign goal");
+            return;
+        }
+
+        isGeneratingAiStrategy = true;
+        aiStrategyMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var channels = new List<string>();
+            if (HasChannel(ChannelType.Email)) channels.Add("Email");
+            if (HasChannel(ChannelType.Call)) channels.Add("Call");
+
+            var request = new
+            {
+                goal = aiStrategyGoal,
+                availableChannels = channels,
+                industry = "General",
+                additionalContext = ""
+            };
+
+            var result = await ApiService.PostAsync<AiStrategyResponse>("ai/generate-strategy", request);
+            if (result?.Success == true && result.Data != null)
+            {
+                var data = result.Data;
+                
+                if (!string.IsNullOrEmpty(data.ChannelSequence))
+                    strategy.ChannelSequence = data.ChannelSequence;
+                if (data.DelayAfterUploadMinutes.HasValue)
+                    strategy.DelayAfterUploadMinutes = data.DelayAfterUploadMinutes.Value;
+                if (data.DelayBetweenChannelsMinutes.HasValue)
+                    strategy.DelayBetweenChannelsMinutes = data.DelayBetweenChannelsMinutes.Value;
+                if (data.MaxEmailAttempts.HasValue)
+                    strategy.MaxEmailAttempts = data.MaxEmailAttempts.Value;
+                if (data.MaxVoiceAttempts.HasValue)
+                    strategy.MaxCallAttempts = data.MaxVoiceAttempts.Value;
+                if (data.EmailRetryDelayHours.HasValue)
+                    strategy.EmailRetryIntervalMinutes = data.EmailRetryDelayHours.Value * 60;
+                if (data.VoiceRetryDelayHours.HasValue)
+                    strategy.CallRetryIntervalMinutes = data.VoiceRetryDelayHours.Value * 60;
+                if (!string.IsNullOrEmpty(data.WorkingDays))
+                    strategy.WorkingDays = data.WorkingDays;
+                if (!string.IsNullOrEmpty(data.WindowStartTime))
+                {
+                    if (TimeSpan.TryParse(data.WindowStartTime, out var startTime))
+                        strategy.WorkingWindowStart = startTime;
+                }
+                if (!string.IsNullOrEmpty(data.WindowEndTime))
+                {
+                    if (TimeSpan.TryParse(data.WindowEndTime, out var endTime))
+                        strategy.WorkingWindowEnd = endTime;
+                }
+
+                aiStrategyMessage = !string.IsNullOrEmpty(data.Reasoning) 
+                    ? $"Strategy applied! {data.Reasoning}" 
+                    : "Strategy parameters applied! Review and adjust as needed.";
+            }
+            else
+            {
+                ShowErrorMessage("Failed to generate strategy. Please try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowErrorMessage($"Error generating strategy: {ex.Message}");
+        }
+        finally
+        {
+            isGeneratingAiStrategy = false;
+            StateHasChanged();
+        }
+    }
+
+    // AI Response classes
+    private class AiTemplateResponse
+    {
+        public bool Success { get; set; }
+        public AiTemplateData? Data { get; set; }
+    }
+
+    private class AiTemplateData
+    {
+        public string? Subject { get; set; }
+        public string? Body { get; set; }
+    }
+
+    private class AiStrategyResponse
+    {
+        public bool Success { get; set; }
+        public AiStrategyData? Data { get; set; }
+    }
+
+    private class AiStrategyData
+    {
+        public string? ChannelSequence { get; set; }
+        public int? DelayAfterUploadMinutes { get; set; }
+        public int? DelayBetweenChannelsMinutes { get; set; }
+        public int? MaxEmailAttempts { get; set; }
+        public int? MaxVoiceAttempts { get; set; }
+        public int? EmailRetryDelayHours { get; set; }
+        public int? VoiceRetryDelayHours { get; set; }
+        public int? BatchSize { get; set; }
+        public string? WindowStartTime { get; set; }
+        public string? WindowEndTime { get; set; }
+        public string? WorkingDays { get; set; }
+        public string? Reasoning { get; set; }
+    }
+    
+    // Helper methods for field validation
+    private bool IsEmailFieldAlreadyAssigned()
+    {
+        return campaign?.Fields?.Any(f => f.UseForEmail) == true;
+    }
+    
+    private string GetEmailFieldName()
+    {
+        var emailField = campaign?.Fields?.FirstOrDefault(f => f.UseForEmail);
+        return emailField?.DisplayName ?? emailField?.FieldName ?? "Unknown";
+    }
+    
+    private bool IsPhoneFieldAlreadyAssigned()
+    {
+        return campaign?.Fields?.Any(f => f.UseForVoice) == true;
+    }
+    
+    private string GetPhoneFieldName()
+    {
+        var phoneField = campaign?.Fields?.FirstOrDefault(f => f.UseForVoice);
+        return phoneField?.DisplayName ?? phoneField?.FieldName ?? "Unknown";
+    }
+}

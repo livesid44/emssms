@@ -1,0 +1,490 @@
+@page "/projects"
+@attribute [Authorize(Roles = "SuperAdmin")]
+@inject IApiService ApiService
+
+<PageTitle>Projects - Campaign Manager</PageTitle>
+
+<div class="container-fluid px-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="mb-0"><i class="bi bi-building me-2"></i>Projects (Tenants)</h4>
+        <button class="btn btn-primary" @onclick="ShowCreateModal">
+            <i class="bi bi-plus-lg me-1"></i> New Project
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Name</th>
+                            <th>TimeZone</th>
+                            <th>Auth Type</th>
+                            <th>2FA</th>
+                            <th>Users</th>
+                            <th>License</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (projects?.Items != null)
+                        {
+                            @foreach (var project in projects.Items)
+                            {
+                                <tr>
+                                    <td>
+                                        <strong>@project.Name</strong>
+                                        @if (!string.IsNullOrEmpty(project.Description))
+                                        {
+                                            <div class="small text-muted">@project.Description</div>
+                                        }
+                                    </td>
+                                    <td><span class="badge bg-light text-dark">@(project.TimeZoneId ?? "UTC")</span></td>
+                                    <td>
+                                        <span class="badge @GetAuthBadgeClass(project.AuthenticationType)">
+                                            @project.AuthenticationType
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <i class="bi @(project.Enable2FA ? "bi-shield-check text-success" : "bi-shield-x text-muted")"></i>
+                                    </td>
+                                    <td>@project.UserCount / @(project.License?.MaxUsers ?? 0)</td>
+                                    <td>
+                                        <code class="small">@(project.License?.LicenseKey?.Substring(0, Math.Min(8, project.License?.LicenseKey?.Length ?? 0)) ?? "N/A")...</code>
+                                        <div class="small text-muted">Exp: @(project.License?.ExpiryDate.ToString("MMM dd, yyyy") ?? "N/A")</div>
+                                    </td>
+                                    <td>
+                                        <span class="badge @(project.IsActive ? "bg-success" : "bg-danger")">
+                                            @(project.IsActive ? "Active" : "Inactive")
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-primary" @onclick="() => EditProject(project)" title="Edit">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button class="btn btn-outline-info" @onclick="() => ConfigureAuth(project)" title="Auth Settings">
+                                                <i class="bi bi-shield-lock"></i>
+                                            </button>
+                                            <button class="btn btn-outline-danger" @onclick="() => DeleteProject(project.Id)" title="Delete">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@* Create/Edit Project Modal *@
+@if (showCreateModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@(isEditing ? "Edit Project" : "Create Project")</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <EditForm Model="@newProject" OnValidSubmit="SaveProject">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Project Name *</label>
+                                <InputText class="form-control" @bind-Value="newProject.Name" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Time Zone</label>
+                                <select class="form-select" @bind="newProject.TimeZoneId">
+                                    @foreach (var tz in TimeZones)
+                                    {
+                                        <option value="@tz.Id">@tz.DisplayName</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <InputTextArea class="form-control" @bind-Value="newProject.Description" rows="2" />
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Authentication Type</label>
+                                <select class="form-select" @bind="newProject.AuthenticationType">
+                                    <option value="0">Password</option>
+                                    <option value="1">SAML SSO</option>
+                                    <option value="2">LDAP / Active Directory</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label d-block">Two-Factor Authentication</label>
+                                <div class="form-check form-switch mt-2">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.Enable2FA" id="enable2fa">
+                                    <label class="form-check-label" for="enable2fa">Enable 2FA for all users</label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <hr />
+                        <h6><i class="bi bi-shield-check me-2"></i>Compliance Requirements</h6>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceHipaa" id="hipaa">
+                                    <label class="form-check-label fw-bold" for="hipaa">HIPAA</label>
+                                    <small class="d-block text-muted">Health Insurance Portability and Accountability Act - Required for healthcare data in the US.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceGdpr" id="gdpr">
+                                    <label class="form-check-label fw-bold" for="gdpr">GDPR</label>
+                                    <small class="d-block text-muted">General Data Protection Regulation - Required for EU citizen data.</small>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" @bind="newProject.ComplianceDpdpa" id="dpdpa">
+                                    <label class="form-check-label fw-bold" for="dpdpa">DPDPA</label>
+                                    <small class="d-block text-muted">Digital Personal Data Protection Act - Required for India data protection.</small>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Compliance Notes</label>
+                            <InputTextArea class="form-control" @bind-Value="newProject.ComplianceNotes" rows="2" placeholder="Additional compliance notes or requirements..." />
+                        </div>
+                        
+                        @if (!isEditing)
+                        {
+                            <hr />
+                            <h6><i class="bi bi-person-badge me-2"></i>Tenant Admin User</h6>
+                            <div class="alert alert-info small">
+                                <i class="bi bi-info-circle me-2"></i>
+                                This user will be automatically created as a SubAdmin for this tenant with a temporary password.
+                            </div>
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin First Name *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminFirstName" placeholder="John" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin Last Name *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminLastName" placeholder="Doe" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Admin Email *</label>
+                                    <InputText class="form-control" @bind-Value="newProject.AdminEmail" type="email" placeholder="admin@company.com" />
+                                </div>
+                            </div>
+                            
+                            <hr />
+                            <h6><i class="bi bi-key me-2"></i>License Configuration</h6>
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Max Users</label>
+                                    <InputNumber class="form-control" @bind-Value="newProject.MaxUsers" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">Max Campaigns</label>
+                                    <InputNumber class="form-control" @bind-Value="newProject.MaxCampaigns" />
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">License Expiry</label>
+                                    <InputDate class="form-control" @bind-Value="newProject.LicenseExpiryDate" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+                    <div class="modal-footer flex-wrap gap-2">
+                        <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1"></i> Save
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@* Auth Configuration Modal *@
+@if (showAuthModal && selectedProject != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-shield-lock me-2"></i>Authentication Settings - @selectedProject.Name</h5>
+                    <button type="button" class="btn-close" @onclick="CloseAuthModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Authentication Type</label>
+                        <select class="form-select" @bind="authSettings.AuthenticationType">
+                            <option value="0">Password (Local)</option>
+                            <option value="1">SAML SSO</option>
+                            <option value="2">LDAP / Active Directory</option>
+                        </select>
+                    </div>
+
+                    @if (authSettings.AuthenticationType == 2) @* LDAP *@
+                    {
+                        <div class="card bg-light border-0 p-3 mb-3">
+                            <h6><i class="bi bi-diagram-3 me-2"></i>LDAP Configuration</h6>
+                            <div class="row">
+                                <div class="col-md-8 mb-2">
+                                    <label class="form-label small">LDAP Server</label>
+                                    <input type="text" class="form-control form-control-sm" @bind="authSettings.LdapServer" placeholder="ldap.company.com" />
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <label class="form-label small">Port</label>
+                                    <input type="number" class="form-control form-control-sm" @bind="authSettings.LdapPort" placeholder="389 or 636" />
+                                </div>
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small">Base DN</label>
+                                <input type="text" class="form-control form-control-sm" @bind="authSettings.LdapBaseDn" placeholder="DC=company,DC=com" />
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label small">Bind User</label>
+                                    <input type="text" class="form-control form-control-sm" @bind="authSettings.LdapBindUser" placeholder="CN=admin,DC=company,DC=com" />
+                                </div>
+                                <div class="col-md-6 mb-2">
+                                    <label class="form-label small">Bind Password</label>
+                                    <input type="password" class="form-control form-control-sm" @bind="authSettings.LdapBindPassword" />
+                                </div>
+                            </div>
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" @bind="authSettings.LdapUseSsl" id="ldapssl">
+                                <label class="form-check-label small" for="ldapssl">Use SSL/TLS</label>
+                            </div>
+                        </div>
+                    }
+
+                    @if (authSettings.AuthenticationType == 1) @* SAML *@
+                    {
+                        <div class="card bg-light border-0 p-3 mb-3">
+                            <h6><i class="bi bi-key me-2"></i>SAML Configuration</h6>
+                            <div class="mb-2">
+                                <label class="form-label small">Entity ID (Issuer)</label>
+                                <input type="text" class="form-control form-control-sm" @bind="authSettings.SamlEntityId" placeholder="https://your-app.com" />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small">Metadata URL</label>
+                                <input type="text" class="form-control form-control-sm" @bind="authSettings.SamlMetadataUrl" placeholder="https://idp.company.com/metadata" />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small">SSO URL</label>
+                                <input type="text" class="form-control form-control-sm" @bind="authSettings.SamlSsoUrl" placeholder="https://idp.company.com/sso" />
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label small">Certificate (PEM format)</label>
+                                <textarea class="form-control form-control-sm" rows="3" @bind="authSettings.SamlCertificate" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" @bind="authSettings.Enable2FA" id="auth2fa">
+                        <label class="form-check-label" for="auth2fa">Enable Two-Factor Authentication</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseAuthModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveAuthSettings">
+                        <i class="bi bi-check-lg me-1"></i> Save Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private PagedResult<ProjectDto>? projects;
+    private bool isLoading = true;
+    private bool showCreateModal = false;
+    private bool showAuthModal = false;
+    private bool isEditing = false;
+    private Guid? editingProjectId;
+    private CreateProjectRequest newProject = new();
+    private ProjectDto? selectedProject;
+    private AuthSettingsModel authSettings = new();
+
+    private List<TimeZoneInfo> TimeZones => TimeZoneInfo.GetSystemTimeZones().ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProjects();
+    }
+
+    private async Task LoadProjects()
+    {
+        isLoading = true;
+        try
+        {
+            projects = await ApiService.GetAsync<PagedResult<ProjectDto>>("projects");
+        }
+        catch { }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowCreateModal()
+    {
+        newProject = new CreateProjectRequest
+        {
+            MaxUsers = 10,
+            MaxCampaigns = 5,
+            LicenseExpiryDate = DateTime.Now.AddYears(1),
+            TimeZoneId = "UTC",
+            EncryptionAlgorithm = "AES-256"
+        };
+        isEditing = false;
+        editingProjectId = null;
+        showCreateModal = true;
+    }
+
+    private void EditProject(ProjectDto project)
+    {
+        newProject = new CreateProjectRequest
+        {
+            Name = project.Name,
+            Description = project.Description,
+            TimeZoneId = project.TimeZoneId ?? "UTC",
+            AuthenticationType = (int)project.AuthenticationType,
+            Enable2FA = project.Enable2FA,
+            ComplianceHipaa = project.ComplianceHipaa,
+            ComplianceGdpr = project.ComplianceGdpr,
+            ComplianceDpdpa = project.ComplianceDpdpa,
+            ComplianceNotes = project.ComplianceNotes,
+            EnableDataEncryption = project.EnableDataEncryption,
+            EncryptionKey = project.EncryptionKey,
+            EncryptionAlgorithm = project.EncryptionAlgorithm ?? "AES-256"
+        };
+        isEditing = true;
+        editingProjectId = project.Id;
+        showCreateModal = true;
+    }
+    
+    private void GenerateEncryptionKey()
+    {
+        // Generate a random 32-byte key and encode as Base64
+        var keyBytes = new byte[32];
+        Random.Shared.NextBytes(keyBytes);
+        newProject.EncryptionKey = Convert.ToBase64String(keyBytes);
+    }
+
+    private void ConfigureAuth(ProjectDto project)
+    {
+        selectedProject = project;
+        authSettings = new AuthSettingsModel
+        {
+            AuthenticationType = (int)project.AuthenticationType,
+            Enable2FA = project.Enable2FA,
+            LdapServer = project.LdapServer,
+            LdapPort = project.LdapPort ?? 389,
+            LdapBaseDn = project.LdapBaseDn,
+            LdapBindUser = project.LdapBindUser,
+            LdapBindPassword = project.LdapBindPassword,
+            LdapUseSsl = project.LdapUseSsl,
+            SamlEntityId = project.SamlEntityId,
+            SamlMetadataUrl = project.SamlMetadataUrl,
+            SamlSsoUrl = project.SamlSsoUrl,
+            SamlCertificate = project.SamlCertificate
+        };
+        showAuthModal = true;
+    }
+
+    private void CloseModal() => showCreateModal = false;
+    private void CloseAuthModal() => showAuthModal = false;
+
+    private async Task SaveProject()
+    {
+        if (isEditing && editingProjectId.HasValue)
+        {
+            var update = new UpdateProjectRequest
+            {
+                Name = newProject.Name,
+                Description = newProject.Description,
+                TimeZoneId = newProject.TimeZoneId,
+                AuthenticationType = newProject.AuthenticationType,
+                Enable2FA = newProject.Enable2FA,
+                ComplianceHipaa = newProject.ComplianceHipaa,
+                ComplianceGdpr = newProject.ComplianceGdpr,
+                ComplianceDpdpa = newProject.ComplianceDpdpa,
+                ComplianceNotes = newProject.ComplianceNotes,
+                EnableDataEncryption = newProject.EnableDataEncryption,
+                EncryptionKey = newProject.EncryptionKey,
+                EncryptionAlgorithm = newProject.EncryptionAlgorithm
+            };
+            await ApiService.PutAsync<ApiResponse<ProjectDto>>($"projects/{editingProjectId}", update);
+        }
+        else
+        {
+            await ApiService.PostAsync<ApiResponse<ProjectDto>>("projects", newProject);
+        }
+
+        showCreateModal = false;
+        await LoadProjects();
+    }
+
+    private async Task SaveAuthSettings()
+    {
+        if (selectedProject == null) return;
+        
+        await ApiService.PutAsync<ApiResponse<ProjectDto>>($"projects/{selectedProject.Id}/auth", authSettings);
+        showAuthModal = false;
+        await LoadProjects();
+    }
+
+    private async Task DeleteProject(Guid id)
+    {
+        await ApiService.DeleteAsync($"projects/{id}");
+        await LoadProjects();
+    }
+
+    private string GetAuthBadgeClass(AuthenticationType type) => type switch
+    {
+        AuthenticationType.Password => "bg-secondary",
+        AuthenticationType.SAML => "bg-info",
+        AuthenticationType.LDAP => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    private class AuthSettingsModel
+    {
+        public int AuthenticationType { get; set; }
+        public bool Enable2FA { get; set; }
+        public string? LdapServer { get; set; }
+        public int LdapPort { get; set; } = 389;
+        public string? LdapBaseDn { get; set; }
+        public string? LdapBindUser { get; set; }
+        public string? LdapBindPassword { get; set; }
+        public bool LdapUseSsl { get; set; } = true;
+        public string? SamlEntityId { get; set; }
+        public string? SamlMetadataUrl { get; set; }
+        public string? SamlSsoUrl { get; set; }
+        public string? SamlCertificate { get; set; }
+    }
+}

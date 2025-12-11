@@ -1,0 +1,351 @@
+@page "/audit-logs"
+@using CampaignManager.Shared.Models
+@inject IApiService ApiService
+@inject IAuthService AuthService
+
+<div class="page-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2><i class="bi bi-journal-text me-2"></i>Audit Logs</h2>
+        <p class="text-muted">View activity logs and track user actions</p>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3">
+            @if (isSuperAdmin)
+            {
+                <div class="col-md-2">
+                    <label class="form-label">Tenant</label>
+                    <select class="form-select" @bind="filter.ProjectId" @bind:after="LoadLogs">
+                        <option value="">All Tenants</option>
+                        @foreach (var project in projects)
+                        {
+                            <option value="@project.Id">@project.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="col-md-2">
+                <label class="form-label">Action Type</label>
+                <select class="form-select" @bind="filter.Action" @bind:after="LoadLogs">
+                    <option value="">All Actions</option>
+                    @foreach (var action in actionTypes)
+                    {
+                        <option value="@action">@action</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label">Entity Type</label>
+                <select class="form-select" @bind="filter.EntityType" @bind:after="LoadLogs">
+                    <option value="">All Entities</option>
+                    @foreach (var entity in entityTypes)
+                    {
+                        <option value="@entity">@entity</option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label">Start Date</label>
+                <input type="date" class="form-control" @bind="filter.StartDate" @bind:after="LoadLogs" />
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label">End Date</label>
+                <input type="date" class="form-control" @bind="filter.EndDate" @bind:after="LoadLogs" />
+            </div>
+
+            <div class="col-md-2 d-flex align-items-end">
+                <button class="btn btn-outline-secondary w-100" @onclick="ClearFilters">
+                    <i class="bi bi-x-circle me-1"></i>Clear
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Logs Table -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>
+            <i class="bi bi-list-ul me-2"></i>
+            Activity Logs
+            @if (totalCount > 0)
+            {
+                <span class="badge bg-secondary ms-2">@totalCount total</span>
+            }
+        </span>
+        <button class="btn btn-sm btn-outline-primary" @onclick="LoadLogs" disabled="@isLoading">
+            <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+        </button>
+    </div>
+    <div class="card-body p-0">
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status"></div>
+                <p class="mt-2 text-muted">Loading logs...</p>
+            </div>
+        }
+        else if (!logs.Any())
+        {
+            <div class="text-center py-5">
+                <i class="bi bi-journal display-4 text-muted"></i>
+                <p class="mt-2 text-muted">No audit logs found</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>Timestamp</th>
+                            <th>User</th>
+                            <th>Action</th>
+                            <th>Entity</th>
+                            <th>Description</th>
+                            <th>IP Address</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in logs)
+                        {
+                            <tr>
+                                <td>
+                                    <small>
+                                        @log.Timestamp.ToString("MMM dd, yyyy")<br/>
+                                        <span class="text-muted">@log.Timestamp.ToString("HH:mm:ss")</span>
+                                    </small>
+                                </td>
+                                <td>
+                                    <div>@log.UserEmail</div>
+                                    <small class="text-muted">@log.UserRole</small>
+                                </td>
+                                <td>
+                                    <span class="badge @GetActionBadgeClass(log.Action)">
+                                        @log.Action
+                                    </span>
+                                </td>
+                                <td>
+                                    <div>@log.EntityType</div>
+                                    @if (!string.IsNullOrEmpty(log.EntityName))
+                                    {
+                                        <small class="text-muted">@log.EntityName</small>
+                                    }
+                                </td>
+                                <td>
+                                    @if (!string.IsNullOrEmpty(log.Description))
+                                    {
+                                        <span title="@log.Description">
+                                            @(log.Description.Length > 50 ? log.Description.Substring(0, 50) + "..." : log.Description)
+                                        </span>
+                                    }
+                                </td>
+                                <td>
+                                    <small class="text-muted">@log.IpAddress</small>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+    @if (totalCount > pageSize)
+    {
+        <div class="card-footer d-flex justify-content-between align-items-center">
+            <div class="text-muted">
+                Showing @((currentPage - 1) * pageSize + 1) - @Math.Min(currentPage * pageSize, totalCount) of @totalCount
+            </div>
+            <nav>
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(currentPage - 1)">Previous</button>
+                    </li>
+                    @for (int i = Math.Max(1, currentPage - 2); i <= Math.Min(totalPages, currentPage + 2); i++)
+                    {
+                        var pageNum = i;
+                        <li class="page-item @(currentPage == pageNum ? "active" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(pageNum)">@pageNum</button>
+                        </li>
+                    }
+                    <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                        <button class="page-link" @onclick="() => GoToPage(currentPage + 1)">Next</button>
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    }
+</div>
+
+@code {
+    private List<AuditLog> logs = new();
+    private List<Project> projects = new();
+    private string[] actionTypes = Array.Empty<string>();
+    private string[] entityTypes = Array.Empty<string>();
+    private AuditLogFilter filter = new();
+    private bool isLoading = false;
+    private bool isSuperAdmin = false;
+    private int totalCount = 0;
+    private int currentPage = 1;
+    private int pageSize = 50;
+    private int totalPages => (int)Math.Ceiling((double)totalCount / pageSize);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        isSuperAdmin = user?.Role.ToString() == "SuperAdmin";
+
+        if (isSuperAdmin)
+        {
+            await LoadProjects();
+        }
+
+        await LoadActionTypes();
+        await LoadEntityTypes();
+        await LoadLogs();
+    }
+
+    private async Task LoadProjects()
+    {
+        try
+        {
+            projects = await ApiService.GetAsync<List<Project>>("projects") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadActionTypes()
+    {
+        try
+        {
+            actionTypes = await ApiService.GetAsync<string[]>("auditlogs/actions") ?? Array.Empty<string>();
+        }
+        catch { }
+    }
+
+    private async Task LoadEntityTypes()
+    {
+        try
+        {
+            entityTypes = await ApiService.GetAsync<string[]>("auditlogs/entities") ?? Array.Empty<string>();
+        }
+        catch { }
+    }
+
+    private async Task LoadLogs()
+    {
+        isLoading = true;
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (filter.ProjectId.HasValue)
+                queryParams.Add($"projectId={filter.ProjectId}");
+            if (!string.IsNullOrEmpty(filter.Action))
+                queryParams.Add($"action={filter.Action}");
+            if (!string.IsNullOrEmpty(filter.EntityType))
+                queryParams.Add($"entityType={filter.EntityType}");
+            if (filter.StartDate.HasValue)
+                queryParams.Add($"startDate={filter.StartDate.Value:yyyy-MM-dd}");
+            if (filter.EndDate.HasValue)
+                queryParams.Add($"endDate={filter.EndDate.Value:yyyy-MM-dd}");
+            queryParams.Add($"page={currentPage}");
+            queryParams.Add($"pageSize={pageSize}");
+
+            var query = string.Join("&", queryParams);
+            var response = await ApiService.GetAsync<AuditLogResponse>($"auditlogs?{query}");
+            
+            if (response != null)
+            {
+                logs = response.Logs?.ToList() ?? new();
+                totalCount = response.TotalCount;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Failed to load logs: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (page < 1 || page > totalPages) return;
+        currentPage = page;
+        await LoadLogs();
+    }
+
+    private async Task ClearFilters()
+    {
+        filter = new AuditLogFilter();
+        currentPage = 1;
+        await LoadLogs();
+    }
+
+    private string GetActionBadgeClass(string action)
+    {
+        return action switch
+        {
+            "Create" => "bg-success",
+            "Update" => "bg-info",
+            "Delete" => "bg-danger",
+            "Login" => "bg-primary",
+            "Logout" => "bg-secondary",
+            "Export" => "bg-warning text-dark",
+            "Import" => "bg-warning text-dark",
+            _ => "bg-secondary"
+        };
+    }
+
+    public class AuditLog
+    {
+        public Guid Id { get; set; }
+        public Guid ProjectId { get; set; }
+        public Guid? UserId { get; set; }
+        public string? UserEmail { get; set; }
+        public string? UserRole { get; set; }
+        public string Action { get; set; } = string.Empty;
+        public string EntityType { get; set; } = string.Empty;
+        public Guid? EntityId { get; set; }
+        public string? EntityName { get; set; }
+        public string? OldValues { get; set; }
+        public string? NewValues { get; set; }
+        public string? IpAddress { get; set; }
+        public string? UserAgent { get; set; }
+        public DateTime Timestamp { get; set; }
+        public string? Description { get; set; }
+    }
+
+    public class AuditLogFilter
+    {
+        public Guid? ProjectId { get; set; }
+        public string? Action { get; set; }
+        public string? EntityType { get; set; }
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+    }
+
+    public class AuditLogResponse
+    {
+        public IEnumerable<AuditLog>? Logs { get; set; }
+        public int TotalCount { get; set; }
+        public int Page { get; set; }
+        public int PageSize { get; set; }
+    }
+
+    public class Project
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}

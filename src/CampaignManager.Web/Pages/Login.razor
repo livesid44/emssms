@@ -1,0 +1,107 @@
+@page "/login"
+@layout EmptyLayout
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Login - Protonect Campaign Manager</PageTitle>
+
+<section class="vh-100 login-page">
+    <div class="container-fluid h-100 p-2">
+        <div class="row h-100">
+            <div class="col-lg-5 h-100 p-0">
+                <div class="login-form w-100">
+                    <div class="login-inner w-100">
+                        <div class="intro mob-textCenter">
+                            <img src="./images/protonect_logo.png" width="179" alt="protonect logo" class="mob-textCenter">
+                            <h2 class="sub-heading pad-top-70 mb-1">Welcome back</h2>
+                            <p class="para_text secondarytextcolor m-0">Log in to your account to continue.</p>
+                        </div>
+                        
+                        <div class="form-box pb-2">
+                            @if (!string.IsNullOrEmpty(errorMessage))
+                            {
+                                <div class="alert alert-danger">@errorMessage</div>
+                            }
+                            
+                            <EditForm Model="@loginRequest" OnValidSubmit="HandleLogin">
+                                <DataAnnotationsValidator />
+                                
+                                <div class="mb-4">
+                                    <label class="form-label fw-semibold">Email</label>
+                                    <InputText class="form-control" @bind-Value="loginRequest.Email" placeholder="Enter your email" />
+                                    <ValidationMessage For="@(() => loginRequest.Email)" />
+                                </div>
+                                
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">Password</label>
+                                    <InputText type="password" class="form-control" @bind-Value="loginRequest.Password" placeholder="Enter your password" />
+                                    <ValidationMessage For="@(() => loginRequest.Password)" />
+                                </div>
+                                
+                                <div class="d-flex justify-content-between align-items-center mb-4">
+                                    <div>
+                                        <input type="checkbox" id="remember" class="form-check-input" @bind="rememberMe">
+                                        <label for="remember">Remember Me</label>
+                                    </div>
+                                    <a href="register" class="forgot-pass fw-semibold">Forgot Password?</a>
+                                </div>
+                                
+                                <button type="submit" class="btn btn-primary w-100" disabled="@isLoading">
+                                    @if (isLoading)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2"></span>
+                                    }
+                                    Sign in
+                                </button>
+                            </EditForm>
+                            
+                            <div class="text-center mt-4">
+                                <p class="secondarytextcolor">Don't have an account? <a href="register" class="forgot-pass fw-semibold">Register</a></p>
+                                <p><a href="activate-license" class="forgot-pass fw-semibold">Activate License</a></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-7 h-100 p-0 d-none d-lg-block">
+                <div class="bg-img h-100"></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    private LoginRequest loginRequest = new();
+    private string? errorMessage;
+    private bool isLoading = false;
+    private bool rememberMe = false;
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = null;
+        
+        try
+        {
+            var response = await AuthService.LoginAsync(loginRequest);
+            
+            if (response.Success)
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                errorMessage = response.ErrorMessage ?? "Login failed";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

@@ -1,0 +1,317 @@
+@page "/dnc"
+@using CampaignManager.Shared.Models
+@inject IApiService ApiService
+@inject IJSRuntime JSRuntime
+
+<div class="page-header d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2><i class="bi bi-shield-x me-2"></i>DNC Management</h2>
+        <p class="text-muted">Manage Do Not Contact (DNC) list for emails and phone numbers</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(successMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle me-2"></i>@successMessage
+        <button type="button" class="btn-close" @onclick="() => successMessage = string.Empty"></button>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle me-2"></i>@errorMessage
+        <button type="button" class="btn-close" @onclick="() => errorMessage = string.Empty"></button>
+    </div>
+}
+
+<div class="row">
+    <!-- Upload Section -->
+    <div class="col-lg-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-upload me-2"></i>Add DNC Entries</h5>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label">Type</label>
+                    <select class="form-select" @bind="newEntry.Type">
+                        <option value="Email">Email</option>
+                        <option value="Phone">Phone</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Scope</label>
+                    <select class="form-select" @bind="newEntry.Scope">
+                        <option value="Tenant">Tenant-wide (All Campaigns)</option>
+                        <option value="Campaign">Specific Campaign</option>
+                    </select>
+                </div>
+
+                @if (newEntry.Scope == "Campaign")
+                {
+                    <div class="mb-3">
+                        <label class="form-label">Campaign</label>
+                        <select class="form-select" @bind="selectedCampaignId">
+                            <option value="">Select Campaign</option>
+                            @foreach (var campaign in campaigns)
+                            {
+                                <option value="@campaign.Id">@campaign.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label">Entries (one per line)</label>
+                    <textarea class="form-control" rows="6" @bind="bulkEntries" 
+                              placeholder="Enter emails or phone numbers, one per line..."></textarea>
+                    <small class="text-muted">Paste multiple entries separated by new lines</small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Reason (optional)</label>
+                    <input type="text" class="form-control" @bind="newEntry.Reason" 
+                           placeholder="e.g., Customer requested removal" />
+                </div>
+
+                <button class="btn btn-primary w-100" @onclick="AddBulkEntries" disabled="@isLoading">
+                    @if (isLoading)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    <i class="bi bi-plus-circle me-2"></i>Add to DNC List
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- DNC List Section -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-list-ul me-2"></i>DNC Entries</h5>
+                <div class="d-flex gap-2">
+                    <div class="input-group" style="width: 250px;">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" placeholder="Search..." 
+                               @bind="searchQuery" @bind:event="oninput" @onkeyup="SearchEntries" />
+                    </div>
+                    <select class="form-select" style="width: 150px;" @bind="filterType" @bind:after="LoadEntries">
+                        <option value="">All Types</option>
+                        <option value="Email">Email</option>
+                        <option value="Phone">Phone</option>
+                    </select>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                @if (isLoading)
+                {
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <p class="mt-2 text-muted">Loading entries...</p>
+                    </div>
+                }
+                else if (!entries.Any())
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-inbox display-4 text-muted"></i>
+                        <p class="mt-2 text-muted">No DNC entries found</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Value</th>
+                                    <th>Type</th>
+                                    <th>Scope</th>
+                                    <th>Source</th>
+                                    <th>Added</th>
+                                    <th style="width: 80px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var entry in filteredEntries)
+                                {
+                                    <tr>
+                                        <td>
+                                            <code>@entry.Value</code>
+                                        </td>
+                                        <td>
+                                            <span class="badge @(entry.Type == "Email" ? "bg-info" : "bg-warning")">
+                                                <i class="bi @(entry.Type == "Email" ? "bi-envelope" : "bi-telephone") me-1"></i>
+                                                @entry.Type
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge @(entry.Scope == "Tenant" ? "bg-primary" : "bg-secondary")">
+                                                @entry.Scope
+                                            </span>
+                                        </td>
+                                        <td>@(entry.Source ?? "Manual")</td>
+                                        <td>@entry.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                        <td>
+                                            <button class="btn btn-sm btn-outline-danger" 
+                                                    @onclick="() => DeleteEntry(entry.Id)" 
+                                                    title="Remove from DNC">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+            <div class="card-footer text-muted">
+                Total: @filteredEntries.Count() entries
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<DncEntry> entries = new();
+    private List<Campaign> campaigns = new();
+    private DncEntry newEntry = new() { Type = "Email", Scope = "Tenant" };
+    private string bulkEntries = string.Empty;
+    private string selectedCampaignId = string.Empty;
+    private string searchQuery = string.Empty;
+    private string filterType = string.Empty;
+    private string successMessage = string.Empty;
+    private string errorMessage = string.Empty;
+    private bool isLoading = false;
+
+    private IEnumerable<DncEntry> filteredEntries => entries
+        .Where(e => string.IsNullOrEmpty(filterType) || e.Type == filterType)
+        .Where(e => string.IsNullOrEmpty(searchQuery) || 
+                    e.Value.Contains(searchQuery, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCampaigns();
+        await LoadEntries();
+    }
+
+    private async Task LoadCampaigns()
+    {
+        try
+        {
+            campaigns = await ApiService.GetAsync<List<Campaign>>("campaigns") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadEntries()
+    {
+        isLoading = true;
+        try
+        {
+            entries = await ApiService.GetAsync<List<DncEntry>>("dnc") ?? new();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to load DNC entries: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SearchEntries()
+    {
+        // Just triggers re-render with filter
+        await Task.CompletedTask;
+    }
+
+    private async Task AddBulkEntries()
+    {
+        if (string.IsNullOrWhiteSpace(bulkEntries))
+        {
+            errorMessage = "Please enter at least one email or phone number";
+            return;
+        }
+
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var values = bulkEntries.Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+                                    .Select(v => v.Trim())
+                                    .Where(v => !string.IsNullOrEmpty(v))
+                                    .ToList();
+
+            var request = new
+            {
+                Values = values,
+                CampaignId = string.IsNullOrEmpty(selectedCampaignId) ? (Guid?)null : Guid.Parse(selectedCampaignId),
+                Type = newEntry.Type,
+                Scope = newEntry.Scope,
+                Source = "Manual Upload",
+                Reason = newEntry.Reason
+            };
+
+            var result = await ApiService.PostAsync<dynamic>("dnc/bulk", request);
+            
+            successMessage = $"Added {result?.Added ?? values.Count} entries. {result?.Duplicates ?? 0} duplicates skipped.";
+            bulkEntries = string.Empty;
+            newEntry = new() { Type = "Email", Scope = "Tenant" };
+            
+            await LoadEntries();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to add entries: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task DeleteEntry(Guid id)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "Remove this entry from the DNC list?"))
+            return;
+
+        try
+        {
+            await ApiService.DeleteAsync($"dnc/{id}");
+            entries.RemoveAll(e => e.Id == id);
+            successMessage = "Entry removed from DNC list";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Failed to remove entry: " + ex.Message;
+        }
+    }
+
+    public class DncEntry
+    {
+        public Guid Id { get; set; }
+        public Guid ProjectId { get; set; }
+        public Guid? CampaignId { get; set; }
+        public string Value { get; set; } = string.Empty;
+        public string Type { get; set; } = "Email";
+        public string Scope { get; set; } = "Tenant";
+        public string? Source { get; set; }
+        public string? Reason { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public bool IsActive { get; set; }
+    }
+
+    public class Campaign
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+    }
+}

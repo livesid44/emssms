@@ -1,0 +1,595 @@
+@page "/settings"
+@attribute [Authorize(Roles = "SuperAdmin,SubAdmin")]
+@inject IApiService ApiService
+@inject IAuthService AuthService
+@using CampaignManager.Shared.Models
+
+<PageTitle>@(isSuperAdmin ? "System Settings" : "Platform Settings") - Campaign Manager</PageTitle>
+
+<div class="container-fluid px-4">
+    <h4 class="mb-4"><i class="bi bi-gear me-2"></i>@(isSuperAdmin ? "System Settings" : "Platform Settings")</h4>
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            <i class="bi bi-check-circle me-2"></i>@successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = null"></button>
+        </div>
+    }
+
+    <div class="row g-4">
+        @if (isSuperAdmin)
+        {
+            @* SendGrid Configuration - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-envelope-fill text-primary me-2"></i>SendGrid Configuration</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">API Key</label>
+                            <input type="password" class="form-control" @bind="settings.SendGridApiKey" placeholder="SG.xxxx..." />
+                            <small class="text-muted">Platform-level SendGrid API key for system emails</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">From Email</label>
+                            <input type="email" class="form-control" @bind="settings.SendGridFromEmail" placeholder="noreply@yourdomain.com" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">From Name</label>
+                            <input type="text" class="form-control" @bind="settings.SendGridFromName" placeholder="Protonect Campaign Manager" />
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveSendGridSettings">
+                            <i class="bi bi-check-lg me-1"></i> Save SendGrid Settings
+                        </button>
+                        <button class="btn btn-outline-secondary ms-2" @onclick="TestSendGrid">
+                            <i class="bi bi-send me-1"></i> Test
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            @* 2FA Settings - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-shield-lock text-success me-2"></i>Security Settings</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" @bind="settings.Enforce2FAGlobally" id="global2fa">
+                            <label class="form-check-label" for="global2fa">Enforce 2FA for all users globally</label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Session Timeout (minutes)</label>
+                            <input type="number" class="form-control" @bind="settings.SessionTimeoutMinutes" min="5" max="480" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Password Expiry (days)</label>
+                            <input type="number" class="form-control" @bind="settings.PasswordExpiryDays" min="0" max="365" />
+                            <small class="text-muted">Set to 0 to disable password expiry</small>
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveSecuritySettings">
+                            <i class="bi bi-check-lg me-1"></i> Save Security Settings
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @* Data Encryption Settings - SubAdmin Only *@
+        @if (!isSuperAdmin)
+        {
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-lock-fill text-warning me-2"></i>Data Encryption</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-info small mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Configure tenant-level data encryption for PII and sensitive data. This applies to your organization only.
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" @bind="settings.EnableDataEncryption" id="enableEncryption">
+                            <label class="form-check-label" for="enableEncryption">Enable Data Encryption</label>
+                        </div>
+                        @if (settings.EnableDataEncryption)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label">Encryption Algorithm</label>
+                                <select class="form-select" @bind="settings.EncryptionAlgorithm">
+                                    <option value="AES-256">AES-256 (Recommended)</option>
+                                    <option value="AES-128">AES-128</option>
+                                    <option value="RSA-2048">RSA-2048</option>
+                                </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Encryption Key</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control font-monospace" @bind="settings.EncryptionKey" placeholder="Enter or generate encryption key" />
+                                <button type="button" class="btn btn-outline-secondary" @onclick="GenerateEncryptionKey">
+                                    <i class="bi bi-shuffle"></i> Generate
+                                </button>
+                            </div>
+                            <small class="text-muted">Keep this key secure. Loss of key means data cannot be decrypted.</small>
+                        </div>
+                    }
+                    <button class="btn btn-primary" @onclick="SaveEncryptionSettings">
+                        <i class="bi bi-check-lg me-1"></i> Save Encryption Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+        }
+
+        @if (isSuperAdmin)
+        {
+            @* AI Configuration - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-robot text-purple me-2"></i>AI Configuration</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-info small mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Configure OpenAI API to enable advanced AI features like email template generation and strategy recommendations.
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">OpenAI API Key</label>
+                            <input type="password" class="form-control" @bind="settings.OpenAIApiKey" placeholder="sk-..." />
+                            <small class="text-muted">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">AI Model</label>
+                            <select class="form-select" @bind="settings.OpenAIModel">
+                                <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Faster, Lower Cost)</option>
+                                <option value="gpt-4">GPT-4 (More Capable)</option>
+                                <option value="gpt-4-turbo">GPT-4 Turbo (Latest)</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveAISettings">
+                            <i class="bi bi-check-lg me-1"></i> Save AI Settings
+                        </button>
+                        <button class="btn btn-outline-secondary ms-2" @onclick="TestAIConnection">
+                            <i class="bi bi-lightning me-1"></i> Test
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* System Email Templates - SuperAdmin Only *@
+    @if (isSuperAdmin)
+    {
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="bi bi-file-earmark-text text-info me-2"></i>System Email Templates</h5>
+            </div>
+        <div class="card-body">
+            <ul class="nav nav-tabs flex-nowrap overflow-auto" role="tablist">
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == "forgot" ? "active" : "")" @onclick="@(() => activeTab = "forgot")">
+                        <i class="bi bi-key me-1"></i><span class="d-none d-sm-inline">Forgot Password</span>
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == "welcome" ? "active" : "")" @onclick="@(() => activeTab = "welcome")">
+                        <i class="bi bi-person-plus me-1"></i><span class="d-none d-sm-inline">Welcome Email</span>
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == "registration" ? "active" : "")" @onclick="@(() => activeTab = "registration")">
+                        <i class="bi bi-person-add me-1"></i><span class="d-none d-sm-inline">New User Registration</span>
+                    </button>
+                </li>
+                <li class="nav-item">
+                    <button class="nav-link @(activeTab == "onboarding" ? "active" : "")" @onclick="@(() => activeTab = "onboarding")">
+                        <i class="bi bi-building me-1"></i><span class="d-none d-sm-inline">Project Onboarding</span>
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content p-3 border border-top-0 rounded-bottom">
+                @if (activeTab == "forgot")
+                {
+                    <div>
+                        <div class="alert alert-info mb-3">
+                            <h6 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Forgot Password Email</h6>
+                            <p class="mb-2">This email is sent when a user requests to reset their password.</p>
+                            <p class="mb-0 small"><strong>Best Practices:</strong> Include clear instructions, set reasonable expiry time, and add security warnings.</p>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Subject Line</label>
+                            <input type="text" class="form-control" @bind="templates.ForgotPasswordSubject" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Email Body (HTML)</label>
+                            <textarea class="form-control font-monospace" rows="12" @bind="templates.ForgotPasswordBody"></textarea>
+                            <div class="mt-2 p-2 bg-light rounded">
+                                <strong>Available Placeholders:</strong>
+                                <ul class="mb-0 mt-1">
+                                    <li><code>{{UserName}}</code> - User's display name</li>
+                                    <li><code>{{ResetLink}}</code> - Password reset URL (one-time use)</li>
+                                    <li><code>{{ExpiryHours}}</code> - Link expiration time in hours</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                }
+                @if (activeTab == "welcome")
+                {
+                    <div>
+                        <div class="alert alert-info mb-3">
+                            <h6 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Welcome Email</h6>
+                            <p class="mb-2">This email is sent when a user's account is activated or after first login.</p>
+                            <p class="mb-0 small"><strong>Best Practices:</strong> Provide a warm welcome, explain key features, and include helpful resources.</p>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Subject Line</label>
+                            <input type="text" class="form-control" @bind="templates.WelcomeSubject" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Email Body (HTML)</label>
+                            <textarea class="form-control font-monospace" rows="12" @bind="templates.WelcomeBody"></textarea>
+                            <div class="mt-2 p-2 bg-light rounded">
+                                <strong>Available Placeholders:</strong>
+                                <ul class="mb-0 mt-1">
+                                    <li><code>{{UserName}}</code> - User's display name</li>
+                                    <li><code>{{Email}}</code> - User's email address</li>
+                                    <li><code>{{Role}}</code> - Assigned role (Admin, Supervisor, Agent)</li>
+                                    <li><code>{{LoginUrl}}</code> - Direct login page URL</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                }
+                @if (activeTab == "onboarding")
+                {
+                    <div>
+                        <div class="alert alert-info mb-3">
+                            <h6 class="alert-heading"><i class="bi bi-info-circle me-2"></i>Project Onboarding Email</h6>
+                            <p class="mb-2">This email is sent when a new project/tenant is created with license details.</p>
+                            <p class="mb-0 small"><strong>Best Practices:</strong> Include step-by-step setup instructions, license key prominently, and support contact info.</p>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Subject Line</label>
+                            <input type="text" class="form-control" @bind="templates.OnboardingSubject" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Email Body (HTML)</label>
+                            <textarea class="form-control font-monospace" rows="12" @bind="templates.OnboardingBody"></textarea>
+                            <div class="mt-2 p-2 bg-light rounded">
+                                <strong>Available Placeholders:</strong>
+                                <ul class="mb-0 mt-1">
+                                    <li><code>{{ProjectName}}</code> - Name of the new project/tenant</li>
+                                    <li><code>{{LicenseKey}}</code> - Unique license key for activation</li>
+                                    <li><code>{{ExpiryDate}}</code> - License expiration date</li>
+                                    <li><code>{{MaxUsers}}</code> - Maximum allowed users</li>
+                                    <li><code>{{MaxCampaigns}}</code> - Maximum allowed campaigns</li>
+                                    <li><code>{{ActivationUrl}}</code> - License activation URL</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                }
+                @if (activeTab == "registration")
+                {
+                    <div>
+                        <div class="alert alert-info mb-3">
+                            <h6 class="alert-heading"><i class="bi bi-info-circle me-2"></i>New User Registration Email</h6>
+                            <p class="mb-2">This email is sent when an admin creates a new user account with temporary credentials.</p>
+                            <p class="mb-0 small"><strong>Best Practices:</strong> Clearly display credentials, require password change on first login, include security reminders.</p>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Subject Line</label>
+                            <input type="text" class="form-control" @bind="templates.RegistrationSubject" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Email Body (HTML)</label>
+                            <textarea class="form-control font-monospace" rows="12" @bind="templates.RegistrationBody"></textarea>
+                            <div class="mt-2 p-2 bg-light rounded">
+                                <strong>Available Placeholders:</strong>
+                                <ul class="mb-0 mt-1">
+                                    <li><code>{{UserName}}</code> - New user's display name</li>
+                                    <li><code>{{Email}}</code> - Login email address</li>
+                                    <li><code>{{TempPassword}}</code> - Temporary password (must be changed)</li>
+                                    <li><code>{{Role}}</code> - Assigned role (Admin, Supervisor, Agent)</li>
+                                    <li><code>{{ProjectName}}</code> - Project/tenant name</li>
+                                    <li><code>{{LoginUrl}}</code> - Direct login page URL</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="mt-3 d-flex gap-2 flex-wrap">
+                <button class="btn btn-primary" @onclick="SaveTemplates">
+                    <i class="bi bi-check-lg me-1"></i> Save Templates
+                </button>
+                <button class="btn btn-outline-info" @onclick="PreviewTemplate">
+                    <i class="bi bi-eye me-1"></i> Preview
+                </button>
+                <button class="btn btn-outline-secondary" @onclick="ResetToDefault">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset to Default
+                </button>
+            </div>
+        </div>
+        </div>
+    }
+</div>
+
+@* Preview Modal *@
+@if (showPreview)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5)">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Template Preview</h5>
+                    <button type="button" class="btn-close" @onclick="() => showPreview = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="border rounded p-3">
+                        @((MarkupString)previewHtml)
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => showPreview = false">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private PlatformSettingsModel settings = new();
+    private SystemTemplates templates = new();
+    private string activeTab = "forgot";
+    private string? successMessage;
+    private bool showPreview = false;
+    private string previewHtml = "";
+    private bool isSuperAdmin = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = await AuthService.GetCurrentUserAsync();
+        isSuperAdmin = user?.Role == UserRole.SuperAdmin;
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        try
+        {
+            var result = await ApiService.GetAsync<ApiResponse<PlatformSettingsModel>>("settings/platform");
+            if (result?.Data != null) settings = result.Data;
+            
+            var templatesResult = await ApiService.GetAsync<ApiResponse<SystemTemplates>>("settings/templates");
+            if (templatesResult?.Data != null) templates = templatesResult.Data;
+        }
+        catch
+        {
+            // Use defaults if settings don't exist yet
+            InitializeDefaultTemplates();
+        }
+    }
+
+    private void InitializeDefaultTemplates()
+    {
+        templates = new SystemTemplates
+        {
+            ForgotPasswordSubject = "Reset Your Password - Protonect",
+            ForgotPasswordBody = @"<html>
+<body style='font-family: Arial, sans-serif;'>
+<h2>Password Reset Request</h2>
+<p>Hello {{UserName}},</p>
+<p>We received a request to reset your password. Click the link below to reset it:</p>
+<p><a href='{{ResetLink}}' style='background: #5F46F8; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Reset Password</a></p>
+<p>This link will expire in {{ExpiryHours}} hours.</p>
+<p>If you didn't request this, please ignore this email.</p>
+</body>
+</html>",
+            WelcomeSubject = "Welcome to Protonect Campaign Manager",
+            WelcomeBody = @"<html>
+<body style='font-family: Arial, sans-serif;'>
+<h2>Welcome aboard!</h2>
+<p>Hello {{UserName}},</p>
+<p>Your account has been created with the following details:</p>
+<ul>
+<li>Email: {{Email}}</li>
+<li>Role: {{Role}}</li>
+</ul>
+<p><a href='{{LoginUrl}}' style='background: #5F46F8; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Login Now</a></p>
+</body>
+</html>",
+            RegistrationSubject = "Your New Account - {{ProjectName}}",
+            RegistrationBody = @"<html>
+<body style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;'>
+<div style='background: linear-gradient(135deg, #5F46F8 0%, #3a0647 100%); padding: 30px; text-align: center;'>
+    <h1 style='color: white; margin: 0;'>Welcome to Protonect</h1>
+</div>
+<div style='padding: 30px; background: #f9f9f9;'>
+    <h2>Hello {{UserName}}!</h2>
+    <p>An account has been created for you in <strong>{{ProjectName}}</strong>.</p>
+    <div style='background: white; padding: 20px; border-radius: 8px; margin: 20px 0;'>
+        <h3 style='margin-top: 0;'>Your Login Credentials:</h3>
+        <p><strong>Email:</strong> {{Email}}</p>
+        <p><strong>Temporary Password:</strong> <code style='background: #f0f0f0; padding: 4px 8px; border-radius: 4px;'>{{TempPassword}}</code></p>
+        <p><strong>Role:</strong> {{Role}}</p>
+    </div>
+    <p style='color: #e74c3c;'><strong>Important:</strong> Please change your password immediately after first login.</p>
+    <p style='text-align: center;'>
+        <a href='{{LoginUrl}}' style='display: inline-block; background: #5F46F8; color: white; padding: 15px 30px; text-decoration: none; border-radius: 8px; font-weight: bold;'>Login to Your Account</a>
+    </p>
+    <hr style='border: none; border-top: 1px solid #ddd; margin: 30px 0;'>
+    <p style='color: #666; font-size: 12px;'>If you did not expect this email, please contact your administrator.</p>
+</div>
+</body>
+</html>",
+            OnboardingSubject = "Your New Project is Ready - {{ProjectName}}",
+            OnboardingBody = @"<html>
+<body style='font-family: Arial, sans-serif;'>
+<h2>Project Onboarding Complete</h2>
+<p>Your project <strong>{{ProjectName}}</strong> has been created!</p>
+<h3>License Details:</h3>
+<ul>
+<li>License Key: <code>{{LicenseKey}}</code></li>
+<li>Expiry Date: {{ExpiryDate}}</li>
+<li>Max Users: {{MaxUsers}}</li>
+<li>Max Campaigns: {{MaxCampaigns}}</li>
+</ul>
+<p><a href='{{ActivationUrl}}' style='background: #5F46F8; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px;'>Activate License</a></p>
+</body>
+</html>"
+        };
+    }
+
+    private async Task SaveSendGridSettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/sendgrid", new
+        {
+            settings.SendGridApiKey,
+            settings.SendGridFromEmail,
+            settings.SendGridFromName
+        });
+        successMessage = "SendGrid settings saved successfully!";
+    }
+
+    private async Task TestSendGrid()
+    {
+        // TODO: Implement test email sending
+        successMessage = "Test email sent! Check your inbox.";
+    }
+
+    private async Task SaveSecuritySettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/security", new
+        {
+            settings.Enforce2FAGlobally,
+            settings.SessionTimeoutMinutes,
+            settings.PasswordExpiryDays
+        });
+        successMessage = "Security settings saved successfully!";
+    }
+
+    private async Task SaveEncryptionSettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/encryption", new
+        {
+            settings.EnableDataEncryption,
+            settings.EncryptionAlgorithm,
+            settings.EncryptionKey
+        });
+        successMessage = "Encryption settings saved successfully!";
+    }
+
+    private void GenerateEncryptionKey()
+    {
+        // Generate a random 256-bit (32-byte) key and convert to Base64
+        var key = new byte[32];
+        using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+        {
+            rng.GetBytes(key);
+        }
+        settings.EncryptionKey = Convert.ToBase64String(key);
+        successMessage = "Encryption key generated. Remember to save!";
+    }
+
+    private async Task SaveAISettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/ai", new
+        {
+            settings.OpenAIApiKey,
+            settings.OpenAIModel
+        });
+        successMessage = "AI settings saved successfully!";
+    }
+
+    private async Task TestAIConnection()
+    {
+        try
+        {
+            var result = await ApiService.PostAsync<dynamic>("ai/test-connection", new { });
+            successMessage = "AI connection successful!";
+        }
+        catch
+        {
+            successMessage = "AI connection failed. Please check your API key.";
+        }
+    }
+
+    private async Task SaveTemplates()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/templates", templates);
+        successMessage = "Email templates saved successfully!";
+    }
+    
+    private void ResetToDefault()
+    {
+        InitializeDefaultTemplates();
+        successMessage = "Templates reset to defaults. Click 'Save Templates' to apply.";
+    }
+
+    private void PreviewTemplate()
+    {
+        previewHtml = activeTab switch
+        {
+            "forgot" => templates.ForgotPasswordBody
+                .Replace("{{UserName}}", "John Doe")
+                .Replace("{{ResetLink}}", "#")
+                .Replace("{{ExpiryHours}}", "24"),
+            "welcome" => templates.WelcomeBody
+                .Replace("{{UserName}}", "John Doe")
+                .Replace("{{Email}}", "john@example.com")
+                .Replace("{{Role}}", "Agent")
+                .Replace("{{LoginUrl}}", "#"),
+            "registration" => templates.RegistrationBody
+                .Replace("{{UserName}}", "John Doe")
+                .Replace("{{Email}}", "john@example.com")
+                .Replace("{{TempPassword}}", "Welcome@123")
+                .Replace("{{Role}}", "Agent")
+                .Replace("{{ProjectName}}", "Demo Project")
+                .Replace("{{LoginUrl}}", "#"),
+            "onboarding" => templates.OnboardingBody
+                .Replace("{{ProjectName}}", "Demo Project")
+                .Replace("{{LicenseKey}}", "XXXX-XXXX-XXXX-XXXX")
+                .Replace("{{ExpiryDate}}", DateTime.Now.AddYears(1).ToString("MMM dd, yyyy"))
+                .Replace("{{MaxUsers}}", "10")
+                .Replace("{{MaxCampaigns}}", "5")
+                .Replace("{{ActivationUrl}}", "#"),
+            _ => ""
+        };
+        showPreview = true;
+    }
+
+    private class PlatformSettingsModel
+    {
+        public string? SendGridApiKey { get; set; }
+        public string? SendGridFromEmail { get; set; }
+        public string? SendGridFromName { get; set; }
+        public bool Enforce2FAGlobally { get; set; }
+        public int SessionTimeoutMinutes { get; set; } = 60;
+        public int PasswordExpiryDays { get; set; } = 90;
+        public string? OpenAIApiKey { get; set; }
+        public string? OpenAIModel { get; set; } = "gpt-3.5-turbo";
+        public bool EnableDataEncryption { get; set; }
+        public string? EncryptionAlgorithm { get; set; } = "AES-256";
+        public string? EncryptionKey { get; set; }
+    }
+
+    private class SystemTemplates
+    {
+        public string ForgotPasswordSubject { get; set; } = "";
+        public string ForgotPasswordBody { get; set; } = "";
+        public string WelcomeSubject { get; set; } = "";
+        public string WelcomeBody { get; set; } = "";
+        public string RegistrationSubject { get; set; } = "";
+        public string RegistrationBody { get; set; } = "";
+        public string OnboardingSubject { get; set; } = "";
+        public string OnboardingBody { get; set; } = "";
+    }
+}

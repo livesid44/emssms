@@ -1,0 +1,1212 @@
+﻿@page "/"
+@attribute [Authorize]
+@inject IApiService ApiService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Dashboard - Protonect Campaign Manager</PageTitle>
+
+<div class="container-fluid px-4">
+    @if (isSuperAdmin)
+    {
+        @* SuperAdmin Dashboard - Tenant Usage Only *@
+        <section>
+            <div class="d-flex justify-content-between align-items-center pb-4">
+                <h3 class="sub-heading22 mb-0">System Dashboard</h3>
+                <button class="btn btn-primary btn-sm" @onclick="RefreshDashboard">
+                    <i class="bi bi-arrow-clockwise"></i> Refresh
+                </button>
+            </div>
+
+            @if (isLoading)
+            {
+                <div class="d-flex justify-content-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (tenantUsage != null)
+            {
+                @* Total Tenant Count *@
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-body text-center py-5">
+                                <i class="bi bi-building text-primary fs-1 mb-3 d-block"></i>
+                                <h2 class="display-4 fw-bold mb-2">@tenantUsage.Count</h2>
+                                <h5 class="text-muted">Total Tenants</h5>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @* Tenant Usage Table *@
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent border-0 py-3">
+                        <h6 class="mb-0"><i class="bi bi-list-ul text-primary me-2"></i>Tenant Usage Overview</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Tenant Name</th>
+                                        <th class="text-center">Total Campaigns</th>
+                                        <th class="text-center">Total Users</th>
+                                        <th class="text-center">Total Leads</th>
+                                        <th class="text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var tenant in tenantUsage.Tenants)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@tenant.Name</td>
+                                            <td class="text-center"><span class="badge bg-primary">@tenant.CampaignCount</span></td>
+                                            <td class="text-center"><span class="badge bg-info">@tenant.UserCount</span></td>
+                                            <td class="text-center"><span class="badge bg-success">@tenant.LeadCount</span></td>
+                                            <td class="text-center">
+                                                <span class="badge @(tenant.IsActive ? "bg-success" : "bg-secondary")">
+                                                    @(tenant.IsActive ? "Active" : "Inactive")
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body text-center py-5">
+                        <i class="bi bi-building fs-1 text-muted mb-3 d-block"></i>
+                        <h5>No Tenants Found</h5>
+                        <p class="text-muted">Create a new tenant to get started.</p>
+                        <a href="projects" class="btn btn-primary mt-3">
+                            <i class="bi bi-plus-lg me-1"></i> Create Tenant
+                        </a>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        @* Operational Dashboard for SubAdmin/Supervisor/Agent *@
+    <section>
+        <div class="d-flex justify-content-between align-items-center pb-4">
+            <h3 class="sub-heading22 mb-0">Campaign Dashboard</h3>
+            <button class="btn btn-primary btn-sm" @onclick="RefreshDashboard">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="d-flex justify-content-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+            </div>
+        }
+        else if (!string.IsNullOrEmpty(loadError))
+        {
+            <div class="alert alert-warning" role="alert">
+                <h5 class="alert-heading">Unable to Load Dashboard</h5>
+                <p class="mb-0">@loadError</p>
+            </div>
+        }
+        else if (summary != null)
+        {
+            @* Dashboard Filters - Unified Section (MOVED TO TOP) *@
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-transparent border-0 py-3">
+                    <h6 class="mb-0"><i class="bi bi-funnel-fill text-primary me-2"></i>Dashboard Filters</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Start Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="filterStartDate" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">End Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="filterEndDate" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Campaign</label>
+                            <select class="form-select form-select-sm" @bind="selectedCampaignFilter" multiple size="1">
+                                <option value="">All Campaigns</option>
+                                @if (availableCampaigns != null)
+                                {
+                                    @foreach (var campaign in availableCampaigns)
+                                    {
+                                        <option value="@campaign.Id">@campaign.Name</option>
+                                    }
+                                }
+                            </select>
+                            <small class="text-muted">Hold Ctrl/Cmd to select multiple</small>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Supervisor</label>
+                            <select class="form-select form-select-sm" @bind="filterSupervisorId">
+                                <option value="">All Supervisors</option>
+                                @foreach (var s in supervisorsList)
+                                {
+                                    <option value="@s.Id">@s.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Agent</label>
+                            <select class="form-select form-select-sm" @bind="filterAgentId">
+                                <option value="">All Agents</option>
+                                @foreach (var a in agentsList)
+                                {
+                                    <option value="@a.Id">@a.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-1 d-flex align-items-end">
+                            <button class="btn btn-primary btn-sm w-100" @onclick="ApplyFilters">
+                                <i class="bi bi-check2-circle"></i> Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Key Metrics Row *@
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center">
+                                <div class="rounded-circle bg-primary bg-opacity-10 p-3 me-3">
+                                    <i class="bi bi-megaphone-fill text-primary fs-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-muted small">Total Campaigns</div>
+                                    <div class="fw-bold fs-4">@summary.TotalCampaigns</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center">
+                                <div class="rounded-circle bg-success bg-opacity-10 p-3 me-3">
+                                    <i class="bi bi-check-circle-fill text-success fs-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-muted small">Active Campaigns</div>
+                                    <div class="fw-bold fs-4">@summary.ActiveCampaigns</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center">
+                                <div class="rounded-circle bg-info bg-opacity-10 p-3 me-3">
+                                    <i class="bi bi-people-fill text-info fs-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-muted small">Total Leads</div>
+                                    <div class="fw-bold fs-4">@summary.TotalLeads</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center">
+                                <div class="rounded-circle bg-warning bg-opacity-10 p-3 me-3">
+                                    <i class="bi bi-hourglass-split text-warning fs-4"></i>
+                                </div>
+                                <div>
+                                    <div class="text-muted small">Pending Leads</div>
+                                    <div class="fw-bold fs-4">@summary.PendingLeads</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Channel-wise Performance *@
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-envelope-fill text-primary me-2"></i>Email Channel Performance</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <div class="border-end">
+                                        <div class="fs-3 fw-bold text-success">@(summary.CampaignStats?.Sum(c => c.EmailSentCount) ?? 0)</div>
+                                        <div class="small text-muted">Sent</div>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="border-end">
+                                        <div class="fs-3 fw-bold text-danger">@(summary.CampaignStats?.Sum(c => c.EmailFailedCount) ?? 0)</div>
+                                        <div class="small text-muted">Failed</div>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-warning">@(summary.CampaignStats?.Sum(c => c.QueuedCount) ?? 0)</div>
+                                    <div class="small text-muted">Pending</div>
+                                </div>
+                            </div>
+                            <div class="progress mt-3" style="height: 8px;">
+                                @{
+                                    var emailSent = summary.CampaignStats?.Sum(c => c.EmailSentCount) ?? 0;
+                                    var emailFailed = summary.CampaignStats?.Sum(c => c.EmailFailedCount) ?? 0;
+                                    var emailTotal = emailSent + emailFailed + (summary.CampaignStats?.Sum(c => c.QueuedCount) ?? 0);
+                                    var sentPct = emailTotal > 0 ? (emailSent * 100 / emailTotal) : 0;
+                                    var failedPct = emailTotal > 0 ? (emailFailed * 100 / emailTotal) : 0;
+                                }
+                                <div class="progress-bar bg-success" style="width: @sentPct%"></div>
+                                <div class="progress-bar bg-danger" style="width: @failedPct%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-telephone-fill text-success me-2"></i>Voice Channel Performance</h6>
+                        </div>
+                        <div class="card-body">
+                            <div class="row text-center">
+                                <div class="col-4">
+                                    <div class="border-end">
+                                        <div class="fs-3 fw-bold text-primary">@(summary.CampaignStats?.Sum(c => c.DialedCount) ?? 0)</div>
+                                        <div class="small text-muted">Dialed</div>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="border-end">
+                                        <div class="fs-3 fw-bold text-success">@(summary.CampaignStats?.Sum(c => c.ConnectedCount) ?? 0)</div>
+                                        <div class="small text-muted">Connected</div>
+                                    </div>
+                                </div>
+                                <div class="col-4">
+                                    <div class="fs-3 fw-bold text-info">@(summary.CampaignStats?.Sum(c => c.DisposedCount) ?? 0)</div>
+                                    <div class="small text-muted">Disposed</div>
+                                </div>
+                            </div>
+                            <div class="progress mt-3" style="height: 8px;">
+                                @{
+                                    var dialed = summary.CampaignStats?.Sum(c => c.DialedCount) ?? 0;
+                                    var connected = summary.CampaignStats?.Sum(c => c.ConnectedCount) ?? 0;
+                                    var connectRate = dialed > 0 ? (connected * 100 / dialed) : 0;
+                                }
+                                <div class="progress-bar bg-success" style="width: @connectRate%"></div>
+                            </div>
+                            <div class="small text-muted mt-1">Connect Rate: @(dialed > 0 ? Math.Round((double)connected * 100 / dialed, 1) : 0)%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Voice Trend Chart *@
+            <div class="row g-3 mb-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-graph-up text-success me-2"></i>Voice Channel Daily Trends</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 300px; position: relative;">
+                                <canvas id="voiceTrendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Email Trend Chart *@
+            <div class="row g-3 mb-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Email Channel Daily Trends</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 300px; position: relative;">
+                                <canvas id="emailTrendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Leads by Channel - Pie Chart *@
+            @if (summary.ChannelDistribution != null && summary.ChannelDistribution.TotalLeads > 0)
+            {
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-transparent border-0 py-3">
+                                <h6 class="mb-0"><i class="bi bi-pie-chart-fill text-primary me-2"></i>Leads by Channel Distribution</h6>
+                            </div>
+                            <div class="card-body">
+                                <div style="height: 300px; position: relative;">
+                                    <canvas id="channelDistributionChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="card border-0 shadow-sm h-100">
+                            <div class="card-header bg-transparent border-0 py-3">
+                                <h6 class="mb-0"><i class="bi bi-list-check text-primary me-2"></i>Channel Statistics</h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-4">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div class="d-flex align-items-center">
+                                            <div class="rounded-circle bg-primary me-2" style="width: 12px; height: 12px;"></div>
+                                            <span class="fw-semibold">Email Only</span>
+                                        </div>
+                                        <span class="badge bg-primary">@summary.ChannelDistribution.EmailLeads</span>
+                                    </div>
+                                    <div class="progress" style="height: 8px;">
+                                        <div class="progress-bar bg-primary" style="width: @(summary.ChannelDistribution.TotalLeads > 0 ? (summary.ChannelDistribution.EmailLeads * 100.0 / summary.ChannelDistribution.TotalLeads) : 0)%"></div>
+                                    </div>
+                                    <small class="text-muted">@(summary.ChannelDistribution.TotalLeads > 0 ? Math.Round(summary.ChannelDistribution.EmailLeads * 100.0 / summary.ChannelDistribution.TotalLeads, 1) : 0)%</small>
+                                </div>
+                                <div class="mb-4">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div class="d-flex align-items-center">
+                                            <div class="rounded-circle bg-success me-2" style="width: 12px; height: 12px;"></div>
+                                            <span class="fw-semibold">Voice Only</span>
+                                        </div>
+                                        <span class="badge bg-success">@summary.ChannelDistribution.VoiceLeads</span>
+                                    </div>
+                                    <div class="progress" style="height: 8px;">
+                                        <div class="progress-bar bg-success" style="width: @(summary.ChannelDistribution.TotalLeads > 0 ? (summary.ChannelDistribution.VoiceLeads * 100.0 / summary.ChannelDistribution.TotalLeads) : 0)%"></div>
+                                    </div>
+                                    <small class="text-muted">@(summary.ChannelDistribution.TotalLeads > 0 ? Math.Round(summary.ChannelDistribution.VoiceLeads * 100.0 / summary.ChannelDistribution.TotalLeads, 1) : 0)%</small>
+                                </div>
+                                <div class="mb-4">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <div class="d-flex align-items-center">
+                                            <div class="rounded-circle bg-warning me-2" style="width: 12px; height: 12px;"></div>
+                                            <span class="fw-semibold">Both Channels</span>
+                                        </div>
+                                        <span class="badge bg-warning">@summary.ChannelDistribution.BothChannelsLeads</span>
+                                    </div>
+                                    <div class="progress" style="height: 8px;">
+                                        <div class="progress-bar bg-warning" style="width: @(summary.ChannelDistribution.TotalLeads > 0 ? (summary.ChannelDistribution.BothChannelsLeads * 100.0 / summary.ChannelDistribution.TotalLeads) : 0)%"></div>
+                                    </div>
+                                    <small class="text-muted">@(summary.ChannelDistribution.TotalLeads > 0 ? Math.Round(summary.ChannelDistribution.BothChannelsLeads * 100.0 / summary.ChannelDistribution.TotalLeads, 1) : 0)%</small>
+                                </div>
+                                <div class="border-top pt-3 mt-3">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fw-bold">Total Leads:</span>
+                                        <span class="fs-4 fw-bold text-primary">@summary.ChannelDistribution.TotalLeads</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @* Disposition Breakdown - Enterprise Dashboard *@
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-pie-chart-fill text-success me-2"></i>Disposition Distribution</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 280px; position: relative;">
+                                <canvas id="dispositionDoughnutChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-bar-chart-fill text-info me-2"></i>Top Dispositions</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 280px; position: relative;">
+                                <canvas id="topDispositionsChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-0 shadow-sm h-100">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-graph-up-arrow text-success me-2"></i>Disposition Metrics</h6>
+                        </div>
+                        <div class="card-body d-flex flex-column justify-content-around">
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="text-muted small">Total Dispositions</div>
+                                        <div class="fs-3 fw-bold text-primary" id="totalDispositionsCount">-</div>
+                                    </div>
+                                    <div class="bg-primary bg-opacity-10 rounded-circle p-3">
+                                        <i class="bi bi-check2-all fs-4 text-primary"></i>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="text-muted small">Positive Rate</div>
+                                        <div class="fs-3 fw-bold text-success" id="positiveRate">-</div>
+                                    </div>
+                                    <div class="bg-success bg-opacity-10 rounded-circle p-3">
+                                        <i class="bi bi-hand-thumbs-up fs-4 text-success"></i>
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="text-muted small">Callback Rate</div>
+                                        <div class="fs-3 fw-bold text-warning" id="callbackRate">-</div>
+                                    </div>
+                                    <div class="bg-warning bg-opacity-10 rounded-circle p-3">
+                                        <i class="bi bi-telephone-forward fs-4 text-warning"></i>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Campaign Performance Table *@
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Campaign Performance</h6>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Campaign</th>
+                                    <th class="text-center">Total</th>
+                                    <th class="text-center">Queued</th>
+                                    <th class="text-center">Email Sent</th>
+                                    <th class="text-center">Dialed</th>
+                                    <th class="text-center">Connected</th>
+                                    <th class="text-center">Disposed</th>
+                                    <th class="text-center">Progress</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (summary.CampaignStats != null && summary.CampaignStats.Any())
+                                {
+                                    @foreach (var campaign in summary.CampaignStats)
+                                    {
+                                        var progress = campaign.TotalLeads > 0 ? (campaign.DisposedCount * 100 / campaign.TotalLeads) : 0;
+                                        <tr>
+                                            <td class="fw-semibold">@campaign.CampaignName</td>
+                                            <td class="text-center">@campaign.TotalLeads</td>
+                                            <td class="text-center"><span class="badge bg-warning">@campaign.QueuedCount</span></td>
+                                            <td class="text-center"><span class="badge bg-info">@campaign.EmailSentCount</span></td>
+                                            <td class="text-center"><span class="badge bg-primary">@campaign.DialedCount</span></td>
+                                            <td class="text-center"><span class="badge bg-success">@campaign.ConnectedCount</span></td>
+                                            <td class="text-center"><span class="badge bg-secondary">@campaign.DisposedCount</span></td>
+                                            <td class="text-center" style="min-width: 100px;">
+                                                <div class="progress" style="height: 6px;">
+                                                    <div class="progress-bar" style="width: @progress%"></div>
+                                                </div>
+                                                <small class="text-muted">@progress%</small>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="8" class="text-center py-4 text-muted">No campaign data available</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            @* Agent Performance Summary (if available) *@
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent border-0 py-3">
+                    <h6 class="mb-0"><i class="bi bi-person-badge-fill text-primary me-2"></i>Agent Performance Summary</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-md-3 col-6 mb-3">
+                            <div class="p-3 rounded bg-light">
+                                <i class="bi bi-people fs-2 text-primary"></i>
+                                <div class="fs-4 fw-bold mt-2">@(summary.TotalAgents ?? 0)</div>
+                                <div class="small text-muted">Total Agents</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-3">
+                            <div class="p-3 rounded bg-light">
+                                <i class="bi bi-person-check fs-2 text-success"></i>
+                                <div class="fs-4 fw-bold mt-2">@(summary.ActiveAgents ?? 0)</div>
+                                <div class="small text-muted">Active Now</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-3">
+                            <div class="p-3 rounded bg-light">
+                                <i class="bi bi-telephone-outbound fs-2 text-info"></i>
+                                <div class="fs-4 fw-bold mt-2">@(summary.CampaignStats?.Sum(c => c.DialedCount) ?? 0)</div>
+                                <div class="small text-muted">Total Calls Today</div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-3">
+                            <div class="p-3 rounded bg-light">
+                                <i class="bi bi-check2-circle fs-2 text-success"></i>
+                                <div class="fs-4 fw-bold mt-2">@(summary.CampaignStats?.Sum(c => c.DisposedCount) ?? 0)</div>
+                                <div class="small text-muted">Dispositions Today</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Agent Performance Dashboard - New Section *@
+            @if (performanceDashboard != null)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent border-0 py-3">
+                        <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Agent & Supervisor Performance</h6>
+                    </div>
+                    <div class="card-body">
+                        @* Summary Stats Row *@
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-primary">@performanceDashboard.TotalAgents</div>
+                                    <small class="text-muted">Total Agents</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-success">@performanceDashboard.OnlineAgents</div>
+                                    <small class="text-muted">Online</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-info">@performanceDashboard.TotalDispositions</div>
+                                    <small class="text-muted">Dispositions</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-primary">@performanceDashboard.TotalCalls</div>
+                                    <small class="text-muted">Calls</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-secondary">@performanceDashboard.TotalEmails</div>
+                                    <small class="text-muted">Emails</small>
+                                </div>
+                            </div>
+                            <div class="col-md-2 col-6">
+                                <div class="text-center p-2 bg-light rounded">
+                                    <div class="fs-4 fw-bold text-success">@performanceDashboard.OverallConversionRate%</div>
+                                    <small class="text-muted">Conversion</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        @* Hourly Activity Chart (Simple Bar Chart) *@
+                        <div class="row mb-4">
+                            <div class="col-md-8">
+                                <h6 class="mb-3"><i class="bi bi-bar-chart-fill me-2"></i>Hourly Activity</h6>
+                                <div class="d-flex align-items-end gap-1" style="height: 150px;">
+                                    @foreach (var hour in performanceDashboard.HourlyBreakdown)
+                                    {
+                                        var maxDisp = performanceDashboard.HourlyBreakdown.Max(h => h.Dispositions);
+                                        var height = maxDisp > 0 ? (hour.Dispositions * 100 / maxDisp) : 0;
+                                        <div class="flex-fill text-center" style="position: relative;">
+                                            <div class="bg-primary rounded-top" 
+                                                 style="height: @(height)px; min-height: 2px;" 
+                                                 title="@hour.HourLabel: @hour.Dispositions dispositions"></div>
+                                            <small class="text-muted d-none d-md-block" style="font-size: 0.6rem;">@hour.Hour</small>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="text-center text-muted small mt-1">Hour of Day</div>
+                            </div>
+                            <div class="col-md-4">
+                                <h6 class="mb-3"><i class="bi bi-pie-chart-fill me-2"></i>Disposition Breakdown</h6>
+                                @if (performanceDashboard.DispositionBreakdown.Any())
+                                {
+                                    <div style="max-height: 150px; overflow-y: auto;">
+                                        @foreach (var disp in performanceDashboard.DispositionBreakdown.OrderByDescending(d => d.Value).Take(8))
+                                        {
+                                            var pct = performanceDashboard.TotalDispositions > 0 
+                                                ? Math.Round((double)disp.Value / performanceDashboard.TotalDispositions * 100, 1) 
+                                                : 0;
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <small>@disp.Key</small>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="progress" style="width: 60px; height: 6px;">
+                                                        <div class="progress-bar" style="width: @pct%"></div>
+                                                    </div>
+                                                    <small class="text-muted">@disp.Value</small>
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="text-muted small">No disposition data</p>
+                                }
+                            </div>
+                        </div>
+
+                        @* Supervisor Performance *@
+                        @if (performanceDashboard.SupervisorPerformance.Any())
+                        {
+                            <h6 class="mb-3"><i class="bi bi-person-badge me-2"></i>Supervisor Performance</h6>
+                            <div class="table-responsive mb-4">
+                                <table class="table table-sm table-hover">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th>Supervisor</th>
+                                            <th class="text-center">Team Size</th>
+                                            <th class="text-center">Online</th>
+                                            <th class="text-center">Dispositions</th>
+                                            <th class="text-center">Calls</th>
+                                            <th class="text-center">Emails</th>
+                                            <th class="text-center">Conversion</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var sup in performanceDashboard.SupervisorPerformance)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <strong>@sup.SupervisorName</strong>
+                                                    <br/><small class="text-muted">@sup.SupervisorEmail</small>
+                                                </td>
+                                                <td class="text-center">@sup.TeamSize</td>
+                                                <td class="text-center"><span class="badge bg-success">@sup.OnlineAgents</span></td>
+                                                <td class="text-center">@sup.TotalDispositions</td>
+                                                <td class="text-center">@sup.CallsHandled</td>
+                                                <td class="text-center">@sup.EmailsSent</td>
+                                                <td class="text-center">
+                                                    <span class="badge @(sup.TeamConversionRate >= 50 ? "bg-success" : sup.TeamConversionRate >= 25 ? "bg-warning" : "bg-danger")">
+                                                        @sup.TeamConversionRate%
+                                                    </span>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+
+                        @* Agent Performance Table *@
+                        <h6 class="mb-3"><i class="bi bi-people me-2"></i>Agent Performance</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Agent</th>
+                                        <th>Supervisor</th>
+                                        <th class="text-center">Status</th>
+                                        <th class="text-center">Dispositions</th>
+                                        <th class="text-center">Calls</th>
+                                        <th class="text-center">Emails</th>
+                                        <th class="text-center">Positive</th>
+                                        <th class="text-center">Callbacks</th>
+                                        <th class="text-center">Conversion</th>
+                                        <th>Last Activity</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var agent in performanceDashboard.AllAgents)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <strong>@agent.AgentName</strong>
+                                                <br/><small class="text-muted">@agent.AgentEmail</small>
+                                            </td>
+                                            <td><small>@agent.SupervisorName</small></td>
+                                            <td class="text-center">
+                                                @if (agent.IsOnline)
+                                                {
+                                                    <span class="badge bg-success">Online</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">Offline</span>
+                                                }
+                                            </td>
+                                            <td class="text-center">@agent.TotalDispositions</td>
+                                            <td class="text-center">@agent.CallsHandled</td>
+                                            <td class="text-center">@agent.EmailsSent</td>
+                                            <td class="text-center"><span class="text-success">@agent.PositiveDispositions</span></td>
+                                            <td class="text-center">@agent.CallbacksScheduled</td>
+                                            <td class="text-center">
+                                                <span class="badge @(agent.ConversionRate >= 50 ? "bg-success" : agent.ConversionRate >= 25 ? "bg-warning" : "bg-secondary")">
+                                                    @agent.ConversionRate%
+                                                </span>
+                                            </td>
+                                            <td><small>@(agent.LastActivityAt?.ToString("MMM dd HH:mm") ?? "-")</small></td>
+                                        </tr>
+                                    }
+                                    @if (!performanceDashboard.AllAgents.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="10" class="text-center text-muted py-3">No agent data for selected filters</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center py-5">
+                    <i class="bi bi-megaphone fs-1 text-muted mb-3 d-block"></i>
+                    <h5>Welcome to Protonect Campaign Manager!</h5>
+                    <p class="text-muted">Start by creating a campaign or uploading data.</p>
+                    <a href="campaigns" class="btn btn-primary mt-3">
+                        <i class="bi bi-plus-lg me-1"></i> Create Campaign
+                    </a>
+                </div>
+            </div>
+        }
+    </section>
+    }
+</div>
+
+@code {
+    private DashboardSummaryDto? summary;
+    private PerformanceDashboardDto? performanceDashboard;
+    private TenantUsageDto? tenantUsage;
+    private bool isLoading = true;
+    private string? loadError;
+    private bool isSuperAdmin = false;
+    
+    // Filters - Unified
+    private DateTime filterStartDate = DateTime.Today.AddDays(-30);
+    private DateTime filterEndDate = DateTime.Today;
+    private string selectedCampaignFilter = "";
+    private string filterSupervisorId = "";
+    private string filterAgentId = "";
+    private List<CampaignInfo>? availableCampaigns;
+    private CampaignTrendsDto? trendData;
+    
+    // Legacy filter variables (kept for backward compatibility)
+    private string filterCampaignId = "";
+    private DateTime? filterFromDate;
+    private DateTime? filterToDate;
+    
+    // Dropdown data
+    private List<SupervisorItem> supervisorsList = new();
+    private List<AgentItem> agentsList = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Check user role
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        isSuperAdmin = user.IsInRole("SuperAdmin");
+        
+        if (isSuperAdmin)
+        {
+            await LoadTenantUsage();
+        }
+        else
+        {
+            await LoadDashboard();
+            await LoadDropdowns();
+            await LoadAvailableCampaigns();
+            await LoadTrendData();
+            await LoadPerformanceDashboard();
+            await LoadDispositionBreakdown();
+        }
+    }
+    
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && summary == null && !isLoading && !isSuperAdmin)
+        {
+            await LoadDashboard();
+            StateHasChanged();
+        }
+        
+        // Render channel distribution chart after data is loaded
+        if (!isSuperAdmin && summary?.ChannelDistribution != null && summary.ChannelDistribution.TotalLeads > 0)
+        {
+            await RenderChannelChart();
+        }
+        
+        // Render trend charts
+        if (!isSuperAdmin && trendData != null)
+        {
+            await RenderTrendCharts();
+        }
+        
+        // Render disposition charts
+        if (!isSuperAdmin && dispositionBreakdown != null && dispositionBreakdown.Dispositions != null && dispositionBreakdown.Dispositions.Any())
+        {
+            await RenderDispositionCharts();
+        }
+    }
+    
+    private async Task LoadTenantUsage()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            tenantUsage = await ApiService.GetAsync<TenantUsageDto>("dashboard/tenant-usage");
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Error loading tenant usage: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadDashboard()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            summary = await ApiService.GetAsync<DashboardSummaryDto>("dashboard/summary");
+            if (summary == null)
+            {
+                loadError = "Unable to load dashboard data. Please select a tenant if you are a SuperAdmin.";
+            }
+            else if (summary.ChannelDistribution != null && summary.ChannelDistribution.TotalLeads > 0)
+            {
+                // Render chart after data is loaded
+                await RenderChannelChart();
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Error loading dashboard: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadDropdowns()
+    {
+        try
+        {
+            supervisorsList = await ApiService.GetAsync<List<SupervisorItem>>("dashboard/supervisors") ?? new();
+            agentsList = await ApiService.GetAsync<List<AgentItem>>("dashboard/agents") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadPerformanceDashboard()
+    {
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (!string.IsNullOrEmpty(selectedCampaignFilter))
+                queryParams.Add($"campaignId={selectedCampaignFilter}");
+            if (!string.IsNullOrEmpty(filterSupervisorId))
+                queryParams.Add($"supervisorId={filterSupervisorId}");
+            if (!string.IsNullOrEmpty(filterAgentId))
+                queryParams.Add($"agentId={filterAgentId}");
+            
+            // Use the unified date filters
+            queryParams.Add($"fromDate={filterStartDate:yyyy-MM-dd}");
+            queryParams.Add($"toDate={filterEndDate:yyyy-MM-dd}");
+            
+            var queryString = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+            performanceDashboard = await ApiService.GetAsync<PerformanceDashboardDto>($"dashboard/performance{queryString}");
+        }
+        catch { }
+        
+        StateHasChanged();
+    }
+
+    private async Task RefreshDashboard()
+    {
+        if (isSuperAdmin)
+        {
+            await LoadTenantUsage();
+        }
+        else
+        {
+            await LoadDashboard();
+            await LoadPerformanceDashboard();
+        }
+    }
+    
+    private async Task RenderChannelChart()
+    {
+        if (summary?.ChannelDistribution == null || summary.ChannelDistribution.TotalLeads == 0)
+            return;
+            
+        try
+        {
+            var labels = new[] { "Email Only", "Voice Only", "Both Channels" };
+            var data = new[] 
+            { 
+                summary.ChannelDistribution.EmailLeads, 
+                summary.ChannelDistribution.VoiceLeads, 
+                summary.ChannelDistribution.BothChannelsLeads 
+            };
+            var colors = new[] 
+            { 
+                "rgba(54, 162, 235, 0.8)",  // Blue for Email
+                "rgba(75, 192, 192, 0.8)",  // Green for Voice
+                "rgba(255, 206, 86, 0.8)"   // Yellow for Both
+            };
+            
+            await JSRuntime.InvokeVoidAsync("chartInterop.createPieChart", 
+                "channelDistributionChart", labels, data, colors);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rendering chart: {ex.Message}");
+        }
+    }
+    
+    private class SupervisorItem
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+    }
+    
+    private class AgentItem
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public string Email { get; set; } = "";
+        public Guid? SupervisorId { get; set; }
+    }
+    
+    private class TenantUsageDto
+    {
+        public int Count { get; set; }
+        public List<TenantInfo> Tenants { get; set; } = new();
+    }
+    
+    private class TenantInfo
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public int CampaignCount { get; set; }
+        public int UserCount { get; set; }
+        public int LeadCount { get; set; }
+        public bool IsActive { get; set; }
+    }
+    
+    private class CampaignInfo
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+    
+    private async Task LoadAvailableCampaigns()
+    {
+        try
+        {
+            availableCampaigns = summary?.CampaignStats?.Select(c => new CampaignInfo
+            {
+                Id = c.CampaignId,
+                Name = c.CampaignName
+            }).ToList() ?? new List<CampaignInfo>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading campaigns: {ex.Message}");
+        }
+    }
+    
+    private async Task LoadTrendData()
+    {
+        try
+        {
+            var fromDate = filterStartDate.ToString("yyyy-MM-dd");
+            var toDate = filterEndDate.ToString("yyyy-MM-dd");
+            var campaigns = string.IsNullOrEmpty(selectedCampaignFilter) ? "" : selectedCampaignFilter;
+            
+            trendData = await ApiService.GetAsync<CampaignTrendsDto>(
+                $"dashboard/trends?fromDate={fromDate}&toDate={toDate}&campaignIds={campaigns}");
+                
+            if (trendData != null)
+            {
+                await RenderTrendCharts();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading trend data: {ex.Message}");
+        }
+    }
+    
+    private async Task ApplyFilters()
+    {
+        // Refresh both trend charts, performance dashboard, and disposition breakdown with the unified filters
+        await LoadTrendData();
+        await LoadPerformanceDashboard();
+        await LoadDispositionBreakdown();
+        StateHasChanged();
+    }
+    
+    private async Task RenderTrendCharts()
+    {
+        if (trendData == null || trendData.DailyTrends == null || !trendData.DailyTrends.Any())
+            return;
+            
+        try
+        {
+            // Voice Trend Chart
+            var voiceLabels = trendData.DailyTrends.Select(d => d.Date.ToString("MM/dd")).ToArray();
+            var voiceDialed = trendData.DailyTrends.Select(d => d.VoiceDialed).ToArray();
+            var voiceConnected = trendData.DailyTrends.Select(d => d.VoiceConnected).ToArray();
+            var voiceDisposed = trendData.DailyTrends.Select(d => d.VoiceDisposed).ToArray();
+            
+            var voiceDatasets = new[]
+            {
+                new { label = "Dialed", data = voiceDialed, borderColor = "#0d6efd", backgroundColor = "rgba(13, 110, 253, 0.1)" },
+                new { label = "Connected", data = voiceConnected, borderColor = "#198754", backgroundColor = "rgba(25, 135, 84, 0.1)" },
+                new { label = "Disposed", data = voiceDisposed, borderColor = "#fd7e14", backgroundColor = "rgba(253, 126, 20, 0.1)" }
+            };
+            
+            await JSRuntime.InvokeVoidAsync("chartInterop.createLineChart", "voiceTrendChart", voiceLabels, voiceDatasets);
+            
+            // Email Trend Chart
+            var emailLabels = trendData.DailyTrends.Select(d => d.Date.ToString("MM/dd")).ToArray();
+            var emailSent = trendData.DailyTrends.Select(d => d.EmailSent).ToArray();
+            var emailDelivered = trendData.DailyTrends.Select(d => d.EmailDelivered).ToArray();
+            var emailFailed = trendData.DailyTrends.Select(d => d.EmailFailed).ToArray();
+            
+            var emailDatasets = new[]
+            {
+                new { label = "Sent", data = emailSent, borderColor = "#0d6efd", backgroundColor = "rgba(13, 110, 253, 0.1)" },
+                new { label = "Delivered", data = emailDelivered, borderColor = "#198754", backgroundColor = "rgba(25, 135, 84, 0.1)" },
+                new { label = "Failed", data = emailFailed, borderColor = "#dc3545", backgroundColor = "rgba(220, 53, 69, 0.1)" }
+            };
+            
+            await JSRuntime.InvokeVoidAsync("chartInterop.createLineChart", "emailTrendChart", emailLabels, emailDatasets);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rendering trend charts: {ex.Message}");
+        }
+    }
+    
+    private DispositionBreakdownDto? dispositionBreakdown;
+    
+    private async Task LoadDispositionBreakdown()
+    {
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (filterStartDate != default)
+                queryParams.Add($"fromDate={filterStartDate:yyyy-MM-dd}");
+            if (filterEndDate != default)
+                queryParams.Add($"toDate={filterEndDate:yyyy-MM-dd}");
+            if (!string.IsNullOrEmpty(selectedCampaignFilter))
+                queryParams.Add($"campaignIds={selectedCampaignFilter}");
+            
+            var queryString = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
+            dispositionBreakdown = await ApiService.GetAsync<DispositionBreakdownDto>($"dashboard/dispositions/breakdown{queryString}");
+            
+            if (dispositionBreakdown != null)
+            {
+                await RenderDispositionCharts();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading disposition breakdown: {ex.Message}");
+        }
+    }
+    
+    private async Task RenderDispositionCharts()
+    {
+        if (dispositionBreakdown == null || dispositionBreakdown.Dispositions == null || !dispositionBreakdown.Dispositions.Any())
+            return;
+            
+        try
+        {
+            // Update disposition metrics
+            await JSRuntime.InvokeVoidAsync("eval", $@"
+                document.getElementById('totalDispositionsCount').textContent = '{dispositionBreakdown.TotalDispositions}';
+                document.getElementById('positiveRate').textContent = '{dispositionBreakdown.PositiveRate:F1}%';
+                var callbackRate = {dispositionBreakdown.TotalDispositions} > 0 ? ({dispositionBreakdown.CallbackCount} * 100.0 / {dispositionBreakdown.TotalDispositions}).toFixed(1) : '0.0';
+                document.getElementById('callbackRate').textContent = callbackRate + '%';
+            ");
+            
+            // Disposition Doughnut Chart
+            var dispLabels = dispositionBreakdown.Dispositions.Select(d => d.DispositionName).ToArray();
+            var dispData = dispositionBreakdown.Dispositions.Select(d => d.Count).ToArray();
+            var dispColors = dispositionBreakdown.Dispositions.Select(d => 
+                d.IsPositive ? "rgba(25, 135, 84, 0.8)" : "rgba(220, 53, 69, 0.8)"
+            ).ToArray();
+            
+            await JSRuntime.InvokeVoidAsync("chartInterop.createDoughnutChart", "dispositionDoughnutChart", dispLabels, dispData, dispColors);
+            
+            // Top Dispositions Bar Chart
+            var topDispositions = dispositionBreakdown.Dispositions.Take(10).ToList();
+            var topLabels = topDispositions.Select(d => d.DispositionCode).ToArray();
+            var topData = topDispositions.Select(d => d.Count).ToArray();
+            var topColors = topDispositions.Select(d => 
+                d.IsPositive ? "rgba(25, 135, 84, 0.8)" : "rgba(220, 53, 69, 0.8)"
+            ).ToArray();
+            
+            var barDatasets = new[]
+            {
+                new { label = "Count", data = topData, backgroundColor = topColors, borderColor = topColors }
+            };
+            
+            await JSRuntime.InvokeVoidAsync("chartInterop.createBarChart", "topDispositionsChart", topLabels, barDatasets, true);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rendering disposition charts: {ex.Message}");
+        }
+    }
+}
