@@ -1,5 +1,5 @@
 @page "/campaigns/{CampaignId:guid}"
-@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
 @inject IApiService ApiService
 @inject NavigationManager Navigation
 

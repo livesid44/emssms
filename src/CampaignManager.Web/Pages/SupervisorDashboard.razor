@@ -1,5 +1,5 @@
 @page "/supervisor"
-@attribute [Authorize(Roles = "SuperAdmin,SubAdmin,Supervisor")]
+@attribute [Authorize(Roles = "SubAdmin,Supervisor")]
 @inject IApiService ApiService
 @inject IAuthService AuthService
 @implements IAsyncDisposable

@@ -171,38 +171,6 @@
                             <InputTextArea class="form-control" @bind-Value="newProject.ComplianceNotes" rows="2" placeholder="Additional compliance notes or requirements..." />
                         </div>
                         
-                        <hr />
-                        <h6><i class="bi bi-lock me-2"></i>Data Encryption</h6>
-                        <div class="row mb-3">
-                            <div class="col-md-6">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" @bind="newProject.EnableDataEncryption" id="enableEncryption">
-                                    <label class="form-check-label" for="enableEncryption">Enable Data Encryption</label>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Encryption Algorithm</label>
-                                <select class="form-select" @bind="newProject.EncryptionAlgorithm">
-                                    <option value="AES-256">AES-256 (Recommended)</option>
-                                    <option value="AES-128">AES-128</option>
-                                    <option value="RSA-2048">RSA-2048</option>
-                                </select>
-                            </div>
-                        </div>
-                        @if (newProject.EnableDataEncryption)
-                        {
-                            <div class="mb-3">
-                                <label class="form-label">Encryption Key</label>
-                                <div class="input-group">
-                                    <InputText class="form-control font-monospace" @bind-Value="newProject.EncryptionKey" placeholder="Enter or generate encryption key" />
-                                    <button type="button" class="btn btn-outline-secondary" @onclick="GenerateEncryptionKey">
-                                        <i class="bi bi-shuffle"></i> Generate
-                                    </button>
-                                </div>
-                                <small class="text-muted">Sample key format: <code>aG9tZV9ydW5uZXJfa2V5XzEyMzQ1Njc4OTAxMjM0NTY=</code></small>
-                            </div>
-                        }
-
                         @if (!isEditing)
                         {
                             <hr />

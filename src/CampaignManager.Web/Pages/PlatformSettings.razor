@@ -1,5 +1,5 @@
 @page "/settings"
-@attribute [Authorize(Roles = "SuperAdmin")]
+@attribute [Authorize(Roles = "SubAdmin")]
 @inject IApiService ApiService
 
 <PageTitle>Platform Settings - Campaign Manager</PageTitle>
@@ -68,6 +68,49 @@
                     </div>
                     <button class="btn btn-primary" @onclick="SaveSecuritySettings">
                         <i class="bi bi-check-lg me-1"></i> Save Security Settings
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @* Data Encryption Settings *@
+        <div class="col-md-6">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent">
+                    <h5 class="mb-0"><i class="bi bi-lock-fill text-warning me-2"></i>Data Encryption</h5>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-info small mb-3">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Configure tenant-level data encryption for PII and sensitive data. This applies to your organization only.
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" @bind="settings.EnableDataEncryption" id="enableEncryption">
+                        <label class="form-check-label" for="enableEncryption">Enable Data Encryption</label>
+                    </div>
+                    @if (settings.EnableDataEncryption)
+                    {
+                        <div class="mb-3">
+                            <label class="form-label">Encryption Algorithm</label>
+                            <select class="form-select" @bind="settings.EncryptionAlgorithm">
+                                <option value="AES-256">AES-256 (Recommended)</option>
+                                <option value="AES-128">AES-128</option>
+                                <option value="RSA-2048">RSA-2048</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Encryption Key</label>
+                            <div class="input-group">
+                                <input type="password" class="form-control font-monospace" @bind="settings.EncryptionKey" placeholder="Enter or generate encryption key" />
+                                <button type="button" class="btn btn-outline-secondary" @onclick="GenerateEncryptionKey">
+                                    <i class="bi bi-shuffle"></i> Generate
+                                </button>
+                            </div>
+                            <small class="text-muted">Keep this key secure. Loss of key means data cannot be decrypted.</small>
+                        </div>
+                    }
+                    <button class="btn btn-primary" @onclick="SaveEncryptionSettings">
+                        <i class="bi bi-check-lg me-1"></i> Save Encryption Settings
                     </button>
                 </div>
             </div>
@@ -416,6 +459,29 @@
         successMessage = "Security settings saved successfully!";
     }
 
+    private async Task SaveEncryptionSettings()
+    {
+        await ApiService.PostAsync<ApiResponse<object>>("settings/encryption", new
+        {
+            settings.EnableDataEncryption,
+            settings.EncryptionAlgorithm,
+            settings.EncryptionKey
+        });
+        successMessage = "Encryption settings saved successfully!";
+    }
+
+    private void GenerateEncryptionKey()
+    {
+        // Generate a random 256-bit (32-byte) key and convert to Base64
+        var key = new byte[32];
+        using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+        {
+            rng.GetBytes(key);
+        }
+        settings.EncryptionKey = Convert.ToBase64String(key);
+        successMessage = "Encryption key generated. Remember to save!";
+    }
+
     private async Task SaveAISettings()
     {
         await ApiService.PostAsync<ApiResponse<object>>("settings/ai", new
@@ -493,6 +559,9 @@
         public int PasswordExpiryDays { get; set; } = 90;
         public string? OpenAIApiKey { get; set; }
         public string? OpenAIModel { get; set; } = "gpt-3.5-turbo";
+        public bool EnableDataEncryption { get; set; }
+        public string? EncryptionAlgorithm { get; set; } = "AES-256";
+        public string? EncryptionKey { get; set; }
     }
 
     private class SystemTemplates
