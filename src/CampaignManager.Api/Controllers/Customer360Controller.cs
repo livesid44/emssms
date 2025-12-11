@@ -119,11 +119,33 @@ public class Customer360Controller : ControllerBase
                         }
                     }
                     
-                    // Stop searching if both matches found
-                    if (matchesPhone && matchesEmail) break;
+                    // Stop searching if all required matches found
+                    if (!string.IsNullOrWhiteSpace(normalizedSearchPhone) && !string.IsNullOrWhiteSpace(normalizedSearchEmail))
+                    {
+                        // Both criteria provided - need both matches
+                        if (matchesPhone && matchesEmail) break;
+                    }
+                    else
+                    {
+                        // Only one criteria - stop if that one matches
+                        if (matchesPhone || matchesEmail) break;
+                    }
                 }
                 
-                if (matchesPhone || matchesEmail)
+                // Add lead if it matches the search criteria
+                bool shouldAdd = false;
+                if (!string.IsNullOrWhiteSpace(normalizedSearchPhone) && !string.IsNullOrWhiteSpace(normalizedSearchEmail))
+                {
+                    // Both search criteria provided - lead must match both
+                    shouldAdd = matchesPhone && matchesEmail;
+                }
+                else
+                {
+                    // Only one search criteria provided - lead must match that one
+                    shouldAdd = matchesPhone || matchesEmail;
+                }
+                
+                if (shouldAdd)
                 {
                     matchedLeads.Add(lead);
                 }
