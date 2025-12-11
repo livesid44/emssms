@@ -266,15 +266,15 @@ SELECT TOP (40000)
         WHEN 2 THEN 'Sent email reminder'
         ELSE 'No response yet'
     END,
-    (SELECT TOP 1 Id FROM Users WHERE ProjectId = @ProjectId AND Role = 'Agent' ORDER BY NEWID()),
+    (SELECT TOP 1 Id FROM Users WHERE ProjectId = @ProjectId AND Role = 3 ORDER BY NEWID()), -- Role 3 = Agent
     DATEADD(MINUTE, -(ABS(CHECKSUM(NEWID())) % 20160), GETUTCDATE()), -- Random time in last 14 days
     CASE WHEN (ABS(CHECKSUM(NEWID())) % 3) = 0 
         THEN DATEADD(DAY, (ABS(CHECKSUM(NEWID())) % 7) + 1, GETUTCDATE())
         ELSE NULL
     END,
     CASE (ABS(CHECKSUM(NEWID())) % 2)
-        WHEN 0 THEN 'Email'
-        ELSE 'Call'
+        WHEN 0 THEN 0 -- Email
+        ELSE 1 -- Call
     END
 FROM CampaignLeads l
 WHERE l.CampaignId = @CampaignId
