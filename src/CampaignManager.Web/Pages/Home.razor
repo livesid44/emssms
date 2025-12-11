@@ -264,6 +264,76 @@
                 </div>
             </div>
 
+            @* Dashboard Filters *@
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-transparent border-0 py-3">
+                    <h6 class="mb-0"><i class="bi bi-funnel-fill text-primary me-2"></i>Dashboard Filters</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Start Date</label>
+                            <input type="date" class="form-control" @bind="filterStartDate" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">End Date</label>
+                            <input type="date" class="form-control" @bind="filterEndDate" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Campaign</label>
+                            <select class="form-select" @bind="selectedCampaignFilter" multiple size="1">
+                                <option value="">All Campaigns</option>
+                                @if (availableCampaigns != null)
+                                {
+                                    @foreach (var campaign in availableCampaigns)
+                                    {
+                                        <option value="@campaign.Id">@campaign.Name</option>
+                                    }
+                                }
+                            </select>
+                            <small class="text-muted">Hold Ctrl/Cmd to select multiple</small>
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end">
+                            <button class="btn btn-primary w-100" @onclick="ApplyFilters">
+                                <i class="bi bi-check2-circle me-1"></i> Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Voice Trend Chart *@
+            <div class="row g-3 mb-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-graph-up text-success me-2"></i>Voice Channel Daily Trends</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 300px; position: relative;">
+                                <canvas id="voiceTrendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Email Trend Chart *@
+            <div class="row g-3 mb-4">
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-transparent border-0 py-3">
+                            <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Email Channel Daily Trends</h6>
+                        </div>
+                        <div class="card-body">
+                            <div style="height: 300px; position: relative;">
+                                <canvas id="emailTrendChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             @* Leads by Channel - Pie Chart *@
             @if (summary.ChannelDistribution != null && summary.ChannelDistribution.TotalLeads > 0)
             {
@@ -692,6 +762,13 @@
     private DateTime? filterFromDate;
     private DateTime? filterToDate;
     
+    // Dashboard Filters for Trends
+    private DateTime filterStartDate = DateTime.Today.AddDays(-30);
+    private DateTime filterEndDate = DateTime.Today;
+    private string selectedCampaignFilter = "";
+    private List<CampaignInfo>? availableCampaigns;
+    private CampaignTrendsDto? trendData;
+    
     // Dropdown data
     private List<SupervisorItem> supervisorsList = new();
     private List<AgentItem> agentsList = new();
@@ -715,6 +792,8 @@
             await LoadDashboard();
             await LoadDropdowns();
             await LoadPerformanceDashboard();
+            await LoadAvailableCampaigns();
+            await LoadTrendData();
         }
     }
     
@@ -730,6 +809,12 @@
         if (!isSuperAdmin && summary?.ChannelDistribution != null && summary.ChannelDistribution.TotalLeads > 0)
         {
             await RenderChannelChart();
+        }
+        
+        // Render trend charts
+        if (!isSuperAdmin && trendData != null)
+        {
+            await RenderTrendCharts();
         }
     }
     
@@ -887,5 +972,98 @@
         public int UserCount { get; set; }
         public int LeadCount { get; set; }
         public bool IsActive { get; set; }
+    }
+    
+    private class CampaignInfo
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+    }
+    
+    private async Task LoadAvailableCampaigns()
+    {
+        try
+        {
+            availableCampaigns = summary?.CampaignStats?.Select(c => new CampaignInfo
+            {
+                Id = c.CampaignId,
+                Name = c.CampaignName
+            }).ToList() ?? new List<CampaignInfo>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading campaigns: {ex.Message}");
+        }
+    }
+    
+    private async Task LoadTrendData()
+    {
+        try
+        {
+            var fromDate = filterStartDate.ToString("yyyy-MM-dd");
+            var toDate = filterEndDate.ToString("yyyy-MM-dd");
+            var campaigns = string.IsNullOrEmpty(selectedCampaignFilter) ? "" : selectedCampaignFilter;
+            
+            trendData = await ApiService.GetAsync<CampaignTrendsDto>(
+                $"dashboard/trends?fromDate={fromDate}&toDate={toDate}&campaignIds={campaigns}");
+                
+            if (trendData != null)
+            {
+                await RenderTrendCharts();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading trend data: {ex.Message}");
+        }
+    }
+    
+    private async Task ApplyFilters()
+    {
+        await LoadTrendData();
+        StateHasChanged();
+    }
+    
+    private async Task RenderTrendCharts()
+    {
+        if (trendData == null || trendData.DailyTrends == null || !trendData.DailyTrends.Any())
+            return;
+            
+        try
+        {
+            // Voice Trend Chart
+            var voiceLabels = trendData.DailyTrends.Select(d => d.Date.ToString("MM/dd")).ToArray();
+            var voiceDialed = trendData.DailyTrends.Select(d => d.VoiceDialed).ToArray();
+            var voiceConnected = trendData.DailyTrends.Select(d => d.VoiceConnected).ToArray();
+            var voiceDisposed = trendData.DailyTrends.Select(d => d.VoiceDisposed).ToArray();
+            
+            var voiceDatasets = new[]
+            {
+                new { label = "Dialed", data = voiceDialed, borderColor = "#0d6efd", backgroundColor = "rgba(13, 110, 253, 0.1)" },
+                new { label = "Connected", data = voiceConnected, borderColor = "#198754", backgroundColor = "rgba(25, 135, 84, 0.1)" },
+                new { label = "Disposed", data = voiceDisposed, borderColor = "#fd7e14", backgroundColor = "rgba(253, 126, 20, 0.1)" }
+            };
+            
+            await JSRuntime.InvokeVoidAsync("createLineChart", "voiceTrendChart", voiceLabels, voiceDatasets, "Voice Channel Trend");
+            
+            // Email Trend Chart
+            var emailLabels = trendData.DailyTrends.Select(d => d.Date.ToString("MM/dd")).ToArray();
+            var emailSent = trendData.DailyTrends.Select(d => d.EmailSent).ToArray();
+            var emailDelivered = trendData.DailyTrends.Select(d => d.EmailDelivered).ToArray();
+            var emailFailed = trendData.DailyTrends.Select(d => d.EmailFailed).ToArray();
+            
+            var emailDatasets = new[]
+            {
+                new { label = "Sent", data = emailSent, borderColor = "#0d6efd", backgroundColor = "rgba(13, 110, 253, 0.1)" },
+                new { label = "Delivered", data = emailDelivered, borderColor = "#198754", backgroundColor = "rgba(25, 135, 84, 0.1)" },
+                new { label = "Failed", data = emailFailed, borderColor = "#dc3545", backgroundColor = "rgba(220, 53, 69, 0.1)" }
+            };
+            
+            await JSRuntime.InvokeVoidAsync("createLineChart", "emailTrendChart", emailLabels, emailDatasets, "Email Channel Trend");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error rendering trend charts: {ex.Message}");
+        }
     }
 }
