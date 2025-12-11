@@ -18,62 +18,65 @@
     }
 
     <div class="row g-4">
-        @* SendGrid Configuration *@
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-transparent">
-                    <h5 class="mb-0"><i class="bi bi-envelope-fill text-primary me-2"></i>SendGrid Configuration</h5>
-                </div>
-                <div class="card-body">
-                    <div class="mb-3">
-                        <label class="form-label">API Key</label>
-                        <input type="password" class="form-control" @bind="settings.SendGridApiKey" placeholder="SG.xxxx..." />
-                        <small class="text-muted">Platform-level SendGrid API key for system emails</small>
+        @if (isSuperAdmin)
+        {
+            @* SendGrid Configuration - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-envelope-fill text-primary me-2"></i>SendGrid Configuration</h5>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">From Email</label>
-                        <input type="email" class="form-control" @bind="settings.SendGridFromEmail" placeholder="noreply@yourdomain.com" />
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <label class="form-label">API Key</label>
+                            <input type="password" class="form-control" @bind="settings.SendGridApiKey" placeholder="SG.xxxx..." />
+                            <small class="text-muted">Platform-level SendGrid API key for system emails</small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">From Email</label>
+                            <input type="email" class="form-control" @bind="settings.SendGridFromEmail" placeholder="noreply@yourdomain.com" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">From Name</label>
+                            <input type="text" class="form-control" @bind="settings.SendGridFromName" placeholder="Protonect Campaign Manager" />
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveSendGridSettings">
+                            <i class="bi bi-check-lg me-1"></i> Save SendGrid Settings
+                        </button>
+                        <button class="btn btn-outline-secondary ms-2" @onclick="TestSendGrid">
+                            <i class="bi bi-send me-1"></i> Test
+                        </button>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">From Name</label>
-                        <input type="text" class="form-control" @bind="settings.SendGridFromName" placeholder="Protonect Campaign Manager" />
-                    </div>
-                    <button class="btn btn-primary" @onclick="SaveSendGridSettings">
-                        <i class="bi bi-check-lg me-1"></i> Save SendGrid Settings
-                    </button>
-                    <button class="btn btn-outline-secondary ms-2" @onclick="TestSendGrid">
-                        <i class="bi bi-send me-1"></i> Test
-                    </button>
                 </div>
             </div>
-        </div>
 
-        @* 2FA Settings *@
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-transparent">
-                    <h5 class="mb-0"><i class="bi bi-shield-lock text-success me-2"></i>Security Settings</h5>
-                </div>
-                <div class="card-body">
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" @bind="settings.Enforce2FAGlobally" id="global2fa">
-                        <label class="form-check-label" for="global2fa">Enforce 2FA for all users globally</label>
+            @* 2FA Settings - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-shield-lock text-success me-2"></i>Security Settings</h5>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Session Timeout (minutes)</label>
-                        <input type="number" class="form-control" @bind="settings.SessionTimeoutMinutes" min="5" max="480" />
+                    <div class="card-body">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" @bind="settings.Enforce2FAGlobally" id="global2fa">
+                            <label class="form-check-label" for="global2fa">Enforce 2FA for all users globally</label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Session Timeout (minutes)</label>
+                            <input type="number" class="form-control" @bind="settings.SessionTimeoutMinutes" min="5" max="480" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Password Expiry (days)</label>
+                            <input type="number" class="form-control" @bind="settings.PasswordExpiryDays" min="0" max="365" />
+                            <small class="text-muted">Set to 0 to disable password expiry</small>
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveSecuritySettings">
+                            <i class="bi bi-check-lg me-1"></i> Save Security Settings
+                        </button>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">Password Expiry (days)</label>
-                        <input type="number" class="form-control" @bind="settings.PasswordExpiryDays" min="0" max="365" />
-                        <small class="text-muted">Set to 0 to disable password expiry</small>
-                    </div>
-                    <button class="btn btn-primary" @onclick="SaveSecuritySettings">
-                        <i class="bi bi-check-lg me-1"></i> Save Security Settings
-                    </button>
                 </div>
             </div>
-        </div>
+        }
 
         @* Data Encryption Settings - SubAdmin Only *@
         @if (!isSuperAdmin)
@@ -121,46 +124,51 @@
         </div>
         }
 
-        @* AI Configuration *@
-        <div class="col-md-6">
-            <div class="card border-0 shadow-sm">
-                <div class="card-header bg-transparent">
-                    <h5 class="mb-0"><i class="bi bi-robot text-purple me-2"></i>AI Configuration</h5>
-                </div>
-                <div class="card-body">
-                    <div class="alert alert-info small mb-3">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Configure OpenAI API to enable advanced AI features like email template generation and strategy recommendations.
+        @if (isSuperAdmin)
+        {
+            @* AI Configuration - SuperAdmin Only *@
+            <div class="col-md-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent">
+                        <h5 class="mb-0"><i class="bi bi-robot text-purple me-2"></i>AI Configuration</h5>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">OpenAI API Key</label>
-                        <input type="password" class="form-control" @bind="settings.OpenAIApiKey" placeholder="sk-..." />
-                        <small class="text-muted">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></small>
+                    <div class="card-body">
+                        <div class="alert alert-info small mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Configure OpenAI API to enable advanced AI features like email template generation and strategy recommendations.
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">OpenAI API Key</label>
+                            <input type="password" class="form-control" @bind="settings.OpenAIApiKey" placeholder="sk-..." />
+                            <small class="text-muted">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a></small>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">AI Model</label>
+                            <select class="form-select" @bind="settings.OpenAIModel">
+                                <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Faster, Lower Cost)</option>
+                                <option value="gpt-4">GPT-4 (More Capable)</option>
+                                <option value="gpt-4-turbo">GPT-4 Turbo (Latest)</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" @onclick="SaveAISettings">
+                            <i class="bi bi-check-lg me-1"></i> Save AI Settings
+                        </button>
+                        <button class="btn btn-outline-secondary ms-2" @onclick="TestAIConnection">
+                            <i class="bi bi-lightning me-1"></i> Test
+                        </button>
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label">AI Model</label>
-                        <select class="form-select" @bind="settings.OpenAIModel">
-                            <option value="gpt-3.5-turbo">GPT-3.5 Turbo (Faster, Lower Cost)</option>
-                            <option value="gpt-4">GPT-4 (More Capable)</option>
-                            <option value="gpt-4-turbo">GPT-4 Turbo (Latest)</option>
-                        </select>
-                    </div>
-                    <button class="btn btn-primary" @onclick="SaveAISettings">
-                        <i class="bi bi-check-lg me-1"></i> Save AI Settings
-                    </button>
-                    <button class="btn btn-outline-secondary ms-2" @onclick="TestAIConnection">
-                        <i class="bi bi-lightning me-1"></i> Test
-                    </button>
                 </div>
             </div>
-        </div>
+        }
     </div>
 
-    @* System Email Templates *@
-    <div class="card border-0 shadow-sm mt-4">
-        <div class="card-header bg-transparent">
-            <h5 class="mb-0"><i class="bi bi-file-earmark-text text-info me-2"></i>System Email Templates</h5>
-        </div>
+    @* System Email Templates - SuperAdmin Only *@
+    @if (isSuperAdmin)
+    {
+        <div class="card border-0 shadow-sm mt-4">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="bi bi-file-earmark-text text-info me-2"></i>System Email Templates</h5>
+            </div>
         <div class="card-body">
             <ul class="nav nav-tabs flex-nowrap overflow-auto" role="tablist">
                 <li class="nav-item">
@@ -310,7 +318,8 @@
                 </button>
             </div>
         </div>
-    </div>
+        </div>
+    }
 </div>
 
 @* Preview Modal *@
