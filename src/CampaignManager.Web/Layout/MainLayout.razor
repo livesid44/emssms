@@ -13,23 +13,6 @@
             <header class="app-header">
                 <div class="header-left">
                     <img src="./images/@(_isDarkMode ? "Logo_light.png" : "Logo Dark.png")" alt="Campaign Manager" class="header-logo" />
-                    @if (_isSuperAdmin)
-                    {
-                        <div class="tenant-selector">
-                            <select class="form-select form-select-sm"
-                                    value="@_selectedProjectId" 
-                                    @onchange="OnProjectChanged">
-                                <option value="">-- Select Tenant --</option>
-                                @if (_projects != null)
-                                {
-                                    @foreach (var project in _projects)
-                                    {
-                                        <option value="@project.Id">@project.Name</option>
-                                    }
-                                }
-                            </select>
-                        </div>
-                    }
                 </div>
                 <div class="header-right">
                     <button class="header-btn" @onclick="ToggleTheme" title="Toggle theme">
@@ -91,13 +74,6 @@
 
             <!-- MAIN CONTENT -->
             <main class="app-main">
-                @if (_isSuperAdmin && string.IsNullOrEmpty(_selectedProjectId))
-                {
-                    <div class="alert alert-warning m-3">
-                        <h5 class="alert-heading mb-2">Select a Tenant</h5>
-                        <p class="mb-0">Please select a tenant from the header to manage tenant-specific data.</p>
-                    </div>
-                }
                 @Body
             </main>
         </div>
