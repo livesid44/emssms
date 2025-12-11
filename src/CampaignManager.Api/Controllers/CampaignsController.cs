@@ -1055,20 +1055,19 @@ public class CampaignsController : ControllerBase
                 .Query()
                 .Where(t => t.CampaignId == id)
                 .OrderBy(t => t.Name)
+                .Select(t => new EmailTemplateDto
+                {
+                    Id = t.Id,
+                    CampaignId = t.CampaignId ?? Guid.Empty,
+                    Name = t.Name ?? string.Empty,
+                    Subject = t.Subject ?? string.Empty,
+                    Body = t.Body ?? string.Empty,
+                    IsDefault = t.IsDefault,
+                    IsActive = t.IsActive
+                })
                 .ToListAsync();
 
-            var dtos = templates.Select(t => new EmailTemplateDto
-            {
-                Id = t.Id,
-                CampaignId = t.CampaignId,
-                Name = t.Name,
-                Subject = t.Subject,
-                Body = t.Body,
-                IsDefault = t.IsDefault,
-                IsActive = t.IsActive
-            }).ToList();
-
-            return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
+            return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(templates));
         }
         catch (Exception ex)
         {
