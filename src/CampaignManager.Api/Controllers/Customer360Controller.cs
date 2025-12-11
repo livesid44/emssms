@@ -101,9 +101,11 @@ public class Customer360Controller : ControllerBase
                     // Check if searching for phone
                     if (!string.IsNullOrWhiteSpace(normalizedSearchPhone))
                     {
-                        // Match if either contains the other (handles country code variations)
-                        if (normalizedFieldValue.Contains(normalizedSearchPhone, StringComparison.OrdinalIgnoreCase) ||
-                            normalizedSearchPhone.Contains(normalizedFieldValue, StringComparison.OrdinalIgnoreCase))
+                        // Exact match or one ends with the other (handles country code variations)
+                        // For example: "919911365223" ends with "9911365223"
+                        if (normalizedFieldValue.Equals(normalizedSearchPhone, StringComparison.OrdinalIgnoreCase) ||
+                            normalizedFieldValue.EndsWith(normalizedSearchPhone, StringComparison.OrdinalIgnoreCase) ||
+                            normalizedSearchPhone.EndsWith(normalizedFieldValue, StringComparison.OrdinalIgnoreCase))
                         {
                             matchesPhone = true;
                         }
