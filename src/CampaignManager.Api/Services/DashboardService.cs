@@ -13,6 +13,7 @@ public interface IDashboardService
     Task<List<AgentPerformanceDto>> GetAgentPerformanceAsync(Guid supervisorId);
     Task<PerformanceDashboardDto> GetPerformanceDashboardAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, Guid? campaignId, Guid? supervisorId, Guid? agentId);
     Task<List<ExportDispositionDto>> GetExportDataAsync(Guid projectId, Guid? campaignId, DateTime? fromDate, DateTime? toDate);
+    Task<CampaignTrendsDto> GetCampaignTrendsAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, List<Guid>? campaignIds);
 }
 
 public class DashboardService : IDashboardService
@@ -449,6 +450,85 @@ public class DashboardService : IDashboardService
             JsonValueKind.Null => null,
             JsonValueKind.Undefined => null,
             _ => element.GetRawText()
+        };
+    }
+
+    public async Task<CampaignTrendsDto> GetCampaignTrendsAsync(
+        Guid projectId, 
+        DateTime? fromDate, 
+        DateTime? toDate, 
+        List<Guid>? campaignIds)
+    {
+        var startDate = fromDate ?? DateTime.UtcNow.Date.AddDays(-30);
+        var endDate = toDate ?? DateTime.UtcNow.Date.AddDays(1);
+
+        // Get campaigns
+        var campaignsQuery = _unitOfWork.Repository<Campaign>()
+            .Query()
+            .Where(c => c.ProjectId == projectId);
+
+        if (campaignIds != null && campaignIds.Any())
+        {
+            campaignsQuery = campaignsQuery.Where(c => campaignIds.Contains(c.Id));
+        }
+
+        var campaigns = await campaignsQuery.ToListAsync();
+        var selectedCampaignIds = campaigns.Select(c => c.Id).ToList();
+
+        if (!selectedCampaignIds.Any())
+        {
+            return new CampaignTrendsDto
+            {
+                StartDate = startDate,
+                EndDate = endDate,
+                CampaignIds = new List<Guid>()
+            };
+        }
+
+        // Get all leads with their status history for the selected campaigns
+        var leads = await _unitOfWork.Repository<CampaignLead>()
+            .Query()
+            .Where(l => selectedCampaignIds.Contains(l.CampaignId))
+            .Where(l => l.CreatedAt >= startDate && l.CreatedAt <= endDate)
+            .ToListAsync();
+
+        // Get dispositions for trends
+        var dispositions = await _unitOfWork.Repository<LeadDisposition>()
+            .Query()
+            .Include(d => d.Lead)
+            .Where(d => d.Lead != null && selectedCampaignIds.Contains(d.Lead.CampaignId))
+            .Where(d => d.CreatedAt >= startDate && d.CreatedAt <= endDate)
+            .ToListAsync();
+
+        // Group by date and calculate metrics
+        var dailyTrends = new List<DailyTrendDto>();
+        var currentDate = startDate.Date;
+
+        while (currentDate <= endDate.Date)
+        {
+            var dayLeads = leads.Where(l => l.CreatedAt.Date == currentDate).ToList();
+            var dayDispositions = dispositions.Where(d => d.CreatedAt.Date == currentDate).ToList();
+
+            dailyTrends.Add(new DailyTrendDto
+            {
+                Date = currentDate,
+                VoiceDialed = dayLeads.Count(l => l.CallAttempts > 0),
+                VoiceConnected = dayLeads.Count(l => l.CallStatus == LeadCallStatus.Connected),
+                VoiceDisposed = dayDispositions.Count(d => d.Channel == "Call" || d.Channel == "Voice"),
+                EmailSent = dayLeads.Count(l => l.EmailAttempts > 0),
+                EmailDelivered = dayLeads.Count(l => l.EmailStatus == LeadEmailStatus.Sent),
+                EmailFailed = dayLeads.Count(l => l.EmailStatus == LeadEmailStatus.Failed)
+            });
+
+            currentDate = currentDate.AddDays(1);
+        }
+
+        return new CampaignTrendsDto
+        {
+            DailyTrends = dailyTrends,
+            StartDate = startDate,
+            EndDate = endDate,
+            CampaignIds = selectedCampaignIds
         };
     }
 }

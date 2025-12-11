@@ -380,6 +380,38 @@ public class DashboardController : ControllerBase
         }
     }
 
+    [HttpGet("trends")]
+    public async Task<ActionResult<CampaignTrendsDto>> GetCampaignTrends(
+        [FromQuery] DateTime? fromDate,
+        [FromQuery] DateTime? toDate,
+        [FromQuery] string? campaignIds)
+    {
+        var projectId = await GetCurrentProjectIdAsync();
+        if (projectId == null)
+        {
+            return BadRequest("Project context required");
+        }
+
+        // Parse campaign IDs if provided
+        List<Guid>? selectedCampaignIds = null;
+        if (!string.IsNullOrWhiteSpace(campaignIds))
+        {
+            selectedCampaignIds = campaignIds
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => Guid.TryParse(id.Trim(), out var guid) ? guid : Guid.Empty)
+                .Where(id => id != Guid.Empty)
+                .ToList();
+        }
+
+        var result = await _dashboardService.GetCampaignTrendsAsync(
+            projectId.Value, 
+            fromDate, 
+            toDate, 
+            selectedCampaignIds);
+
+        return Ok(result);
+    }
+
     /// <summary>
     /// Gets the current user's project ID. For SuperAdmin users,
     /// checks for X-Project-Id header for tenant selection.

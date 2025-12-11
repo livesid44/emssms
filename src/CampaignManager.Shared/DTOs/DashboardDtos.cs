@@ -172,3 +172,22 @@ public class ChannelDistributionDto
     public int TotalLeads { get; set; }
 }
 
+public class DailyTrendDto
+{
+    public DateTime Date { get; set; }
+    public int VoiceDialed { get; set; }
+    public int VoiceConnected { get; set; }
+    public int VoiceDisposed { get; set; }
+    public int EmailSent { get; set; }
+    public int EmailDelivered { get; set; }
+    public int EmailFailed { get; set; }
+}
+
+public class CampaignTrendsDto
+{
+    public List<DailyTrendDto> DailyTrends { get; set; } = new();
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public List<Guid> CampaignIds { get; set; } = new();
+}
+
