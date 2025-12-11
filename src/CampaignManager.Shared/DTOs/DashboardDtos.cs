@@ -191,3 +191,22 @@ public class CampaignTrendsDto
     public List<Guid> CampaignIds { get; set; } = new();
 }
 
+public class DispositionStatsDto
+{
+    public string DispositionCode { get; set; } = string.Empty;
+    public string DispositionName { get; set; } = string.Empty;
+    public int Count { get; set; }
+    public double Percentage { get; set; }
+    public bool IsPositive { get; set; }
+}
+
+public class DispositionBreakdownDto
+{
+    public List<DispositionStatsDto> Dispositions { get; set; } = new();
+    public int TotalDispositions { get; set; }
+    public int PositiveCount { get; set; }
+    public int NegativeCount { get; set; }
+    public int CallbackCount { get; set; }
+    public double PositiveRate => TotalDispositions > 0 ? Math.Round((double)PositiveCount / TotalDispositions * 100, 1) : 0;
+}
+

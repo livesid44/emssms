@@ -14,6 +14,7 @@ public interface IDashboardService
     Task<PerformanceDashboardDto> GetPerformanceDashboardAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, Guid? campaignId, Guid? supervisorId, Guid? agentId);
     Task<List<ExportDispositionDto>> GetExportDataAsync(Guid projectId, Guid? campaignId, DateTime? fromDate, DateTime? toDate);
     Task<CampaignTrendsDto> GetCampaignTrendsAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, List<Guid>? campaignIds);
+    Task<DispositionBreakdownDto> GetDispositionBreakdownAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, List<Guid>? campaignIds);
 }
 
 public class DashboardService : IDashboardService
@@ -531,4 +532,78 @@ public class DashboardService : IDashboardService
             CampaignIds = selectedCampaignIds
         };
     }
+
+    public async Task<DispositionBreakdownDto> GetDispositionBreakdownAsync(Guid projectId, DateTime? fromDate, DateTime? toDate, List<Guid>? campaignIds)
+    {
+        // Get all dispositions for the project
+        var dispositions = await _unitOfWork.Repository<Disposition>()
+            .Query()
+            .Where(d => d.ProjectId == projectId)
+            .ToListAsync();
+
+        // Build query for lead dispositions
+        var query = _unitOfWork.Repository<LeadDisposition>()
+            .Query()
+            .Include(ld => ld.Lead)
+            .Include(ld => ld.Disposition)
+            .Where(ld => ld.Lead != null && ld.Lead.Campaign != null && ld.Lead.Campaign.ProjectId == projectId);
+
+        // Apply date filters
+        if (fromDate.HasValue)
+        {
+            query = query.Where(ld => ld.DisposedAt >= fromDate.Value);
+        }
+        if (toDate.HasValue)
+        {
+            query = query.Where(ld => ld.DisposedAt <= toDate.Value.AddDays(1));
+        }
+
+        // Apply campaign filter
+        if (campaignIds != null && campaignIds.Any())
+        {
+            query = query.Where(ld => ld.Lead != null && campaignIds.Contains(ld.Lead.CampaignId));
+        }
+
+        var leadDispositions = await query.ToListAsync();
+
+        // Group by disposition
+        var dispositionGroups = leadDispositions
+            .GroupBy(ld => ld.DispositionId)
+            .Select(g => new
+            {
+                DispositionId = g.Key,
+                Count = g.Count(),
+                Disposition = g.First().Disposition
+            })
+            .OrderByDescending(x => x.Count)
+            .ToList();
+
+        var totalCount = leadDispositions.Count;
+        var dispositionStats = new List<DispositionStatsDto>();
+
+        foreach (var group in dispositionGroups)
+        {
+            var disp = group.Disposition;
+            dispositionStats.Add(new DispositionStatsDto
+            {
+                DispositionCode = disp?.Code ?? "Unknown",
+                DispositionName = disp?.Name ?? "Unknown",
+                Count = group.Count,
+                Percentage = totalCount > 0 ? Math.Round((double)group.Count / totalCount * 100, 1) : 0,
+                IsPositive = disp?.IsQualified ?? false
+            });
+        }
+
+        var result = new DispositionBreakdownDto
+        {
+            Dispositions = dispositionStats,
+            TotalDispositions = totalCount,
+            PositiveCount = dispositionStats.Where(d => d.IsPositive).Sum(d => d.Count),
+            NegativeCount = dispositionStats.Where(d => !d.IsPositive).Sum(d => d.Count),
+            CallbackCount = leadDispositions.Count(ld => ld.CallbackDateTime.HasValue)
+        };
+
+        return result;
+    }
+}
 }
