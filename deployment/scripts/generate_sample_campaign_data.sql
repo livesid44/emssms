@@ -27,8 +27,8 @@ DECLARE @TotalLeads INT = 100000;
 IF NOT EXISTS (SELECT 1 FROM Projects WHERE Name = 'Sample Demo Project')
 BEGIN
     SET @ProjectId = NEWID();
-    INSERT INTO Projects (Id, Name, Description, IsActive, CreatedAt)
-    VALUES (@ProjectId, 'Sample Demo Project', 'Demo project with sample data for dashboard testing', 1, GETUTCDATE());
+    INSERT INTO Projects (Id, Name, Description, IsActive, AuthenticationType, CreatedAt)
+    VALUES (@ProjectId, 'Sample Demo Project', 'Demo project with sample data for dashboard testing', 1, 0, GETUTCDATE());
     PRINT '✓ Created sample project';
 END
 ELSE
@@ -42,7 +42,7 @@ IF NOT EXISTS (SELECT 1 FROM Campaigns WHERE Name = 'Demo Payment Reminder Campa
 BEGIN
     SET @CampaignId = NEWID();
     INSERT INTO Campaigns (
-        Id, ProjectId, Name, Description, Status, Channels, 
+        Id, ProjectId, Name, Description, Status, Channels, IsSchedulerEnabled,
         CreatedAt, UpdatedAt
     )
     VALUES (
@@ -52,19 +52,20 @@ BEGIN
         'Sample campaign for payment reminders with 100K leads',
         1, -- Active
         3, -- Email + Call (1 + 2 = 3)
+        0, -- IsSchedulerEnabled = false
         GETUTCDATE(),
         GETUTCDATE()
     );
     
-    -- Create campaign fields
+    -- Create campaign fields (FieldType: String=0, Number=1, Date=2, Boolean=3, Email=4, Phone=5)
     INSERT INTO CampaignFields (Id, CampaignId, FieldName, DisplayName, FieldType, IsRequired, UseForEmail, UseForVoice, DisplayOrder, CreatedAt)
     VALUES
-        (NEWID(), @CampaignId, 'Number', 'Phone Number', 'Phone', 1, 0, 1, 1, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'emailid', 'Email Address', 'Email', 1, 1, 0, 2, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'Account_number', 'Account Number', 'Text', 1, 0, 0, 3, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'Customername', 'Customer Name', 'Text', 1, 0, 0, 4, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'duedate', 'Due Date', 'Date', 1, 0, 0, 5, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'amount', 'Amount Due', 'Number', 1, 0, 0, 6, GETUTCDATE());
+        (NEWID(), @CampaignId, 'Number', 'Phone Number', 5, 1, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'emailid', 'Email Address', 4, 1, 1, 0, 2, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Account_number', 'Account Number', 0, 1, 0, 0, 3, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Customername', 'Customer Name', 0, 1, 0, 0, 4, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'duedate', 'Due Date', 2, 1, 0, 0, 5, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'amount', 'Amount Due', 1, 1, 0, 0, 6, GETUTCDATE());
     
     PRINT '✓ Created sample campaign and fields';
 END
