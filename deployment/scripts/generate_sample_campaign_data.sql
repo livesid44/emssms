@@ -43,7 +43,7 @@ BEGIN
     SET @CampaignId = NEWID();
     INSERT INTO Campaigns (
         Id, ProjectId, Name, Description, Status, Channels, 
-        CustomFieldsJson, CreatedAt, UpdatedAt
+        CreatedAt, UpdatedAt
     )
     VALUES (
         @CampaignId,
@@ -51,12 +51,22 @@ BEGIN
         'Demo Payment Reminder Campaign',
         'Sample campaign for payment reminders with 100K leads',
         1, -- Active
-        'Email,Voice',
-        '[{"Name":"Number","Type":"Phone","IsEmail":false,"IsPhone":true,"IsRequired":true,"Order":0},{"Name":"emailid","Type":"Email","IsEmail":true,"IsPhone":false,"IsRequired":true,"Order":1},{"Name":"Account_number","Type":"Text","IsEmail":false,"IsPhone":false,"IsRequired":true,"Order":2},{"Name":"Customername","Type":"Text","IsEmail":false,"IsPhone":false,"IsRequired":true,"Order":3},{"Name":"duedate","Type":"Date","IsEmail":false,"IsPhone":false,"IsRequired":true,"Order":4},{"Name":"amount","Type":"Number","IsEmail":false,"IsPhone":false,"IsRequired":true,"Order":5}]',
+        3, -- Email + Call (1 + 2 = 3)
         GETUTCDATE(),
         GETUTCDATE()
     );
-    PRINT '✓ Created sample campaign';
+    
+    -- Create campaign fields
+    INSERT INTO CampaignFields (Id, CampaignId, Name, Type, IsRequired, IsEmail, IsPhone, [Order], CreatedAt)
+    VALUES
+        (NEWID(), @CampaignId, 'Number', 'Phone', 1, 0, 1, 0, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'emailid', 'Email', 1, 1, 0, 1, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Account_number', 'Text', 1, 0, 0, 2, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Customername', 'Text', 1, 0, 0, 3, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'duedate', 'Date', 1, 0, 0, 4, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'amount', 'Number', 1, 0, 0, 5, GETUTCDATE());
+    
+    PRINT '✓ Created sample campaign and fields';
 END
 ELSE
 BEGIN
@@ -232,12 +242,12 @@ PRINT '✓ Lead generation complete. Total leads: ' + CAST(@LeadCount AS VARCHAR
 PRINT '';
 PRINT 'Generating sample dispositions...';
 
-INSERT INTO LeadDispositions (Id, LeadId, CampaignId, DispositionId, SubDisposition, Comments, DisposedBy, DisposedAt, CallbackDate)
+INSERT INTO LeadDispositions (Id, LeadId, CampaignId, DispositionCode, SubDispositionCode, Comments, DisposedById, CreatedAt, CallbackDateTime, Channel)
 SELECT TOP (40000)
     NEWID(),
     l.Id,
     @CampaignId,
-    (SELECT TOP 1 Id FROM Dispositions WHERE ProjectId = @ProjectId ORDER BY NEWID()),
+    (SELECT TOP 1 Code FROM Dispositions WHERE ProjectId = @ProjectId ORDER BY NEWID()),
     CASE (ABS(CHECKSUM(NEWID())) % 5)
         WHEN 0 THEN 'Follow up required'
         WHEN 1 THEN 'Customer agreed to pay'
@@ -256,6 +266,10 @@ SELECT TOP (40000)
     CASE WHEN (ABS(CHECKSUM(NEWID())) % 3) = 0 
         THEN DATEADD(DAY, (ABS(CHECKSUM(NEWID())) % 7) + 1, GETUTCDATE())
         ELSE NULL
+    END,
+    CASE (ABS(CHECKSUM(NEWID())) % 2)
+        WHEN 0 THEN 'Email'
+        ELSE 'Call'
     END
 FROM CampaignLeads l
 WHERE l.CampaignId = @CampaignId
