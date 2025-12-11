@@ -89,9 +89,10 @@ INSERT INTO @DispTable VALUES
     ('DNC', 'Do Not Call', 0);
 
 -- Insert dispositions for the campaign
-INSERT INTO Dispositions (Id, ProjectId, Code, Name, IsQualified, RequiresCallback, CreatedAt)
+INSERT INTO Dispositions (Id, ProjectId, Code, Name, IsQualified, RequiresCallback, DisplayOrder, CreatedAt)
 SELECT NEWID(), @ProjectId, Code, Name, IsQualified, 
        CASE WHEN Code IN ('CB', 'RNA', 'BUSY') THEN 1 ELSE 0 END,
+       ROW_NUMBER() OVER (ORDER BY Code),
        GETUTCDATE()
 FROM @DispTable dt
 WHERE NOT EXISTS (
@@ -116,7 +117,7 @@ BEGIN
             'supervisor' + CAST(@i AS VARCHAR) + '@demo.local',
             'Supervisor',
             'Demo ' + CAST(@i AS VARCHAR),
-            'Supervisor',
+            2, -- Supervisor role
             'AQAAAAEAACcQAAAAEDummyHashForDemoOnly', -- Demo hash (not for production)
             1,
             GETUTCDATE()
@@ -138,7 +139,7 @@ BEGIN
             'agent' + CAST(@i AS VARCHAR) + '@demo.local',
             'Agent',
             'Demo ' + CAST(@i AS VARCHAR),
-            'Agent',
+            3, -- Agent role
             'AQAAAAEAACcQAAAAEDummyHashForDemoOnly', -- Demo hash (not for production)
             1,
             GETUTCDATE()
