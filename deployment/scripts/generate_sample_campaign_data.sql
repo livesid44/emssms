@@ -57,14 +57,14 @@ BEGIN
     );
     
     -- Create campaign fields
-    INSERT INTO CampaignFields (Id, CampaignId, Name, Type, IsRequired, IsEmail, IsPhone, [Order], CreatedAt)
+    INSERT INTO CampaignFields (Id, CampaignId, FieldName, DisplayName, FieldType, IsRequired, UseForEmail, UseForVoice, DisplayOrder, CreatedAt)
     VALUES
-        (NEWID(), @CampaignId, 'Number', 'Phone', 1, 0, 1, 0, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'emailid', 'Email', 1, 1, 0, 1, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'Account_number', 'Text', 1, 0, 0, 2, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'Customername', 'Text', 1, 0, 0, 3, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'duedate', 'Date', 1, 0, 0, 4, GETUTCDATE()),
-        (NEWID(), @CampaignId, 'amount', 'Number', 1, 0, 0, 5, GETUTCDATE());
+        (NEWID(), @CampaignId, 'Number', 'Phone Number', 'Phone', 1, 0, 1, 1, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'emailid', 'Email Address', 'Email', 1, 1, 0, 2, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Account_number', 'Account Number', 'Text', 1, 0, 0, 3, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'Customername', 'Customer Name', 'Text', 1, 0, 0, 4, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'duedate', 'Due Date', 'Date', 1, 0, 0, 5, GETUTCDATE()),
+        (NEWID(), @CampaignId, 'amount', 'Amount Due', 'Number', 1, 0, 0, 6, GETUTCDATE());
     
     PRINT '✓ Created sample campaign and fields';
 END
