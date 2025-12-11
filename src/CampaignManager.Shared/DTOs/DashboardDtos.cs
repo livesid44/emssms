@@ -161,4 +161,14 @@ public class DashboardSummaryDto
     public int? TotalAgents { get; set; }
     public int? ActiveAgents { get; set; }
     public List<CampaignStatsDto> CampaignStats { get; set; } = new();
+    public ChannelDistributionDto? ChannelDistribution { get; set; }
 }
+
+public class ChannelDistributionDto
+{
+    public int EmailLeads { get; set; }
+    public int VoiceLeads { get; set; }
+    public int BothChannelsLeads { get; set; }
+    public int TotalLeads { get; set; }
+}
+

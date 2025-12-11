@@ -41,6 +41,16 @@ public class DashboardService : IDashboardService
         var agentCount = users.Count(u => u.Role == UserRole.Agent);
         var activeAgentCount = users.Count(u => u.Role == UserRole.Agent && u.IsOnline);
 
+        // Calculate channel distribution for all campaigns
+        var allLeads = campaigns.SelectMany(c => c.Leads ?? new List<Lead>()).ToList();
+        var channelDistribution = new ChannelDistributionDto
+        {
+            EmailLeads = allLeads.Count(l => l.EmailAttempts > 0 && l.CallAttempts == 0),
+            VoiceLeads = allLeads.Count(l => l.CallAttempts > 0 && l.EmailAttempts == 0),
+            BothChannelsLeads = allLeads.Count(l => l.EmailAttempts > 0 && l.CallAttempts > 0),
+            TotalLeads = allLeads.Count
+        };
+
         var summary = new DashboardSummaryDto
         {
             TotalCampaigns = campaigns.Count,
@@ -50,6 +60,7 @@ public class DashboardService : IDashboardService
             PendingLeads = campaigns.Sum(c => c.Leads?.Count(l => l.Status != LeadStatus.Disposed && l.Status != LeadStatus.Failed) ?? 0),
             TotalAgents = agentCount,
             ActiveAgents = activeAgentCount,
+            ChannelDistribution = channelDistribution,
             CampaignStats = campaigns.Select(c => new CampaignStatsDto
             {
                 CampaignId = c.Id,
