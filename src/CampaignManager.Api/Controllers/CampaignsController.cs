@@ -1049,24 +1049,31 @@ public class CampaignsController : ControllerBase
     [AllowAnonymous] // Allow agents to access via CTI popup
     public async Task<ActionResult<ApiResponse<List<EmailTemplateDto>>>> GetTemplates(Guid id)
     {
-        var templates = await _unitOfWork.Repository<EmailTemplate>()
-            .Query()
-            .Where(t => t.CampaignId == id)
-            .OrderBy(t => t.Name)
-            .ToListAsync();
-
-        var dtos = templates.Select(t => new EmailTemplateDto
+        try
         {
-            Id = t.Id,
-            CampaignId = t.CampaignId,
-            Name = t.Name,
-            Subject = t.Subject,
-            Body = t.Body,
-            IsDefault = t.IsDefault,
-            IsActive = t.IsActive
-        }).ToList();
+            var templates = await _unitOfWork.Repository<EmailTemplate>()
+                .Query()
+                .Where(t => t.CampaignId == id)
+                .OrderBy(t => t.Name)
+                .ToListAsync();
 
-        return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
+            var dtos = templates.Select(t => new EmailTemplateDto
+            {
+                Id = t.Id,
+                CampaignId = t.CampaignId,
+                Name = t.Name,
+                Subject = t.Subject,
+                Body = t.Body,
+                IsDefault = t.IsDefault,
+                IsActive = t.IsActive
+            }).ToList();
+
+            return Ok(ApiResponse<List<EmailTemplateDto>>.SuccessResponse(dtos));
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, ApiResponse<List<EmailTemplateDto>>.ErrorResponse($"Error loading templates: {ex.Message}"));
+        }
     }
     /// <summary>
     /// Add an email template to a campaign

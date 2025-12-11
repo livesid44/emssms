@@ -17,24 +17,27 @@
     <div class="card search-card mb-4">
         <div class="card-body">
             <div class="row g-3 align-items-end">
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold">Phone Number</label>
-                    <div class="input-group">
-                        <span class="input-group-text"><i class="bi bi-telephone"></i></span>
-                        <input type="text" class="form-control" placeholder="Enter phone number" 
-                               @bind="searchPhone" @bind:event="oninput" @onkeypress="HandleKeyPress" />
-                    </div>
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold">Search By</label>
+                    <select class="form-select" @bind="searchType">
+                        <option value="phone">Phone Number</option>
+                        <option value="email">Email Address</option>
+                    </select>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label fw-semibold">Email Address</label>
+                    <label class="form-label fw-semibold">@GetSearchLabel()</label>
                     <div class="input-group">
-                        <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                        <input type="email" class="form-control" placeholder="Enter email address" 
-                               @bind="searchEmail" @bind:event="oninput" @onkeypress="HandleKeyPress" />
+                        <span class="input-group-text"><i class="bi @GetSearchIcon()"></i></span>
+                        <input type="@(searchType == "email" ? "email" : "text")" 
+                               class="form-control" 
+                               placeholder="@GetSearchPlaceholder()" 
+                               @bind="searchValue" 
+                               @bind:event="oninput" 
+                               @onkeypress="HandleKeyPress" />
                     </div>
                 </div>
-                <div class="col-md-3">
-                    <label class="form-label fw-semibold">Filter by Campaign</label>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Filter by Campaign (Optional)</label>
                     <select class="form-select" @bind="selectedCampaignId">
                         <option value="">All Campaigns</option>
                         @if (campaigns != null)
@@ -391,7 +394,7 @@
         <div class="empty-state-large">
             <i class="bi bi-search"></i>
             <h4>No Results Found</h4>
-            <p>No customer records found matching your search criteria. Try a different phone number or email address.</p>
+            <p>No customer records found matching your search criteria. Try a different search value or campaign filter.</p>
         </div>
     }
     else if (!hasSearched)
@@ -399,7 +402,7 @@
         <div class="empty-state-large">
             <i class="bi bi-person-lines-fill"></i>
             <h4>Customer 360 View</h4>
-            <p>Enter a phone number or email address above to view complete customer interaction history across all campaigns.</p>
+            <p>Select search type (Phone or Email) and enter a value to view complete customer interaction history across all campaigns.</p>
         </div>
     }
 </div>
@@ -591,8 +594,8 @@
 </style>
 
 @code {
-    private string? searchPhone;
-    private string? searchEmail;
+    private string searchType = "phone"; // Default to phone search
+    private string searchValue = "";
     private string? selectedCampaignId;
     private bool isLoading = false;
     private bool hasSearched = false;
@@ -602,6 +605,10 @@
 
     private Customer360Dto? customerData;
     private List<CampaignDropdownDto>? campaigns;
+
+    private string GetSearchLabel() => searchType == "phone" ? "Phone Number" : "Email Address";
+    private string GetSearchIcon() => searchType == "phone" ? "bi-telephone" : "bi-envelope";
+    private string GetSearchPlaceholder() => searchType == "phone" ? "Enter phone number" : "Enter email address";
 
     private void SetActiveTab(string tab)
     {
@@ -639,9 +646,9 @@
 
     private async Task SearchCustomer()
     {
-        if (string.IsNullOrWhiteSpace(searchPhone) && string.IsNullOrWhiteSpace(searchEmail))
+        if (string.IsNullOrWhiteSpace(searchValue))
         {
-            errorMessage = "Please enter a phone number or email address to search.";
+            errorMessage = $"Please enter a {GetSearchLabel().ToLower()} to search.";
             return;
         }
 
@@ -654,11 +661,11 @@
         {
             var queryParams = new List<string>();
             
-            if (!string.IsNullOrWhiteSpace(searchPhone))
-                queryParams.Add($"phone={Uri.EscapeDataString(searchPhone)}");
-            
-            if (!string.IsNullOrWhiteSpace(searchEmail))
-                queryParams.Add($"email={Uri.EscapeDataString(searchEmail)}");
+            // Add search parameter based on selected type
+            if (searchType == "phone")
+                queryParams.Add($"phone={Uri.EscapeDataString(searchValue)}");
+            else
+                queryParams.Add($"email={Uri.EscapeDataString(searchValue)}");
             
             if (!string.IsNullOrWhiteSpace(selectedCampaignId))
                 queryParams.Add($"campaignId={selectedCampaignId}");
