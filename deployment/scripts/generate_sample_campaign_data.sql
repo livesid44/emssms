@@ -27,8 +27,8 @@ DECLARE @TotalLeads INT = 100000;
 IF NOT EXISTS (SELECT 1 FROM Projects WHERE Name = 'Sample Demo Project')
 BEGIN
     SET @ProjectId = NEWID();
-    INSERT INTO Projects (Id, Name, Description, IsActive, AuthenticationType, CreatedAt)
-    VALUES (@ProjectId, 'Sample Demo Project', 'Demo project with sample data for dashboard testing', 1, 0, GETUTCDATE());
+    INSERT INTO Projects (Id, Name, Description, IsActive, AuthenticationType, LdapUseSsl, CreatedAt)
+    VALUES (@ProjectId, 'Sample Demo Project', 'Demo project with sample data for dashboard testing', 1, 0, 0, GETUTCDATE());
     PRINT '✓ Created sample project';
 END
 ELSE
@@ -89,9 +89,10 @@ INSERT INTO @DispTable VALUES
     ('DNC', 'Do Not Call', 0);
 
 -- Insert dispositions for the campaign
-INSERT INTO Dispositions (Id, ProjectId, Code, Name, IsQualified, RequiresCallback, DisplayOrder, CreatedAt)
+INSERT INTO Dispositions (Id, ProjectId, Code, Name, IsQualified, RequiresCallback, IsActive, DisplayOrder, CreatedAt)
 SELECT NEWID(), @ProjectId, Code, Name, IsQualified, 
        CASE WHEN Code IN ('CB', 'RNA', 'BUSY') THEN 1 ELSE 0 END,
+       1, -- IsActive
        ROW_NUMBER() OVER (ORDER BY Code),
        GETUTCDATE()
 FROM @DispTable dt
@@ -110,7 +111,7 @@ WHILE @i <= @SupervisorCount
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM Users WHERE Email = 'supervisor' + CAST(@i AS VARCHAR) + '@demo.local')
     BEGIN
-        INSERT INTO Users (Id, ProjectId, Email, FirstName, LastName, Role, PasswordHash, IsActive, CreatedAt)
+        INSERT INTO Users (Id, ProjectId, Email, FirstName, LastName, Role, PasswordHash, IsActive, IsOnline, CreatedAt)
         VALUES (
             NEWID(),
             @ProjectId,
@@ -120,6 +121,7 @@ BEGIN
             2, -- Supervisor role
             'AQAAAAEAACcQAAAAEDummyHashForDemoOnly', -- Demo hash (not for production)
             1,
+            0, -- IsOnline
             GETUTCDATE()
         );
     END
@@ -132,7 +134,7 @@ WHILE @i <= @AgentCount
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM Users WHERE Email = 'agent' + CAST(@i AS VARCHAR) + '@demo.local')
     BEGIN
-        INSERT INTO Users (Id, ProjectId, Email, FirstName, LastName, Role, PasswordHash, IsActive, CreatedAt)
+        INSERT INTO Users (Id, ProjectId, Email, FirstName, LastName, Role, PasswordHash, IsActive, IsOnline, CreatedAt)
         VALUES (
             NEWID(),
             @ProjectId,
@@ -142,6 +144,7 @@ BEGIN
             3, -- Agent role
             'AQAAAAEAACcQAAAAEDummyHashForDemoOnly', -- Demo hash (not for production)
             1,
+            0, -- IsOnline
             GETUTCDATE()
         );
     END
