@@ -68,8 +68,20 @@ BEGIN
     PRINT '✓ Deleted ' + CAST(@DeletedCount AS VARCHAR(10)) + ' sample supervisors';
 END
 
--- 6. Delete Sample Dispositions
-DELETE FROM Dispositions WHERE Code IN ('CONNECTED', 'NOT_CONNECTED', 'CALLBACK', 'DND', 'INTERESTED', 'NOT_INTERESTED', 'WRONG_NUMBER', 'PAYMENT_DONE', 'PAYMENT_PENDING');
+-- 6. Delete Sample Dispositions (handle parent-child relationships)
+-- First delete child dispositions (those with ParentId)
+DELETE FROM Dispositions 
+WHERE ParentId IN (
+    SELECT Id FROM Dispositions 
+    WHERE Code IN ('CONNECTED', 'NOT_CONNECTED', 'CALLBACK', 'DND', 'INTERESTED', 'NOT_INTERESTED', 'WRONG_NUMBER', 'PAYMENT_DONE', 'PAYMENT_PENDING')
+);
+SET @DeletedCount = @@ROWCOUNT;
+IF @DeletedCount > 0
+    PRINT '✓ Deleted ' + CAST(@DeletedCount AS VARCHAR(10)) + ' child dispositions';
+
+-- Then delete parent dispositions
+DELETE FROM Dispositions 
+WHERE Code IN ('CONNECTED', 'NOT_CONNECTED', 'CALLBACK', 'DND', 'INTERESTED', 'NOT_INTERESTED', 'WRONG_NUMBER', 'PAYMENT_DONE', 'PAYMENT_PENDING');
 SET @DeletedCount = @@ROWCOUNT;
 PRINT '✓ Deleted ' + CAST(@DeletedCount AS VARCHAR(10)) + ' sample dispositions';
 
