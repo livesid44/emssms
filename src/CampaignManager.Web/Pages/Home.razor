@@ -876,6 +876,12 @@
         {
             await RenderTrendCharts();
         }
+        
+        // Render disposition charts
+        if (!isSuperAdmin && dispositionBreakdown != null && dispositionBreakdown.Dispositions != null && dispositionBreakdown.Dispositions.Any())
+        {
+            await RenderDispositionCharts();
+        }
     }
     
     private async Task LoadTenantUsage()

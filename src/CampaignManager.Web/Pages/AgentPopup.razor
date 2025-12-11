@@ -2,6 +2,7 @@
 @inject IApiService ApiService
 @inject NavigationManager Navigation
 @inject ILocalStorageService LocalStorage
+@using CampaignManager.Web.Helpers
 
 <PageTitle>CTI Lead Popup - Campaign Manager</PageTitle>
 
@@ -193,9 +194,21 @@ else if (lead != null)
                                         @foreach (var field in leadData)
                                         {
                                             var displayName = GetFieldDisplayName(field.Key);
+                                            var fieldValue = field.Value?.ToString() ?? "";
+                                            
+                                            // Apply PII masking for email and phone fields
+                                            if (PiiMaskingHelper.IsEmailField(field.Key))
+                                            {
+                                                fieldValue = PiiMaskingHelper.MaskEmail(fieldValue);
+                                            }
+                                            else if (PiiMaskingHelper.IsPhoneField(field.Key))
+                                            {
+                                                fieldValue = PiiMaskingHelper.MaskPhone(fieldValue);
+                                            }
+                                            
                                             <div class="field-row row">
                                                 <div class="col-md-4"><strong>@displayName</strong></div>
-                                                <div class="col-md-8">@field.Value</div>
+                                                <div class="col-md-8">@fieldValue</div>
                                             </div>
                                         }
                                     }
