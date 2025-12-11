@@ -320,6 +320,65 @@ public class DashboardController : ControllerBase
         }
         return null;
     }
+    
+    /// <summary>
+    /// Get tenant usage metrics for SuperAdmin (tenant count and usage stats)
+    /// </summary>
+    [HttpGet("tenant-usage")]
+    [Authorize(Roles = "SuperAdmin")]
+    public async Task<ActionResult<object>> GetTenantUsage()
+    {
+        try
+        {
+            var projects = await _unitOfWork.Repository<Project>()
+                .Query()
+                .OrderBy(p => p.Name)
+                .ToListAsync();
+            
+            var tenantInfoList = new List<object>();
+            
+            foreach (var project in projects)
+            {
+                // Get campaign count
+                var campaignCount = await _unitOfWork.Repository<Campaign>()
+                    .Query()
+                    .Where(c => c.ProjectId == project.Id)
+                    .CountAsync();
+                
+                // Get user count
+                var userCount = await _unitOfWork.Repository<User>()
+                    .Query()
+                    .Where(u => u.ProjectId == project.Id)
+                    .CountAsync();
+                
+                // Get lead count
+                var leadCount = await _unitOfWork.Repository<CampaignLead>()
+                    .Query()
+                    .Where(l => l.Campaign.ProjectId == project.Id)
+                    .CountAsync();
+                
+                tenantInfoList.Add(new
+                {
+                    Id = project.Id,
+                    Name = project.Name,
+                    CampaignCount = campaignCount,
+                    UserCount = userCount,
+                    LeadCount = leadCount,
+                    IsActive = true // You can add actual status logic here
+                });
+            }
+            
+            return Ok(new
+            {
+                Count = projects.Count,
+                Tenants = tenantInfoList
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = $"Error loading tenant usage: {ex.Message}" });
+        }
+    }
 
     /// <summary>
     /// Gets the current user's project ID. For SuperAdmin users,

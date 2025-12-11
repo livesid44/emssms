@@ -1,10 +1,101 @@
 ﻿@page "/"
 @attribute [Authorize]
 @inject IApiService ApiService
+@inject AuthenticationStateProvider AuthenticationStateProvider
 
 <PageTitle>Dashboard - Protonect Campaign Manager</PageTitle>
 
 <div class="container-fluid px-4">
+    @if (isSuperAdmin)
+    {
+        @* SuperAdmin Dashboard - Tenant Usage Only *@
+        <section>
+            <div class="d-flex justify-content-between align-items-center pb-4">
+                <h3 class="sub-heading22 mb-0">System Dashboard</h3>
+                <button class="btn btn-primary btn-sm" @onclick="RefreshDashboard">
+                    <i class="bi bi-arrow-clockwise"></i> Refresh
+                </button>
+            </div>
+
+            @if (isLoading)
+            {
+                <div class="d-flex justify-content-center py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            }
+            else if (tenantUsage != null)
+            {
+                @* Total Tenant Count *@
+                <div class="row g-3 mb-4">
+                    <div class="col-12">
+                        <div class="card border-0 shadow-sm">
+                            <div class="card-body text-center py-5">
+                                <i class="bi bi-building text-primary fs-1 mb-3 d-block"></i>
+                                <h2 class="display-4 fw-bold mb-2">@tenantUsage.Count</h2>
+                                <h5 class="text-muted">Total Tenants</h5>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @* Tenant Usage Table *@
+                <div class="card border-0 shadow-sm">
+                    <div class="card-header bg-transparent border-0 py-3">
+                        <h6 class="mb-0"><i class="bi bi-list-ul text-primary me-2"></i>Tenant Usage Overview</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Tenant Name</th>
+                                        <th class="text-center">Total Campaigns</th>
+                                        <th class="text-center">Total Users</th>
+                                        <th class="text-center">Total Leads</th>
+                                        <th class="text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var tenant in tenantUsage.Tenants)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@tenant.Name</td>
+                                            <td class="text-center"><span class="badge bg-primary">@tenant.CampaignCount</span></td>
+                                            <td class="text-center"><span class="badge bg-info">@tenant.UserCount</span></td>
+                                            <td class="text-center"><span class="badge bg-success">@tenant.LeadCount</span></td>
+                                            <td class="text-center">
+                                                <span class="badge @(tenant.IsActive ? "bg-success" : "bg-secondary")">
+                                                    @(tenant.IsActive ? "Active" : "Inactive")
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body text-center py-5">
+                        <i class="bi bi-building fs-1 text-muted mb-3 d-block"></i>
+                        <h5>No Tenants Found</h5>
+                        <p class="text-muted">Create a new tenant to get started.</p>
+                        <a href="projects" class="btn btn-primary mt-3">
+                            <i class="bi bi-plus-lg me-1"></i> Create Tenant
+                        </a>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        @* Operational Dashboard for SubAdmin/Supervisor/Agent *@
     <section>
         <div class="d-flex justify-content-between align-items-center pb-4">
             <h3 class="sub-heading22 mb-0">Campaign Dashboard</h3>
@@ -509,13 +600,16 @@
             </div>
         }
     </section>
+    }
 </div>
 
 @code {
     private DashboardSummaryDto? summary;
     private PerformanceDashboardDto? performanceDashboard;
+    private TenantUsageDto? tenantUsage;
     private bool isLoading = true;
     private string? loadError;
+    private bool isSuperAdmin = false;
     
     // Filters
     private string filterCampaignId = "";
@@ -532,16 +626,48 @@
     {
         filterFromDate = DateTime.Today;
         filterToDate = DateTime.Today;
-        await LoadDashboard();
-        await LoadDropdowns();
-        await LoadPerformanceDashboard();
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender && summary == null && !isLoading)
+        
+        // Check user role
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+        isSuperAdmin = user.IsInRole("SuperAdmin");
+        
+        if (isSuperAdmin)
+        {
+            await LoadTenantUsage();
+        }
+        else
         {
             await LoadDashboard();
+            await LoadDropdowns();
+            await LoadPerformanceDashboard();
+        }
+    }
+    
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && summary == null && !isLoading && !isSuperAdmin)
+        {
+            await LoadDashboard();
+            StateHasChanged();
+        }
+    }
+    
+    private async Task LoadTenantUsage()
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            tenantUsage = await ApiService.GetAsync<TenantUsageDto>("dashboard/tenant-usage");
+        }
+        catch (Exception ex)
+        {
+            loadError = $"Error loading tenant usage: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
             StateHasChanged();
         }
     }
@@ -606,8 +732,15 @@
 
     private async Task RefreshDashboard()
     {
-        await LoadDashboard();
-        await LoadPerformanceDashboard();
+        if (isSuperAdmin)
+        {
+            await LoadTenantUsage();
+        }
+        else
+        {
+            await LoadDashboard();
+            await LoadPerformanceDashboard();
+        }
     }
     
     private class SupervisorItem
@@ -623,5 +756,21 @@
         public string Name { get; set; } = "";
         public string Email { get; set; } = "";
         public Guid? SupervisorId { get; set; }
+    }
+    
+    private class TenantUsageDto
+    {
+        public int Count { get; set; }
+        public List<TenantInfo> Tenants { get; set; } = new();
+    }
+    
+    private class TenantInfo
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
+        public int CampaignCount { get; set; }
+        public int UserCount { get; set; }
+        public int LeadCount { get; set; }
+        public bool IsActive { get; set; }
     }
 }

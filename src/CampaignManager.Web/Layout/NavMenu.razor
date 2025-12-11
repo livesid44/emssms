@@ -1,10 +1,17 @@
 @inject NavigationManager Navigation
 
 <nav class="slim-nav">
-    <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor,Agent">
+    <AuthorizeView Roles="SubAdmin,Supervisor,Agent">
         <NavLink class="nav-icon" href="" Match="NavLinkMatch.All" title="Dashboard">
             <i class="bi bi-house-door-fill"></i>
             <span class="nav-tooltip">Dashboard</span>
+        </NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="SuperAdmin">
+        <NavLink class="nav-icon" href="" Match="NavLinkMatch.All" title="System Dashboard">
+            <i class="bi bi-speedometer2"></i>
+            <span class="nav-tooltip">System Dashboard</span>
         </NavLink>
     </AuthorizeView>
 
@@ -15,14 +22,14 @@
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin">
+    <AuthorizeView Roles="SubAdmin">
         <NavLink class="nav-icon" href="users" title="Users">
             <i class="bi bi-people-fill"></i>
             <span class="nav-tooltip">Users</span>
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor">
+    <AuthorizeView Roles="SubAdmin,Supervisor">
         <div class="nav-icon-group">
             <div class="nav-icon has-submenu" title="Manage Campaign">
                 <i class="bi bi-megaphone-fill"></i>
@@ -45,7 +52,7 @@
         </div>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor">
+    <AuthorizeView Roles="SubAdmin,Supervisor">
         <NavLink class="nav-icon" href="reports" title="Reports">
             <i class="bi bi-graph-up"></i>
             <span class="nav-tooltip">Reports</span>
@@ -66,28 +73,28 @@
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin">
+    <AuthorizeView Roles="SubAdmin">
         <NavLink class="nav-icon" href="settings" title="Settings">
             <i class="bi bi-gear-fill"></i>
             <span class="nav-tooltip">Settings</span>
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin">
+    <AuthorizeView Roles="SubAdmin">
         <NavLink class="nav-icon" href="dnc" title="DNC Management">
             <i class="bi bi-shield-x"></i>
             <span class="nav-tooltip">DNC List</span>
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin">
+    <AuthorizeView Roles="SubAdmin">
         <NavLink class="nav-icon" href="audit-logs" title="Audit Logs">
             <i class="bi bi-journal-text"></i>
             <span class="nav-tooltip">Audit Logs</span>
         </NavLink>
     </AuthorizeView>
 
-    <AuthorizeView Roles="SuperAdmin,SubAdmin,Supervisor">
+    <AuthorizeView Roles="SubAdmin,Supervisor">
         <NavLink class="nav-icon" href="customer-360" title="Customer 360">
             <i class="bi bi-person-lines-fill"></i>
             <span class="nav-tooltip">Customer 360</span>
