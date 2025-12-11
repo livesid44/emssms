@@ -264,44 +264,6 @@
                 </div>
             </div>
 
-            @* Dashboard Filters *@
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-transparent border-0 py-3">
-                    <h6 class="mb-0"><i class="bi bi-funnel-fill text-primary me-2"></i>Dashboard Filters</h6>
-                </div>
-                <div class="card-body">
-                    <div class="row g-3">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">Start Date</label>
-                            <input type="date" class="form-control" @bind="filterStartDate" />
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-semibold">End Date</label>
-                            <input type="date" class="form-control" @bind="filterEndDate" />
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Campaign</label>
-                            <select class="form-select" @bind="selectedCampaignFilter" multiple size="1">
-                                <option value="">All Campaigns</option>
-                                @if (availableCampaigns != null)
-                                {
-                                    @foreach (var campaign in availableCampaigns)
-                                    {
-                                        <option value="@campaign.Id">@campaign.Name</option>
-                                    }
-                                }
-                            </select>
-                            <small class="text-muted">Hold Ctrl/Cmd to select multiple</small>
-                        </div>
-                        <div class="col-md-2 d-flex align-items-end">
-                            <button class="btn btn-primary w-100" @onclick="ApplyFilters">
-                                <i class="bi bi-check2-circle me-1"></i> Apply
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             @* Voice Trend Chart *@
             <div class="row g-3 mb-4">
                 <div class="col-12">
@@ -501,40 +463,70 @@
                 </div>
             </div>
 
-            @* Agent Performance Dashboard - New Section *@
-            @if (performanceDashboard != null)
-            {
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Agent & Supervisor Performance</h6>
-                        <div class="d-flex gap-2 flex-wrap">
-                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterCampaignId" @bind:after="LoadPerformanceDashboard">
+            @* Dashboard Filters - Unified Section *@
+            <div class="card border-0 shadow-sm mb-4">
+                <div class="card-header bg-transparent border-0 py-3">
+                    <h6 class="mb-0"><i class="bi bi-funnel-fill text-primary me-2"></i>Dashboard Filters</h6>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Start Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="filterStartDate" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">End Date</label>
+                            <input type="date" class="form-control form-control-sm" @bind="filterEndDate" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold">Campaign</label>
+                            <select class="form-select form-select-sm" @bind="selectedCampaignFilter" multiple size="1">
                                 <option value="">All Campaigns</option>
-                                @if (summary?.CampaignStats != null)
+                                @if (availableCampaigns != null)
                                 {
-                                    @foreach (var c in summary.CampaignStats)
+                                    @foreach (var campaign in availableCampaigns)
                                     {
-                                        <option value="@c.CampaignId">@c.CampaignName</option>
+                                        <option value="@campaign.Id">@campaign.Name</option>
                                     }
                                 }
                             </select>
-                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterSupervisorId" @bind:after="LoadPerformanceDashboard">
+                            <small class="text-muted">Hold Ctrl/Cmd to select multiple</small>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Supervisor</label>
+                            <select class="form-select form-select-sm" @bind="filterSupervisorId">
                                 <option value="">All Supervisors</option>
                                 @foreach (var s in supervisorsList)
                                 {
                                     <option value="@s.Id">@s.Name</option>
                                 }
                             </select>
-                            <select class="form-select form-select-sm" style="width: auto;" @bind="filterAgentId" @bind:after="LoadPerformanceDashboard">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold">Agent</label>
+                            <select class="form-select form-select-sm" @bind="filterAgentId">
                                 <option value="">All Agents</option>
                                 @foreach (var a in agentsList)
                                 {
                                     <option value="@a.Id">@a.Name</option>
                                 }
                             </select>
-                            <input type="date" class="form-control form-control-sm" style="width: auto;" @bind="filterFromDate" @bind:after="LoadPerformanceDashboard" />
-                            <input type="date" class="form-control form-control-sm" style="width: auto;" @bind="filterToDate" @bind:after="LoadPerformanceDashboard" />
                         </div>
+                        <div class="col-md-1 d-flex align-items-end">
+                            <button class="btn btn-primary btn-sm w-100" @onclick="ApplyFilters">
+                                <i class="bi bi-check2-circle"></i> Apply
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Agent Performance Dashboard - New Section *@
+            @if (performanceDashboard != null)
+            {
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-header bg-transparent border-0 py-3">
+                        <h6 class="mb-0"><i class="bi bi-graph-up text-primary me-2"></i>Agent & Supervisor Performance</h6>
                     </div>
                     <div class="card-body">
                         @* Summary Stats Row *@
@@ -755,19 +747,19 @@
     private string? loadError;
     private bool isSuperAdmin = false;
     
-    // Filters
-    private string filterCampaignId = "";
-    private string filterSupervisorId = "";
-    private string filterAgentId = "";
-    private DateTime? filterFromDate;
-    private DateTime? filterToDate;
-    
-    // Dashboard Filters for Trends
+    // Filters - Unified
     private DateTime filterStartDate = DateTime.Today.AddDays(-30);
     private DateTime filterEndDate = DateTime.Today;
     private string selectedCampaignFilter = "";
+    private string filterSupervisorId = "";
+    private string filterAgentId = "";
     private List<CampaignInfo>? availableCampaigns;
     private CampaignTrendsDto? trendData;
+    
+    // Legacy filter variables (kept for backward compatibility)
+    private string filterCampaignId = "";
+    private DateTime? filterFromDate;
+    private DateTime? filterToDate;
     
     // Dropdown data
     private List<SupervisorItem> supervisorsList = new();
@@ -775,9 +767,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        filterFromDate = DateTime.Today;
-        filterToDate = DateTime.Today;
-        
         // Check user role
         var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         var user = authState.User;
@@ -791,9 +780,9 @@
         {
             await LoadDashboard();
             await LoadDropdowns();
-            await LoadPerformanceDashboard();
             await LoadAvailableCampaigns();
             await LoadTrendData();
+            await LoadPerformanceDashboard();
         }
     }
     
@@ -881,16 +870,16 @@
         {
             var queryParams = new List<string>();
             
-            if (!string.IsNullOrEmpty(filterCampaignId))
-                queryParams.Add($"campaignId={filterCampaignId}");
+            if (!string.IsNullOrEmpty(selectedCampaignFilter))
+                queryParams.Add($"campaignId={selectedCampaignFilter}");
             if (!string.IsNullOrEmpty(filterSupervisorId))
                 queryParams.Add($"supervisorId={filterSupervisorId}");
             if (!string.IsNullOrEmpty(filterAgentId))
                 queryParams.Add($"agentId={filterAgentId}");
-            if (filterFromDate.HasValue)
-                queryParams.Add($"fromDate={filterFromDate.Value:yyyy-MM-dd}");
-            if (filterToDate.HasValue)
-                queryParams.Add($"toDate={filterToDate.Value:yyyy-MM-dd}");
+            
+            // Use the unified date filters
+            queryParams.Add($"fromDate={filterStartDate:yyyy-MM-dd}");
+            queryParams.Add($"toDate={filterEndDate:yyyy-MM-dd}");
             
             var queryString = queryParams.Any() ? "?" + string.Join("&", queryParams) : "";
             performanceDashboard = await ApiService.GetAsync<PerformanceDashboardDto>($"dashboard/performance{queryString}");
@@ -1020,7 +1009,9 @@
     
     private async Task ApplyFilters()
     {
+        // Refresh both trend charts and performance dashboard with the unified filters
         await LoadTrendData();
+        await LoadPerformanceDashboard();
         StateHasChanged();
     }
     
