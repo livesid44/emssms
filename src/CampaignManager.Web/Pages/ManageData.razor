@@ -146,7 +146,7 @@
                                             <td>@rowNum</td>
                                             @foreach (var field in selectedCampaign.Fields.OrderBy(f => f.DisplayOrder))
                                             {
-                                                <td>@GetFieldValue(fieldData, field.FieldName)</td>
+                                                <td>@MaskFieldValue(field.FieldName, GetFieldValue(fieldData, field.FieldName))</td>
                                             }
                                             <td><span class="badge @GetEmailStatusBadge(lead.EmailStatus)">@lead.EmailStatus</span></td>
                                             <td><span class="badge @GetCallStatusBadge(lead.CallStatus)">@lead.CallStatus</span></td>
@@ -257,6 +257,21 @@
     {
         if (fieldData == null) return "-";
         return fieldData.TryGetValue(fieldName, out var value) ? value?.ToString() ?? "-" : "-";
+    }
+
+    private string MaskFieldValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value == "-")
+            return value ?? "-";
+
+        // Use field name to detect if masking is needed
+        if (PiiMaskingHelper.IsEmailField(fieldName))
+            return PiiMaskingHelper.MaskEmail(value);
+        
+        if (PiiMaskingHelper.IsPhoneField(fieldName))
+            return PiiMaskingHelper.MaskPhone(value);
+
+        return value;
     }
 
     private Dictionary<string, object?>? GetLeadFieldData(LeadDto lead)

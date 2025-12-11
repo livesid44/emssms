@@ -218,8 +218,8 @@
                                                     <span class="badge bg-primary">@lead.CampaignName</span>
                                                 </td>
                                                 <td>@($"{lead.FirstName} {lead.LastName}".Trim())</td>
-                                                <td>@lead.Phone</td>
-                                                <td>@lead.Email</td>
+                                                <td>@PiiMaskingHelper.MaskPhone(lead.Phone)</td>
+                                                <td>@PiiMaskingHelper.MaskEmail(lead.Email)</td>
                                                 <td>
                                                     <span class="badge @GetStatusBadgeClass(lead.Status)">@GetStatusText(lead.Status)</span>
                                                 </td>
@@ -247,7 +247,7 @@
                                                                 {
                                                                     <div class="col-md-4 mb-2">
                                                                         <strong>@FormatFieldName(field.Key):</strong>
-                                                                        <span>@field.Value?.ToString()</span>
+                                                                        <span>@MaskFieldValue(field.Key, field.Value?.ToString())</span>
                                                                     </div>
                                                                 }
                                                             </div>
@@ -696,6 +696,21 @@
         var result = System.Text.RegularExpressions.Regex.Replace(fieldName, "([a-z])([A-Z])", "$1 $2");
         result = result.Replace("_", " ");
         return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(result.ToLower());
+    }
+
+    private string MaskFieldValue(string fieldName, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return value ?? "";
+
+        // Check if field contains email or phone data and mask it
+        if (PiiMaskingHelper.IsEmailField(fieldName))
+            return PiiMaskingHelper.MaskEmail(value);
+        
+        if (PiiMaskingHelper.IsPhoneField(fieldName))
+            return PiiMaskingHelper.MaskPhone(value);
+
+        return value;
     }
 
     private string GetActivityMarkerClass(string type) => type.ToLower() switch
