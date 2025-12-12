@@ -190,7 +190,7 @@
                                     }
                                 </td>
                                 <td><span class="badge bg-info">@ticket.EmailCount</span></td>
-                                <td>@ticket.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                                <td>@ConvertToIST(ticket.CreatedAt).ToString("yyyy-MM-dd")</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
                                         <button class="btn btn-outline-primary" @onclick="() => ViewInteraction(ticket.Id)" title="View">
@@ -761,5 +761,11 @@
             "Closed" => "secondary",
             _ => "secondary"
         };
+    }
+
+    private DateTime ConvertToIST(DateTime utcDateTime)
+    {
+        // IST is UTC + 5:30
+        return utcDateTime.AddHours(5).AddMinutes(30);
     }
 }

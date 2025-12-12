@@ -242,6 +242,79 @@ Request reached the end of the middleware pipeline without being handled
 
 3. Restart the Blazor app
 
+### Ticket Report Shows 404 Error
+
+**Symptom**: When accessing the Ticket Report page (`/reports/tickets`), the browser console shows:
+```
+Error loading report: Response status code does not indicate success: 404 (Not Found).
+```
+
+**Root Causes**:
+1. EmailManagementAPI server is not running
+2. API is running on a different port than configured
+3. Incorrect API base URL in configuration
+
+**Solution**:
+
+1. **Verify API is running**:
+   ```bash
+   cd EmailManagementAPI
+   dotnet run
+   # Check the output for: "Now listening on: http://localhost:XXXX"
+   ```
+
+2. **Update Blazor configuration** with the correct API URL:
+   Edit `BlazorEmailUI/appsettings.json`:
+   ```json
+   {
+     "ApiSettings": {
+       "BaseUrl": "http://localhost:XXXX"  // Replace XXXX with actual API port
+     }
+   }
+   ```
+
+3. **Test the API endpoint directly**:
+   - Open browser to `http://localhost:XXXX/api/Reports/tickets`
+   - You should see JSON data (if authenticated) or 401 Unauthorized
+   - If you get 404, the API server isn't running correctly
+
+4. **Restart both applications**:
+   - Stop and restart EmailManagementAPI
+   - Stop and restart BlazorEmailUI
+   - Both must be running simultaneously
+
+### Attachment Download Connection Refused
+
+**Symptom**: When trying to download attachments, the browser console shows:
+```
+GET http://localhost:5000/api/Attachments/.../download net::ERR_CONNECTION_REFUSED
+```
+
+**Root Cause**: Same as above - the EmailManagementAPI server is not running or is on a different port.
+
+**Solution**: Follow the same steps as "Ticket Report Shows 404 Error" above.
+
+**Additional Checks**:
+1. **Verify attachments exist in database**:
+   ```sql
+   SELECT TOP 10 Id, FileName, FilePath FROM dbo.Attachments;
+   ```
+
+2. **Verify attachment files exist on disk**:
+   - Check the FilePath column from the query above
+   - Ensure the files actually exist at those locations
+   - Default location is usually `C:\EmailAttachments\` on Windows
+
+3. **Check attachment storage path** in API configuration:
+   Edit `EmailManagementAPI/appsettings.json`:
+   ```json
+   {
+     "AppSettings": {
+       "AttachmentStoragePath": "C:\\EmailAttachments"  // Verify this path
+     }
+   }
+   ```
+
 ### CORS Errors
 
 **Symptom**: Browser console shows CORS policy errors

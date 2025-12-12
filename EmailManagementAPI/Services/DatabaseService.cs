@@ -2028,5 +2028,126 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@Id", id);
             await cmd.ExecuteNonQueryAsync();
         }
+
+        // Get ticket report with all required fields in IST timezone
+        public async Task<TicketReportResponse> GetTicketReportAsync(DateTime? startDate, DateTime? endDate, 
+            string? status, int? agentId, int? dispositionId)
+        {
+            const int IST_OFFSET_MINUTES = 330; // IST is UTC+5:30
+            var response = new TicketReportResponse();
+            
+            try
+            {
+                using var conn = GetConnection();
+                using var cmd = conn.CreateCommand();
+                
+                // Build WHERE clause dynamically
+                var whereClauses = new List<string>();
+                
+                if (startDate.HasValue)
+                {
+                    whereClauses.Add("i.CreatedAt >= @StartDate");
+                    cmd.Parameters.AddWithValue("@StartDate", startDate.Value.ToUniversalTime());
+                }
+                
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt <= @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value.ToUniversalTime());
+            }
+            
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                whereClauses.Add("i.Status = @Status");
+                cmd.Parameters.AddWithValue("@Status", status);
+            }
+            
+            if (agentId.HasValue && agentId.Value > 0)
+            {
+                whereClauses.Add("i.AssignedToUserId = @AgentId");
+                cmd.Parameters.AddWithValue("@AgentId", agentId.Value);
+            }
+            
+            if (dispositionId.HasValue && dispositionId.Value > 0)
+            {
+                whereClauses.Add("resolver.DispositionId = @DispositionId");
+                cmd.Parameters.AddWithValue("@DispositionId", dispositionId.Value);
+            }
+            
+            var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+            
+            // Main query - get all ticket details
+            // Convert dates to IST (UTC+5:30) by adding 330 minutes
+            cmd.CommandText = $@"
+                SELECT 
+                    i.Id,
+                    i.TicketId,
+                    i.Subject,
+                    d.Name AS Disposition,
+                    sd.Name AS SubDisposition,
+                    DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.CreatedAt) AS CreatedOn_IST,
+                    u.FullName AS AssignedToUser,
+                    CASE WHEN i.AssignedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.AssignedAt) ELSE NULL END AS AssignedOn_IST,
+                    CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.ResolvedAt) ELSE NULL END AS ResolvedAt_IST,
+                    resolver.PerformedByName AS ResolvedBy,
+                    i.Status,
+                    i.Name AS CustomerName,
+                    i.EmailId AS CustomerEmail
+                FROM dbo.Interactions i
+                LEFT JOIN dbo.Users u ON i.AssignedToUserId = u.Id
+                LEFT JOIN (
+                    SELECT a.InteractionId, a.PerformedByName, a.DispositionId, a.SubDispositionId
+                    FROM dbo.Actions a
+                    WHERE a.ActionType = 'Resolve'
+                    AND a.ActionDateTime = (
+                        SELECT MAX(a2.ActionDateTime)
+                        FROM dbo.Actions a2
+                        WHERE a2.InteractionId = a.InteractionId
+                        AND a2.ActionType = 'Resolve'
+                    )
+                ) resolver ON i.Id = resolver.InteractionId
+                LEFT JOIN dbo.Dispositions d ON resolver.DispositionId = d.Id
+                LEFT JOIN dbo.SubDispositions sd ON resolver.SubDispositionId = sd.Id
+                {whereClause}
+                ORDER BY i.CreatedAt DESC";
+            
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var ticket = new TicketReportDto
+                {
+                    Id = reader.GetString(0), // Interaction ID
+                    TicketId = reader.GetString(1),
+                    Subject = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                    Disposition = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    SubDisposition = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    CreatedOn = reader.GetDateTime(5), // Already in IST
+                    AssignedToUser = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    AssignedOn = reader.IsDBNull(7) ? null : reader.GetDateTime(7), // Already in IST
+                    ResolvedAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8), // Already in IST
+                    ResolvedBy = reader.IsDBNull(9) ? null : reader.GetString(9),
+                    Status = reader.GetString(10),
+                    CustomerName = reader.GetString(11),
+                    CustomerEmail = reader.GetString(12)
+                };
+                response.Tickets.Add(ticket);
+            }
+            
+            // Calculate summary counts
+            response.TotalCount = response.Tickets.Count;
+            response.OpenCount = response.Tickets.Count(t => t.Status == "Open");
+            response.ClosedCount = response.Tickets.Count(t => t.Status == "Closed" || t.Status == "Resolved");
+            response.InProgressCount = response.Tickets.Count(t => t.Status == "In Progress" || t.Status == "Assigned");
+            
+            _logger?.LogInformation("Ticket report query returned {Count} tickets", response.Tickets.Count);
+            
+            return response;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Error in GetTicketReportAsync: {Message}", ex.Message);
+                throw;
+            }
+        }
     }
 }

@@ -73,7 +73,7 @@ else
                                             <span class="badge bg-secondary">Inactive</span>
                                         }
                                     </td>
-                                    <td>@email.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")</td>
+                                    <td>@ConvertToIST(email.CreatedAt).ToString("MMM dd, yyyy")</td>
                                     <td class="text-center">
                                         <button class="btn btn-sm btn-outline-primary me-1" title="Edit" @onclick="() => ShowEditModal(email)">
                                             <i class="bi bi-pencil"></i>
@@ -258,5 +258,11 @@ else
         {
             Console.WriteLine($"Error deleting forward email: {ex.Message}");
         }
+    }
+
+    private DateTime ConvertToIST(DateTime utcDateTime)
+    {
+        // IST is UTC + 5:30
+        return utcDateTime.AddHours(5).AddMinutes(30);
     }
 }

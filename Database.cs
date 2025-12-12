@@ -364,7 +364,7 @@ VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @Creat
     }
 
     // Keep the old method for backward compatibility
-    public void InsertEmail(EmailRecord r)
+    public void InsertEmail(EmailRecord r, int? emailConfigId = null)
     {
         // Convert to EmailDump format
         var emailDump = new EmailDump
@@ -385,7 +385,8 @@ VALUES (@Id, @EmailDumpId, @FileName, @FilePath, @FileSize, @ContentType, @Creat
             CreatedBy = "API",
             SentDateTimeUtc = r.SentDateTimeUtc,
             ReceivedDateTimeUtc = r.ReceivedDateTimeUtc,
-            RawJson = r.RawJson
+            RawJson = r.RawJson,
+            EmailConfigId = emailConfigId // Set EmailConfigId to ensure proper tracking
         };
         InsertEmailDump(emailDump);
     }

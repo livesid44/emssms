@@ -259,9 +259,9 @@ END
         // Idempotent insert: only insert if a row with same MessageId does not exist.
         var sql = @"
 INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
-    Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson)
+    Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson, EmailConfigId)
 SELECT @Id, @MessageId, @InternetMessageId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
-    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson
+    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId
 WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
 ";
         using var tran = _conn.BeginTransaction();
@@ -286,11 +286,12 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
         cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)(email.ReceivedDateTimeUtc.HasValue ? (object)email.ReceivedDateTimeUtc.Value : DBNull.Value) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@InteractionId", (object?)email.InteractionId ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@RawJson", (object)email.RawJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@EmailConfigId", (object?)email.EmailConfigId ?? DBNull.Value);
 
         cmd.ExecuteNonQuery();
         tran.Commit();
 
-        _logger?.LogDebug("InsertEmailDump executed for MessageId={MessageId}", email.MessageId);
+        _logger?.LogDebug("InsertEmailDump executed for MessageId={MessageId}, EmailConfigId={EmailConfigId}", email.MessageId, email.EmailConfigId);
     }
 
     public void InsertAttachment(Attachment attachment)

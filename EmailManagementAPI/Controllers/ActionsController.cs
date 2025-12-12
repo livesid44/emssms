@@ -61,7 +61,21 @@ namespace EmailManagementAPI.Controllers
         {
             try
             {
+                // Validate request
+                if (string.IsNullOrWhiteSpace(request.ToEmailId))
+                {
+                    return BadRequest(new { message = "To email address is required" });
+                }
+                
+                if (string.IsNullOrWhiteSpace(request.BodyHtml) && string.IsNullOrWhiteSpace(request.BodyPlainText))
+                {
+                    return BadRequest(new { message = "Email body cannot be empty" });
+                }
+                
                 var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Unknown";
+                
+                _logger.LogInformation("Processing reply for interaction {InteractionId}, To: {To}, HTML length: {HtmlLen}, Plain text length: {PlainLen}", 
+                    request.InteractionId, request.ToEmailId, request.BodyHtml?.Length ?? 0, request.BodyPlainText?.Length ?? 0);
                 
                 // Get the "From" email address from the interaction's original email
                 // This should be the email config mailbox, not the user's email
@@ -72,6 +86,10 @@ namespace EmailManagementAPI.Controllers
                     fromEmailId = await _databaseService.GetFirstActiveEmailConfigAddressAsync();
                 }
                 
+                // Ensure HTML content is safe - trim any excessive whitespace but preserve formatting
+                var bodyHtml = request.BodyHtml?.Trim() ?? "";
+                var bodyPlainText = request.BodyPlainText?.Trim() ?? "";
+                
                 // Create outgoing email record with IsPendingSend = true
                 var emailDump = new EmailDump
                 {
@@ -79,9 +97,9 @@ namespace EmailManagementAPI.Controllers
                     MessageId = Guid.NewGuid().ToString(),
                     FromEmailId = fromEmailId ?? "",
                     ToEmailId = request.ToEmailId,
-                    Subject = request.Subject,
-                    BodyHtml = request.BodyHtml,
-                    BodyPlainText = request.BodyPlainText,
+                    Subject = request.Subject ?? "Re: ",
+                    BodyHtml = bodyHtml,
+                    BodyPlainText = bodyPlainText,
                     Direction = "Outgoing",
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = username,
@@ -91,6 +109,8 @@ namespace EmailManagementAPI.Controllers
 
                 // Save with IsPendingSend = true so the sending service will pick it up
                 await _databaseService.SaveOutgoingEmailAsync(emailDump, isPendingSend: true);
+                
+                _logger.LogInformation("Successfully saved outgoing email for interaction {InteractionId}", request.InteractionId);
 
                 // Record action
                 var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "0");
@@ -115,8 +135,8 @@ namespace EmailManagementAPI.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error replying to email");
-                return StatusCode(500, new { message = "An error occurred while saving the reply" });
+                _logger.LogError(ex, "Error replying to email for interaction {InteractionId}: {Message}", request.InteractionId, ex.Message);
+                return StatusCode(500, new { message = $"An error occurred while saving the reply: {ex.Message}" });
             }
         }
 
