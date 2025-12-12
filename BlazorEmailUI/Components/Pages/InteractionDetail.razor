@@ -786,10 +786,10 @@ else
         try
         {
             // Use JavaScript to download the file directly from the API
+            // Use relative URL to respect the current hostname/IP
             var token = await ApiService.GetTokenAsync();
-            var baseUrl = ApiService.GetBaseUrl();
             await JS.InvokeVoidAsync("downloadAttachmentFromApi", 
-                $"{baseUrl}/Attachments/{attachment.Id}/download", 
+                $"api/Attachments/{attachment.Id}/download", 
                 attachment.FileName, 
                 token);
         }
