@@ -238,10 +238,22 @@
             var query = queryParams.Count > 0 ? "?" + string.Join("&", queryParams) : "";
             
             report = await ApiService.GetAsync<TicketReportResponse>($"Reports/tickets{query}");
+            
+            if (report == null)
+            {
+                Console.WriteLine("Report returned null");
+                report = new TicketReportResponse();
+            }
+            else
+            {
+                Console.WriteLine($"Report loaded successfully with {report.Tickets.Count} tickets");
+            }
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error loading ticket report: {ex.Message}");
+            Console.WriteLine($"Stack trace: {ex.StackTrace}");
+            await JS.InvokeVoidAsync("alert", $"Error loading report: {ex.Message}");
             report = new TicketReportResponse();
         }
         finally

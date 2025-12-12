@@ -2036,18 +2036,20 @@ namespace EmailManagementAPI.Services
             const int IST_OFFSET_MINUTES = 330; // IST is UTC+5:30
             var response = new TicketReportResponse();
             
-            using var conn = GetConnection();
-            using var cmd = conn.CreateCommand();
-            
-            // Build WHERE clause dynamically
-            var whereClauses = new List<string>();
-            
-            if (startDate.HasValue)
+            try
             {
-                whereClauses.Add("i.CreatedAt >= @StartDate");
-                cmd.Parameters.AddWithValue("@StartDate", startDate.Value.ToUniversalTime());
-            }
-            
+                using var conn = GetConnection();
+                using var cmd = conn.CreateCommand();
+                
+                // Build WHERE clause dynamically
+                var whereClauses = new List<string>();
+                
+                if (startDate.HasValue)
+                {
+                    whereClauses.Add("i.CreatedAt >= @StartDate");
+                    cmd.Parameters.AddWithValue("@StartDate", startDate.Value.ToUniversalTime());
+                }
+                
             if (endDate.HasValue)
             {
                 whereClauses.Add("i.CreatedAt <= @EndDate");
@@ -2137,7 +2139,15 @@ namespace EmailManagementAPI.Services
             response.ClosedCount = response.Tickets.Count(t => t.Status == "Closed" || t.Status == "Resolved");
             response.InProgressCount = response.Tickets.Count(t => t.Status == "In Progress" || t.Status == "Assigned");
             
+            _logger?.LogInformation("Ticket report query returned {Count} tickets", response.Tickets.Count);
+            
             return response;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Error in GetTicketReportAsync: {Message}", ex.Message);
+                throw;
+            }
         }
     }
 }

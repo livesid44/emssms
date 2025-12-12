@@ -25,21 +25,28 @@ namespace EmailManagementAPI.Controllers
         {
             try
             {
+                _logger.LogInformation("Downloading attachment {AttachmentId}", id);
+                
                 var attachment = await _db.GetAttachmentByIdAsync(id);
                 if (attachment == null)
                 {
+                    _logger.LogWarning("Attachment not found in database: {AttachmentId}", id);
                     return NotFound(new { message = "Attachment not found" });
                 }
+
+                _logger.LogInformation("Attachment found: {FileName}, Path: {FilePath}", attachment.FileName, attachment.FilePath);
 
                 // Check if file exists
                 if (!System.IO.File.Exists(attachment.FilePath))
                 {
                     _logger.LogWarning("Attachment file not found on disk: {FilePath}", attachment.FilePath);
-                    return NotFound(new { message = "Attachment file not found on disk" });
+                    return NotFound(new { message = $"Attachment file not found on disk: {attachment.FilePath}" });
                 }
 
                 // Read the file
                 var fileBytes = await System.IO.File.ReadAllBytesAsync(attachment.FilePath);
+                
+                _logger.LogInformation("Returning attachment {FileName}, size: {Size} bytes", attachment.FileName, fileBytes.Length);
                 
                 // Return file with proper content type
                 var contentType = attachment.ContentType ?? "application/octet-stream";
@@ -47,8 +54,8 @@ namespace EmailManagementAPI.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error downloading attachment {AttachmentId}", id);
-                return StatusCode(500, new { message = "Error downloading attachment" });
+                _logger.LogError(ex, "Error downloading attachment {AttachmentId}: {Message}", id, ex.Message);
+                return StatusCode(500, new { message = $"Error downloading attachment: {ex.Message}" });
             }
         }
 
