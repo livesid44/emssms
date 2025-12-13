@@ -192,7 +192,7 @@ class Program
             ApplicationCode = "EMS",
             Version = "1.0.0",
             Description = "System for managing emails and creating tasks from helpdesk tickets",
-            Technology = ".NET 7.0",
+            Technology = ".NET 8.0",
             Status = "Active",
             RepositoryUrl = "https://github.com/example/email-management",
             CreatedBy = "System"

@@ -133,7 +133,7 @@ var app = new ApplicationInventory
     ApplicationName = "Email System",
     ApplicationCode = "EMS",
     Version = "1.0.0",
-    Technology = ".NET 7.0",
+    Technology = ".NET 8.0",
     Status = "Active",
     CreatedBy = "Admin"
 };
