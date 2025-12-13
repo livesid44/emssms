@@ -6,6 +6,7 @@ publish/
 *.vs/
 .vscode/
 logs/
+uploads/
 *.db
 *.sqlite
 appsettings.json
