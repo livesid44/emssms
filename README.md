@@ -3,7 +3,9 @@
 
 C# Console app that reads a service mailbox via Microsoft Graph (app-only) and stores emails into Microsoft SQL Server (tested with SQL Server 2019).
 
-Features
+Now includes comprehensive **Task Management System** for tracking servers, applications, developers, and tasks!
+
+## Email Management Features
 - App-only (client credentials) OAuth 2.0 via MSAL
 - Reads messages for a specified mailbox and stores:
   - unique DB id, Graph message id, internet message id, subject
@@ -14,6 +16,17 @@ Features
 - Structured logging (Serilog) to console and rolling file
 - Retry/backoff for transient Graph errors
 - Idempotent inserts (avoids duplicates on overlapping runs) based on MessageId UNIQUE constraint
+
+## Task Management Features
+- **Server Inventory Management**: Track servers with credentials and access details
+- **Application Inventory**: Manage applications with version and technology information
+- **Developer Management**: Maintain developer profiles with skills and team assignments
+- **Task Creation & Tracking**: Create, assign, and track tasks with status and priority
+- **Email to Task Conversion**: Automatically convert helpdesk emails to tasks
+- **Document Management**: Upload and associate BRDs and other documents
+- **Relationship Mapping**: Map servers to applications and developers to applications
+
+For detailed task management documentation, see [TASK_MANAGEMENT.md](TASK_MANAGEMENT.md)
 
 Important configuration
 - Put your SQL Server connection string into ConnectionStrings:DefaultConnection in appsettings.json.
@@ -31,8 +44,15 @@ Security
 Build & Run
 - Build:
   dotnet build
-- Run:
+- Run (fetch emails - default):
   dotnet run
+  dotnet run fetch-emails
+- Run (setup demo data):
+  dotnet run setup-demo-data
+- Run (create task demo):
+  dotnet run create-task-demo
+- Show help:
+  dotnet run help
 - Publish for Windows Task Scheduler:
   dotnet publish -c Release -r win-x64 --self-contained false -o publish
 

@@ -9,6 +9,14 @@ class Program
 {
     static async Task<int> Main(string[] args)
     {
+        // Check for help command first (doesn't require config or database)
+        var mode = args.Length > 0 ? args[0].ToLowerInvariant() : "fetch-emails";
+        if (mode == "help" || mode == "--help" || mode == "-h")
+        {
+            ShowHelp();
+            return 0;
+        }
+
         // Load configuration
         var config = new ConfigurationBuilder()
             .SetBasePath(Directory.GetCurrentDirectory())
@@ -61,9 +69,6 @@ class Program
             using var db = new Database(connString, loggerFactory.CreateLogger<Database>());
             db.EnsureSchema();
 
-            // Parse command-line arguments
-            var mode = args.Length > 0 ? args[0].ToLowerInvariant() : "fetch-emails";
-
             switch (mode)
             {
                 case "fetch-emails":
@@ -101,7 +106,7 @@ class Program
         }
     }
 
-    static async Task FetchEmailsAsync(AppSettings settings, Database db, ILoggerFactory loggerFactory, ILogger logger)
+    static async Task FetchEmailsAsync(AppSettings settings, Database db, ILoggerFactory loggerFactory, Microsoft.Extensions.Logging.ILogger logger)
     {
         // Graph auth provider
         var authProvider = new GraphAuthProvider(settings.TenantId, settings.ClientId, settings.ClientSecret, settings.Scopes);
@@ -117,7 +122,7 @@ class Program
         logger.LogInformation("Email fetch finished");
     }
 
-    static void CreateTaskDemo(Database db, ILoggerFactory loggerFactory, ILogger logger)
+    static void CreateTaskDemo(Database db, ILoggerFactory loggerFactory, Microsoft.Extensions.Logging.ILogger logger)
     {
         logger.LogInformation("Running task creation demo");
 
@@ -143,7 +148,7 @@ class Program
         logger.LogInformation("Updated task status to 'In Progress'");
     }
 
-    static void SetupDemoData(Database db, ILoggerFactory loggerFactory, ILogger logger)
+    static void SetupDemoData(Database db, ILoggerFactory loggerFactory, Microsoft.Extensions.Logging.ILogger logger)
     {
         logger.LogInformation("Setting up demo data for task management system");
 
@@ -265,7 +270,6 @@ Features:
   - Document Management: Upload and associate BRDs and other documents with tasks
   - Relationship Mapping: Map servers to applications and developers to applications
 ");
-    }
     }
 }
 
