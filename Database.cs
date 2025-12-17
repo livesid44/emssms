@@ -585,22 +585,23 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
 
     /// <summary>
     /// Check if email exists by both MessageId AND InternetMessageId for robust duplicate detection
-    /// Returns true if either identifier matches an existing email
+    /// Returns true if either identifier matches an existing email, or if no identifiers are present
     /// </summary>
     public bool EmailExistsByEitherMessageId(string messageId, string internetMessageId)
     {
-        // If both are empty, we should reject this as it has no proper identifiers
-        // Log this edge case and return true to prevent insertion of improperly identified emails
+        // CRITICAL: If both identifiers are empty, reject the email to prevent data integrity issues
+        // Returning true here signals "skip this email" to the caller, preventing insertion
         if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
         {
-            _logger?.LogWarning("Email has no MessageId or InternetMessageId - cannot determine uniqueness");
-            return true; // Treat as duplicate to prevent insertion
+            _logger?.LogWarning("Rejecting email with no MessageId or InternetMessageId - cannot verify uniqueness. This indicates a problem with the source data.");
+            return true; // Signal to skip this email by treating it as a duplicate
         }
         
         using var cmd = CreateCommand();
         
-        // Build query safely using only parameterized conditions
-        // No SQL injection risk as we use parameters for all values
+        // Query strategy depends on which identifiers are available:
+        // - Both IDs: Check if either exists (most robust duplicate detection)
+        // - Only one ID: Check if that single ID exists
         if (!string.IsNullOrEmpty(messageId) && !string.IsNullOrEmpty(internetMessageId))
         {
             cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId OR InternetMessageId = @InternetMessageId";
