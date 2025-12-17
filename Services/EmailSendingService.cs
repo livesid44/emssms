@@ -136,12 +136,13 @@ namespace MailGraphSqlite.Services
                         // FOOLPROOF VALIDATION: Do NOT fallback if no match - this prevents sending from wrong mailbox
                         if (config == null)
                         {
-                            var errorMsg = email.EmailConfigId.HasValue
-                                ? $"No matching email config found for EmailConfigId {email.EmailConfigId}. Cannot send email to prevent misconfiguration."
-                                : $"Email has no EmailConfigId set. Cannot send email to prevent misconfiguration.";
+                            var reason = email.EmailConfigId.HasValue
+                                ? $"No matching email config found for EmailConfigId {email.EmailConfigId}"
+                                : "Email has no EmailConfigId set";
+                            var errorMsg = $"{reason}. Cannot send email to prevent misconfiguration. Subject: {email.Subject}";
                             
-                            Log.Error(errorMsg + " Subject: {Subject}", email.Subject);
-                            LogToFile($"ERR] {errorMsg} Subject: {email.Subject}");
+                            Log.Error(errorMsg);
+                            LogToFile($"ERR] {errorMsg}");
                             
                             // Skip this email - don't attempt to send without proper configuration
                             failedCount++;
