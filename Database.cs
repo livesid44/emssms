@@ -589,29 +589,34 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     /// </summary>
     public bool EmailExistsByEitherMessageId(string messageId, string internetMessageId)
     {
-        // If both are empty, can't determine uniqueness
+        // If both are empty, we should reject this as it has no proper identifiers
+        // Log this edge case and return true to prevent insertion of improperly identified emails
         if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
-            return false;
+        {
+            _logger?.LogWarning("Email has no MessageId or InternetMessageId - cannot determine uniqueness");
+            return true; // Treat as duplicate to prevent insertion
+        }
         
         using var cmd = CreateCommand();
         
-        // Build query to check if either MessageId OR InternetMessageId exists
-        // This ensures we catch duplicates even if one of the IDs is missing or different
-        var conditions = new System.Collections.Generic.List<string>();
-        
-        if (!string.IsNullOrEmpty(messageId))
+        // Build query safely using only parameterized conditions
+        // No SQL injection risk as we use parameters for all values
+        if (!string.IsNullOrEmpty(messageId) && !string.IsNullOrEmpty(internetMessageId))
         {
-            conditions.Add("MessageId = @MessageId");
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId OR InternetMessageId = @InternetMessageId";
             cmd.Parameters.AddWithValue("@MessageId", messageId);
-        }
-        
-        if (!string.IsNullOrEmpty(internetMessageId))
-        {
-            conditions.Add("InternetMessageId = @InternetMessageId");
             cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
         }
-        
-        cmd.CommandText = $"SELECT COUNT(1) FROM dbo.EmailDump WHERE {string.Join(" OR ", conditions)}";
+        else if (!string.IsNullOrEmpty(messageId))
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+        }
+        else // only internetMessageId is available
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        }
         
         var count = (int)cmd.ExecuteScalar();
         return count > 0;
