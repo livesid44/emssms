@@ -90,6 +90,18 @@ BEGIN
     ALTER TABLE dbo.EmailDump ADD EmailConfigId INT NULL;
 END
 
+-- Add IsPendingSend column if it doesn't exist
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'IsPendingSend')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD IsPendingSend BIT NOT NULL DEFAULT 0;
+END
+
+-- Add SentDateTimeUtc column if it doesn't exist (for outgoing emails)
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'SentDateTimeUtc')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD SentDateTimeUtc DATETIME2 NULL;
+END
+
 -- Attachments table
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Attachments]') AND type in (N'U'))
 BEGIN
@@ -527,7 +539,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     {
         var emails = new System.Collections.Generic.List<EmailDump>();
         using var cmd = CreateCommand();
-        cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
+        cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt, ConversationId, EmailConfigId FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
         
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -538,7 +550,9 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
                 MessageId = reader.GetString(1),
                 FromEmailId = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 Subject = reader.IsDBNull(3) ? "" : reader.GetString(3),
-                CreatedAt = reader.GetDateTime(4)
+                CreatedAt = reader.GetDateTime(4),
+                ConversationId = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                EmailConfigId = reader.IsDBNull(6) ? (int?)null : reader.GetInt32(6)
             });
         }
         
@@ -565,6 +579,41 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         using var cmd = CreateCommand();
         cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
         cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
+    /// <summary>
+    /// Check if email exists by both MessageId AND InternetMessageId for robust duplicate detection
+    /// Returns true if either identifier matches an existing email
+    /// </summary>
+    public bool EmailExistsByEitherMessageId(string messageId, string internetMessageId)
+    {
+        // If both are empty, can't determine uniqueness
+        if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
+            return false;
+        
+        using var cmd = CreateCommand();
+        
+        // Check if either MessageId OR InternetMessageId exists
+        // This ensures we catch duplicates even if one of the IDs is missing or different
+        if (!string.IsNullOrEmpty(messageId) && !string.IsNullOrEmpty(internetMessageId))
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId OR InternetMessageId = @InternetMessageId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        }
+        else if (!string.IsNullOrEmpty(messageId))
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+        }
+        else // only internetMessageId is available
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        }
+        
         var count = (int)cmd.ExecuteScalar();
         return count > 0;
     }

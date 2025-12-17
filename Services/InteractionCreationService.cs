@@ -116,6 +116,7 @@ namespace MailGraphSqlite.Services
                     Status = "Open",
                     Subject = email.Subject,
                     AssignedToUserId = null,
+                    EmailConfigId = email.EmailConfigId, // CRITICAL: Preserve EmailConfigId from the email
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = "System",
                     UpdatedAt = null,
