@@ -624,6 +624,62 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     }
 
     /// <summary>
+    /// Enhanced duplicate detection that checks InternetMessageId AND timestamp combination
+    /// This allows emails with the same InternetMessageId but different timestamps to be inserted
+    /// Returns true if an email with the same InternetMessageId AND timestamp already exists
+    /// </summary>
+    public bool EmailExistsByInternetMessageIdAndTimestamp(string messageId, string internetMessageId, DateTime? sentDateTime, DateTime? receivedDateTime)
+    {
+        // If both identifiers are empty, reject the email
+        if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
+        {
+            _logger?.LogWarning("Rejecting email with no MessageId or InternetMessageId - cannot verify uniqueness.");
+            return true; // Signal to skip this email
+        }
+        
+        using var cmd = CreateCommand();
+        
+        // Build query to check for duplicate based on IDs AND timestamp
+        // Use ReceivedDateTimeUtc if available, otherwise SentDateTimeUtc
+        if (!string.IsNullOrEmpty(internetMessageId) && (receivedDateTime.HasValue || sentDateTime.HasValue))
+        {
+            // Check if email exists with same InternetMessageId AND same timestamp
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE InternetMessageId = @InternetMessageId 
+                AND (
+                    (@ReceivedDateTime IS NOT NULL AND ReceivedDateTimeUtc = @ReceivedDateTime)
+                    OR (@ReceivedDateTime IS NULL AND @SentDateTime IS NOT NULL AND SentDateTimeUtc = @SentDateTime)
+                )";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+            cmd.Parameters.AddWithValue("@ReceivedDateTime", (object?)receivedDateTime ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SentDateTime", (object?)sentDateTime ?? DBNull.Value);
+        }
+        else if (!string.IsNullOrEmpty(messageId) && (receivedDateTime.HasValue || sentDateTime.HasValue))
+        {
+            // Fallback to MessageId if InternetMessageId is not available
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE MessageId = @MessageId 
+                AND (
+                    (@ReceivedDateTime IS NOT NULL AND ReceivedDateTimeUtc = @ReceivedDateTime)
+                    OR (@ReceivedDateTime IS NULL AND @SentDateTime IS NOT NULL AND SentDateTimeUtc = @SentDateTime)
+                )";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+            cmd.Parameters.AddWithValue("@ReceivedDateTime", (object?)receivedDateTime ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@SentDateTime", (object?)sentDateTime ?? DBNull.Value);
+        }
+        else
+        {
+            // If no timestamp available, fall back to basic ID check
+            return EmailExistsByEitherMessageId(messageId, internetMessageId);
+        }
+        
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
+    /// <summary>
     /// Get the InteractionId for an email (race condition prevention)
     /// Returns null if email has no interaction linked
     /// </summary>

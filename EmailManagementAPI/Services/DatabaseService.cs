@@ -2031,7 +2031,7 @@ namespace EmailManagementAPI.Services
 
         // Get ticket report with all required fields in IST timezone
         public async Task<TicketReportResponse> GetTicketReportAsync(DateTime? startDate, DateTime? endDate, 
-            string? status, int? agentId, int? dispositionId)
+            string? status, int? agentId, int? dispositionId, int? configId = null)
         {
             const int IST_OFFSET_MINUTES = 330; // IST is UTC+5:30
             var response = new TicketReportResponse();
@@ -2074,9 +2074,15 @@ namespace EmailManagementAPI.Services
                 cmd.Parameters.AddWithValue("@DispositionId", dispositionId.Value);
             }
             
+            if (configId.HasValue && configId.Value > 0)
+            {
+                whereClauses.Add("i.EmailConfigId = @ConfigId");
+                cmd.Parameters.AddWithValue("@ConfigId", configId.Value);
+            }
+            
             var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
             
-            // Main query - get all ticket details
+            // Main query - get all ticket details including user login and email config
             // Convert dates to IST (UTC+5:30) by adding 330 minutes
             cmd.CommandText = $@"
                 SELECT 
@@ -2087,14 +2093,18 @@ namespace EmailManagementAPI.Services
                     sd.Name AS SubDisposition,
                     DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.CreatedAt) AS CreatedOn_IST,
                     u.FullName AS AssignedToUser,
+                    u.Username AS AssignedToUserLogin,
                     CASE WHEN i.AssignedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.AssignedAt) ELSE NULL END AS AssignedOn_IST,
                     CASE WHEN i.ResolvedAt IS NOT NULL THEN DATEADD(MINUTE, {IST_OFFSET_MINUTES}, i.ResolvedAt) ELSE NULL END AS ResolvedAt_IST,
                     resolver.PerformedByName AS ResolvedBy,
                     i.Status,
                     i.Name AS CustomerName,
-                    i.EmailId AS CustomerEmail
+                    i.EmailId AS CustomerEmail,
+                    i.EmailConfigId,
+                    ec.EmailId AS EmailConfigName
                 FROM dbo.Interactions i
                 LEFT JOIN dbo.Users u ON i.AssignedToUserId = u.Id
+                LEFT JOIN dbo.EmailConfiguration ec ON i.EmailConfigId = ec.Id
                 LEFT JOIN (
                     SELECT a.InteractionId, a.PerformedByName, a.DispositionId, a.SubDispositionId
                     FROM dbo.Actions a
@@ -2123,12 +2133,15 @@ namespace EmailManagementAPI.Services
                     SubDisposition = reader.IsDBNull(4) ? null : reader.GetString(4),
                     CreatedOn = reader.GetDateTime(5), // Already in IST
                     AssignedToUser = reader.IsDBNull(6) ? null : reader.GetString(6),
-                    AssignedOn = reader.IsDBNull(7) ? null : reader.GetDateTime(7), // Already in IST
-                    ResolvedAt = reader.IsDBNull(8) ? null : reader.GetDateTime(8), // Already in IST
-                    ResolvedBy = reader.IsDBNull(9) ? null : reader.GetString(9),
-                    Status = reader.GetString(10),
-                    CustomerName = reader.GetString(11),
-                    CustomerEmail = reader.GetString(12)
+                    AssignedToUserLogin = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    AssignedOn = reader.IsDBNull(8) ? null : reader.GetDateTime(8), // Already in IST
+                    ResolvedAt = reader.IsDBNull(9) ? null : reader.GetDateTime(9), // Already in IST
+                    ResolvedBy = reader.IsDBNull(10) ? null : reader.GetString(10),
+                    Status = reader.GetString(11),
+                    CustomerName = reader.GetString(12),
+                    CustomerEmail = reader.GetString(13),
+                    EmailConfigId = reader.IsDBNull(14) ? null : reader.GetInt32(14),
+                    EmailConfigName = reader.IsDBNull(15) ? null : reader.GetString(15)
                 };
                 response.Tickets.Add(ticket);
             }

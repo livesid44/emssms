@@ -52,7 +52,7 @@
                         <option value="Resolved">Resolved</option>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label">Assigned To</label>
                     <select class="form-select" @bind="selectedAgentId">
                         <option value="0">All Agents</option>
@@ -62,7 +62,17 @@
                         }
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
+                    <label class="form-label">Email Config</label>
+                    <select class="form-select" @bind="selectedConfigId">
+                        <option value="0">All Configs</option>
+                        @foreach (var config in emailConfigs)
+                        {
+                            <option value="@config.Id">@config.EmailId</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
                     <button class="btn btn-primary w-100" @onclick="LoadReport">
                         <i class="bi bi-search me-1"></i>Apply Filters
                     </button>
@@ -135,9 +145,11 @@
                                 <th>Sub Disposition</th>
                                 <th>Created On (IST)</th>
                                 <th>Assigned To</th>
+                                <th>User Login</th>
                                 <th>Assigned On (IST)</th>
                                 <th>Resolved At (IST)</th>
                                 <th>Resolved By</th>
+                                <th>Config ID</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -168,9 +180,11 @@
                                     <td>@(ticket.SubDisposition ?? "-")</td>
                                     <td class="small">@ticket.CreatedOn.ToString("dd-MMM-yyyy HH:mm")</td>
                                     <td>@(ticket.AssignedToUser ?? "-")</td>
+                                    <td>@(ticket.AssignedToUserLogin ?? "-")</td>
                                     <td class="small">@(ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
                                     <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
                                     <td>@(ticket.ResolvedBy ?? "-")</td>
+                                    <td>@(ticket.EmailConfigName ?? (ticket.EmailConfigId.HasValue ? ticket.EmailConfigId.Value.ToString() : "-"))</td>
                                 </tr>
                             }
                         </tbody>
@@ -184,15 +198,18 @@
 @code {
     private TicketReportResponse? report;
     private List<UserDto> agents = new();
+    private List<EmailConfigFullDto> emailConfigs = new();
     private bool isLoading = true;
     private DateTime? fromDate;
     private DateTime? toDate;
     private string selectedStatus = "";
     private int selectedAgentId = 0;
+    private int selectedConfigId = 0;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadAgents();
+        await LoadEmailConfigs();
         await LoadReport();
     }
 
@@ -205,6 +222,18 @@
         catch
         {
             agents = new List<UserDto>();
+        }
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        try
+        {
+            emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfigurations") ?? new List<EmailConfigFullDto>();
+        }
+        catch
+        {
+            emailConfigs = new List<EmailConfigFullDto>();
         }
     }
 
@@ -233,6 +262,11 @@
             if (selectedAgentId > 0)
             {
                 queryParams.Add($"agentId={selectedAgentId}");
+            }
+            
+            if (selectedConfigId > 0)
+            {
+                queryParams.Add($"configId={selectedConfigId}");
             }
             
             var query = queryParams.Count > 0 ? "?" + string.Join("&", queryParams) : "";
@@ -273,11 +307,11 @@
         try
         {
             var csv = new System.Text.StringBuilder();
-            csv.AppendLine("Ticket ID,Subject,Customer Name,Customer Email,Status,Disposition,Sub Disposition,Created On (IST),Assigned To,Assigned On (IST),Resolved At (IST),Resolved By");
+            csv.AppendLine("Ticket ID,Subject,Customer Name,Customer Email,Status,Disposition,Sub Disposition,Created On (IST),Assigned To,User Login,Assigned On (IST),Resolved At (IST),Resolved By,Config ID,Config Email");
             
             foreach (var ticket in report.Tickets)
             {
-                csv.AppendLine($"\"{ticket.TicketId}\",\"{EscapeCsv(ticket.Subject)}\",\"{EscapeCsv(ticket.CustomerName)}\",\"{ticket.CustomerEmail}\",\"{ticket.Status}\",\"{ticket.Disposition ?? ""}\",\"{ticket.SubDisposition ?? ""}\",\"{ticket.CreatedOn:dd-MMM-yyyy HH:mm}\",\"{ticket.AssignedToUser ?? ""}\",\"{ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedBy ?? ""}\"");
+                csv.AppendLine($"\"{ticket.TicketId}\",\"{EscapeCsv(ticket.Subject)}\",\"{EscapeCsv(ticket.CustomerName)}\",\"{ticket.CustomerEmail}\",\"{ticket.Status}\",\"{ticket.Disposition ?? ""}\",\"{ticket.SubDisposition ?? ""}\",\"{ticket.CreatedOn:dd-MMM-yyyy HH:mm}\",\"{ticket.AssignedToUser ?? ""}\",\"{ticket.AssignedToUserLogin ?? ""}\",\"{ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? ""}\",\"{ticket.ResolvedBy ?? ""}\",\"{ticket.EmailConfigId?.ToString() ?? ""}\",\"{ticket.EmailConfigName ?? ""}\"");
             }
             
             var bytes = System.Text.Encoding.UTF8.GetBytes(csv.ToString());

@@ -408,12 +408,15 @@ namespace EmailManagementAPI.DTOs
         public string? SubDisposition { get; set; }
         public DateTime CreatedOn { get; set; }
         public string? AssignedToUser { get; set; }
+        public string? AssignedToUserLogin { get; set; } // User login ID (username)
         public DateTime? AssignedOn { get; set; }
         public DateTime? ResolvedAt { get; set; }
         public string? ResolvedBy { get; set; }
         public string Status { get; set; } = "";
         public string CustomerName { get; set; } = "";
         public string CustomerEmail { get; set; } = "";
+        public int? EmailConfigId { get; set; } // Email configuration ID
+        public string? EmailConfigName { get; set; } // Email configuration display name
     }
 
     public class TicketReportResponse

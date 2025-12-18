@@ -55,7 +55,7 @@ public class GraphHelper
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
         // ALWAYS use today's midnight IST as the starting point for the filter
-        // This ensures we never miss any emails - duplicates are handled by checking both MessageId AND InternetMessageId
+        // This ensures we never miss any emails - duplicates are handled by checking InternetMessageId + Timestamp combination
         var istNow = ConvertToIST(DateTime.UtcNow);
         var todayMidnightIst = istNow.Date; // Midnight IST today
         var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
@@ -103,7 +103,7 @@ public class GraphHelper
         try
         {
             // IMPORTANT: Query INBOX folder only, not all messages
-            // Filter from today's midnight IST (converted to UTC) - duplicates handled by checking both MessageId AND InternetMessageId
+            // Filter from today's midnight IST (converted to UTC) - duplicates handled by InternetMessageId + Timestamp combination
             // Graph API requires format: yyyy-MM-ddTHH:mm:ssZ
             var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")}";
             _logger.LogInformation("Graph API filter: {Filter}", filterValue);
@@ -150,11 +150,16 @@ public class GraphHelper
 
                     try
                     {
-                        // Check for duplicate using BOTH MessageId AND InternetMessageId BEFORE creating the EmailDump record
-                        // This ensures robust duplicate detection even if one ID changes
-                        if (_db.EmailExistsByEitherMessageId(msg.Id ?? "", msg.InternetMessageId ?? ""))
+                        // Enhanced duplicate detection: Check combination of InternetMessageId AND timestamp
+                        // This allows emails with the same InternetMessageId but different timestamps to be inserted
+                        // (e.g., legitimate duplicates sent at different times within the same polling cycle)
+                        if (_db.EmailExistsByInternetMessageIdAndTimestamp(
+                            msg.Id ?? "", 
+                            msg.InternetMessageId ?? "",
+                            msg.SentDateTime?.UtcDateTime,
+                            msg.ReceivedDateTime?.UtcDateTime))
                         {
-                            _logger.LogDebug("Skipping duplicate email (by MessageId or InternetMessageId): {Subject}", msg.Subject);
+                            _logger.LogDebug("Skipping duplicate email (by InternetMessageId + Timestamp): {Subject}", msg.Subject);
                             totalSkippedDuplicate++;
                             continue; // Skip everything including attachments for duplicates
                         }
