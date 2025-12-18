@@ -39,24 +39,28 @@ public class GraphHelper
         try
         {
             // Create log directory if it doesn't exist
-            var logDirectory = _settings.EmailPollingLogPath ?? "Logs/EmailPolling";
+            var logDirectory = _settings.EmailPollingLogPath ?? "logs/EmailPolling";
             Directory.CreateDirectory(logDirectory);
 
-            // Create a new log file for each run (timestamp-based)
+            // Create a new log file for each run (timestamp-based using UTC)
             if (string.IsNullOrEmpty(_currentLogFilePath))
             {
-                var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
                 _currentLogFilePath = Path.Combine(logDirectory, $"EmailPolling_{timestamp}.txt");
                 
                 // Write header
                 File.WriteAllText(_currentLogFilePath, 
-                    "Email Polling Log - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
+                    "Email Polling Log - " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" + Environment.NewLine +
                     "=================================================================================" + Environment.NewLine +
                     "MessageID\tInternetMessageID\tReceivedOn\tFromMailID\tSubject\tStatus" + Environment.NewLine);
             }
 
+            // Escape tab characters in subject to preserve tab-delimited format
+            var escapedSubject = subject?.Replace("\t", " ").Replace("\r", " ").Replace("\n", " ") ?? "";
+            var escapedFromEmail = fromEmailId?.Replace("\t", " ") ?? "";
+            
             // Append email log entry
-            var logLine = $"{messageId}\t{internetMessageId}\t{receivedOn:yyyy-MM-dd HH:mm:ss}\t{fromEmailId}\t{subject}\t{status}";
+            var logLine = $"{messageId}\t{internetMessageId}\t{receivedOn:yyyy-MM-dd HH:mm:ss}\t{escapedFromEmail}\t{escapedSubject}\t{status}";
             File.AppendAllText(_currentLogFilePath, logLine + Environment.NewLine);
         }
         catch (Exception ex)

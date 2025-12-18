@@ -86,8 +86,18 @@ namespace EmailManagementAPI.Controllers
                 var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
                 if (string.IsNullOrEmpty(fromEmailId))
                 {
-                    // Fallback: try to get from the first active email config
+                    // CRITICAL: This should rarely happen - log as error
+                    _logger.LogError("Failed to get From email for interaction {InteractionId}. EmailConfigId may be missing or invalid.", request.InteractionId);
+                    
+                    // Fallback: try to get from the first active email config (last resort to prevent failure)
                     fromEmailId = await _databaseService.GetFirstActiveEmailConfigAddressAsync();
+                    
+                    if (string.IsNullOrEmpty(fromEmailId))
+                    {
+                        return StatusCode(500, new { message = "Unable to determine From email address. No active email configurations found." });
+                    }
+                    
+                    _logger.LogWarning("Using fallback email config for interaction {InteractionId}: {FromEmail}", request.InteractionId, fromEmailId);
                 }
                 
                 // Determine proper To and CC recipients

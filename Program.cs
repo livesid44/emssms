@@ -93,5 +93,5 @@ public class AppSettings
     public string LogLevel { get; set; } = "Information";
     // Email Polling Log
     public bool EnableEmailPollingLog { get; set; } = false;
-    public string EmailPollingLogPath { get; set; } = "Logs/EmailPolling";
+    public string EmailPollingLogPath { get; set; } = "logs/EmailPolling";
 }
