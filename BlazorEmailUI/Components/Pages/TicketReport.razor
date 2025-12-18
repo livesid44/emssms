@@ -184,7 +184,7 @@
                                     <td class="small">@(ticket.AssignedOn?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
                                     <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm") ?? "-")</td>
                                     <td>@(ticket.ResolvedBy ?? "-")</td>
-                                    <td>@(ticket.EmailConfigName ?? (ticket.EmailConfigId.HasValue ? ticket.EmailConfigId.Value.ToString() : "-"))</td>
+                                    <td>@GetEmailConfigDisplay(ticket)</td>
                                 </tr>
                             }
                         </tbody>
@@ -342,5 +342,16 @@
             "closed" or "resolved" => "bg-secondary",
             _ => "bg-info"
         };
+    }
+
+    private string GetEmailConfigDisplay(TicketReportDto ticket)
+    {
+        if (!string.IsNullOrEmpty(ticket.EmailConfigName))
+            return ticket.EmailConfigName;
+        
+        if (ticket.EmailConfigId.HasValue)
+            return ticket.EmailConfigId.Value.ToString();
+        
+        return "-";
     }
 }
