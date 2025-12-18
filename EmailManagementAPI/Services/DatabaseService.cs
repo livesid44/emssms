@@ -321,29 +321,25 @@ namespace EmailManagementAPI.Services
         }
 
         // Get the "From" email address for an interaction (the mailbox that received the original email)
+        // Returns the email from the EmailConfiguration based on the interaction's EmailConfigId
         public async Task<string?> GetInteractionFromEmailAsync(string interactionId)
         {
             using var conn = GetConnection();
             using var cmd = conn.CreateCommand();
             
-            // First, try to get the ToEmailId from the first incoming email of this interaction
-            // This is the mailbox that received the customer's email
+            // Get the EmailConfigId from the Interaction and return the corresponding email configuration address
+            // This ensures replies always come from the correct mailbox that received the original email
             cmd.CommandText = @"
-                SELECT TOP 1 ToEmailId 
-                FROM dbo.EmailDump 
-                WHERE InteractionId = @InteractionId AND Direction = 'Incoming'
-                ORDER BY CreatedAt ASC";
+                SELECT ec.MailboxUserPrincipalName 
+                FROM dbo.Interactions i
+                INNER JOIN dbo.EmailConfiguration ec ON i.EmailConfigId = ec.Id
+                WHERE i.Id = @InteractionId AND ec.IsActive = 1";
             cmd.Parameters.AddWithValue("@InteractionId", interactionId);
             
             var result = await cmd.ExecuteScalarAsync();
             if (result != null && result != DBNull.Value)
             {
-                var toEmail = result.ToString();
-                if (!string.IsNullOrEmpty(toEmail))
-                {
-                    // Extract first email if multiple
-                    return toEmail.Split(';', ',')[0].Trim();
-                }
+                return result.ToString();
             }
             
             return null;

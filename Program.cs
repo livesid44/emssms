@@ -91,4 +91,7 @@ public class AppSettings
     // Logging
     public string LogFilePath { get; set; } = "logs/app.log";
     public string LogLevel { get; set; } = "Information";
+    // Email Polling Log
+    public bool EnableEmailPollingLog { get; set; } = false;
+    public string EmailPollingLogPath { get; set; } = "Logs/EmailPolling";
 }

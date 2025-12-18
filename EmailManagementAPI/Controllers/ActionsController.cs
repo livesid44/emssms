@@ -77,13 +77,38 @@ namespace EmailManagementAPI.Controllers
                 _logger.LogInformation("Processing reply for interaction {InteractionId}, To: {To}, HTML length: {HtmlLen}, Plain text length: {PlainLen}", 
                     request.InteractionId, request.ToEmailId, request.BodyHtml?.Length ?? 0, request.BodyPlainText?.Length ?? 0);
                 
-                // Get the "From" email address from the interaction's original email
-                // This should be the email config mailbox, not the user's email
+                // Get the original emails to extract proper To/CC distribution
+                var originalEmails = await _databaseService.GetEmailsByInteractionIdAsync(request.InteractionId);
+                var firstIncomingEmail = originalEmails.FirstOrDefault(e => e.Direction == "Incoming");
+                
+                // Get the "From" email address from the interaction's EmailConfigId
+                // This ensures we always reply from the correct mailbox that received the original email
                 var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
                 if (string.IsNullOrEmpty(fromEmailId))
                 {
                     // Fallback: try to get from the first active email config
                     fromEmailId = await _databaseService.GetFirstActiveEmailConfigAddressAsync();
+                }
+                
+                // Determine proper To and CC recipients
+                // Primary recipient (customer) should be in To, others in CC
+                string toEmailId = request.ToEmailId; // This is the customer (FromEmailId from original)
+                string ccEmailId = "";
+                
+                if (firstIncomingEmail != null)
+                {
+                    // Parse ToEmailId from original email (these were recipients of original email)
+                    // Exclude the fromEmailId (our mailbox) and put others in CC
+                    var originalRecipients = firstIncomingEmail.ToEmailId?
+                        .Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Select(e => e.Trim())
+                        .Where(e => !string.IsNullOrEmpty(e) && !e.Equals(fromEmailId, StringComparison.OrdinalIgnoreCase))
+                        .ToList() ?? new List<string>();
+                    
+                    if (originalRecipients.Any())
+                    {
+                        ccEmailId = string.Join(";", originalRecipients);
+                    }
                 }
                 
                 // Ensure HTML content is safe - trim any excessive whitespace but preserve formatting
@@ -96,7 +121,8 @@ namespace EmailManagementAPI.Controllers
                     Id = Guid.NewGuid().ToString(),
                     MessageId = Guid.NewGuid().ToString(),
                     FromEmailId = fromEmailId ?? "",
-                    ToEmailId = request.ToEmailId,
+                    ToEmailId = toEmailId,
+                    CcEmailId = ccEmailId,
                     Subject = request.Subject ?? "Re: ",
                     BodyHtml = bodyHtml,
                     BodyPlainText = bodyPlainText,

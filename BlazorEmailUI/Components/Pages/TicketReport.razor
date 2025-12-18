@@ -229,10 +229,14 @@
     {
         try
         {
+            // Use the endpoint that returns all email configurations (active and inactive)
             emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfigurations") ?? new List<EmailConfigFullDto>();
+            // Filter to only show active configurations in the dropdown
+            emailConfigs = emailConfigs.Where(c => c.IsActive).ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            Console.WriteLine($"Error loading email configs: {ex.Message}");
             emailConfigs = new List<EmailConfigFullDto>();
         }
     }

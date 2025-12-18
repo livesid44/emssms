@@ -21,6 +21,7 @@ public class GraphHelper
     private readonly AppSettings _settings;
     private readonly ILogger<GraphHelper> _logger;
     private const int MaxRetries = 5;
+    private string? _currentLogFilePath;
 
     public GraphHelper(GraphServiceClient graph, Database db, AppSettings settings, ILogger<GraphHelper> logger)
     {
@@ -28,6 +29,40 @@ public class GraphHelper
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    private void LogEmailToFile(string messageId, string internetMessageId, DateTime? receivedOn, string fromEmailId, string subject, string status)
+    {
+        if (!_settings.EnableEmailPollingLog)
+            return;
+
+        try
+        {
+            // Create log directory if it doesn't exist
+            var logDirectory = _settings.EmailPollingLogPath ?? "Logs/EmailPolling";
+            Directory.CreateDirectory(logDirectory);
+
+            // Create a new log file for each run (timestamp-based)
+            if (string.IsNullOrEmpty(_currentLogFilePath))
+            {
+                var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                _currentLogFilePath = Path.Combine(logDirectory, $"EmailPolling_{timestamp}.txt");
+                
+                // Write header
+                File.WriteAllText(_currentLogFilePath, 
+                    "Email Polling Log - " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + Environment.NewLine +
+                    "=================================================================================" + Environment.NewLine +
+                    "MessageID\tInternetMessageID\tReceivedOn\tFromMailID\tSubject\tStatus" + Environment.NewLine);
+            }
+
+            // Append email log entry
+            var logLine = $"{messageId}\t{internetMessageId}\t{receivedOn:yyyy-MM-dd HH:mm:ss}\t{fromEmailId}\t{subject}\t{status}";
+            File.AppendAllText(_currentLogFilePath, logLine + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to write email polling log");
+        }
     }
 
     // Create GraphServiceClient using an HttpClient with an auth handler that injects the Bearer token.
@@ -153,13 +188,25 @@ public class GraphHelper
                         // Enhanced duplicate detection: Check combination of InternetMessageId AND timestamp
                         // This allows emails with the same InternetMessageId but different timestamps to be inserted
                         // (e.g., legitimate duplicates sent at different times within the same polling cycle)
-                        if (_db.EmailExistsByInternetMessageIdAndTimestamp(
+                        bool isDuplicate = _db.EmailExistsByInternetMessageIdAndTimestamp(
                             msg.Id ?? "", 
                             msg.InternetMessageId ?? "",
                             msg.SentDateTime?.UtcDateTime,
-                            msg.ReceivedDateTime?.UtcDateTime))
+                            msg.ReceivedDateTime?.UtcDateTime);
+                        
+                        if (isDuplicate)
                         {
                             _logger.LogDebug("Skipping duplicate email (by InternetMessageId + Timestamp): {Subject}", msg.Subject);
+                            
+                            // Log to file if enabled
+                            LogEmailToFile(
+                                msg.Id ?? "",
+                                msg.InternetMessageId ?? "",
+                                msg.ReceivedDateTime?.UtcDateTime,
+                                ExtractEmailAddress(RecipientToString(msg.From)),
+                                msg.Subject ?? "",
+                                "Duplicate");
+                            
                             totalSkippedDuplicate++;
                             continue; // Skip everything including attachments for duplicates
                         }
@@ -197,6 +244,16 @@ public class GraphHelper
                         if (!wasInserted)
                         {
                             _logger.LogDebug("Skipping duplicate email (by MessageId): {Subject}", emailDump.Subject);
+                            
+                            // Log to file if enabled
+                            LogEmailToFile(
+                                emailDump.MessageId,
+                                emailDump.InternetMessageId,
+                                emailDump.ReceivedDateTimeUtc,
+                                emailDump.FromEmailId,
+                                emailDump.Subject,
+                                "Duplicate");
+                            
                             totalSkippedDuplicate++;
                             continue; // Skip interaction creation and attachments
                         }
@@ -205,6 +262,15 @@ public class GraphHelper
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
                             emailDump.ReceivedDateTimeUtc);
+
+                        // Log to file if enabled
+                        LogEmailToFile(
+                            emailDump.MessageId,
+                            emailDump.InternetMessageId,
+                            emailDump.ReceivedDateTimeUtc,
+                            emailDump.FromEmailId,
+                            emailDump.Subject,
+                            "Inserted");
 
                         // NOTE: Interaction creation is handled by InteractionCreationService
                         // This prevents race conditions when both services run in parallel
