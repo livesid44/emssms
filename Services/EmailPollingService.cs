@@ -155,7 +155,9 @@ namespace MailGraphSqlite.Services
                     MailboxUserPrincipalName = config.MailboxUserPrincipalName,
                     Scopes = new[] { "https://graph.microsoft.com/.default" },
                     PageSize = _configuration.GetValue<int>("AppSettings:PageSize", 50),
-                    AttachmentStoragePath = _configuration.GetValue<string>("AppSettings:AttachmentStoragePath") ?? "Attachments"
+                    AttachmentStoragePath = _configuration.GetValue<string>("AppSettings:AttachmentStoragePath") ?? "Attachments",
+                    EnableEmailPollingLog = _configuration.GetValue<bool>("AppSettings:EnableEmailPollingLog", false),
+                    EmailPollingLogPath = _configuration.GetValue<string>("AppSettings:EmailPollingLogPath") ?? "logs/EmailPolling"
                 };
 
                 // Step 1: Get Graph API token

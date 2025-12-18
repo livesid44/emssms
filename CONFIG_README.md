@@ -49,12 +49,63 @@ Data Source=YOUR-COMPUTER\SQLEXPRESS;Database=MailDb;Integrated Security=True;Tr
 Data Source=localhost;Database=MailDb;User Id=YourUsername;Password=YourPassword;TrustServerCertificate=True
 ```
 
+## Email Polling Log Configuration
+
+The console application supports detailed logging of all emails processed during polling runs. This feature is **disabled by default**.
+
+### Enable Email Polling Log
+
+Add these settings to the `AppSettings` section of your `appsettings.json`:
+
+```json
+"AppSettings": {
+  "EnableEmailPollingLog": true,
+  "EmailPollingLogPath": "logs/EmailPolling"
+}
+```
+
+### Log Details
+
+When enabled, the system creates a timestamped log file for each polling run:
+- **File Format**: `EmailPolling_yyyyMMdd_HHmmss.txt`
+- **Location**: Configured by `EmailPollingLogPath` (default: `logs/EmailPolling`)
+- **Content**: Tab-delimited file with columns:
+  - MessageID
+  - InternetMessageID
+  - ReceivedOn (UTC timestamp)
+  - FromMailID
+  - Subject
+  - Status (Inserted or Duplicate)
+
+### Example Configuration
+
+Complete example of `appsettings.json` with email polling log enabled:
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Data Source=localhost;Database=MailDb;Integrated Security=True;TrustServerCertificate=True"
+  },
+  "AppSettings": {
+    "PollingIntervalSeconds": 60,
+    "InteractionPollingIntervalSeconds": 120,
+    "AttachmentStoragePath": "C:\\EmailAttachments",
+    "PageSize": 50,
+    "LogFilePath": "logs/email-service.log",
+    "LogLevel": "Information",
+    "EnableEmailPollingLog": true,
+    "EmailPollingLogPath": "logs/EmailPolling"
+  }
+}
+```
+
 ## Important Notes
 
 1. **Security**: The `appsettings.json` files are in `.gitignore` to prevent committing sensitive credentials.
 2. **Templates**: Always use the template files as a starting point and copy them to `appsettings.json`.
 3. **Database**: Ensure the MailDb database exists before running the application.
 4. **Permissions**: Ensure the application has appropriate permissions to connect to SQL Server.
+5. **Email Polling Log**: This feature must be enabled in `appsettings.json` by setting `EnableEmailPollingLog` to `true`.
 
 ## Quick Start
 

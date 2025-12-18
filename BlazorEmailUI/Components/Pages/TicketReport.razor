@@ -68,7 +68,7 @@
                         <option value="0">All Configs</option>
                         @foreach (var config in emailConfigs)
                         {
-                            <option value="@config.Id">@config.EmailId</option>
+                            <option value="@config.Id">@(string.IsNullOrEmpty(config.EmailId) ? config.MailboxUserPrincipalName : config.EmailId)</option>
                         }
                     </select>
                 </div>
