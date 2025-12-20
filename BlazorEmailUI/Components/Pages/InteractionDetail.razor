@@ -5,6 +5,7 @@
 @inject ApiService ApiService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject ILogger<InteractionDetail> _logger
 
 <PageTitle>Interaction Details - Email Management System</PageTitle>
 
@@ -785,17 +786,23 @@ else
     {
         try
         {
+            // Get the API base URL and construct full URL
+            var baseUrl = ApiService.GetBaseUrl();
+            var fullUrl = $"{baseUrl}/Attachments/{attachment.Id}/download";
+            
+            _logger.LogInformation("Downloading attachment from: {Url}", fullUrl);
+            
             // Use JavaScript to download the file directly from the API
-            // Use relative URL to respect the current hostname/IP
             var token = await ApiService.GetTokenAsync();
             await JS.InvokeVoidAsync("downloadAttachmentFromApi", 
-                $"api/Attachments/{attachment.Id}/download", 
+                fullUrl, 
                 attachment.FileName, 
                 token);
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error downloading attachment: {ex.Message}");
+            _logger.LogError(ex, "Failed to download attachment {Id}", attachment.Id);
         }
     }
 

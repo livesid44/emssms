@@ -229,14 +229,35 @@
     {
         try
         {
+            Console.WriteLine("[TicketReport] Loading email configurations...");
+            
             // Use the endpoint that returns all email configurations (active and inactive)
-            emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfigurations") ?? new List<EmailConfigFullDto>();
+            var allConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfigurations");
+            
+            Console.WriteLine($"[TicketReport] Received {allConfigs?.Count ?? 0} email configurations");
+            
+            if (allConfigs == null || allConfigs.Count == 0)
+            {
+                Console.WriteLine("[TicketReport] WARNING: No email configurations received from API");
+                emailConfigs = new List<EmailConfigFullDto>();
+                return;
+            }
+            
             // Filter to only show active configurations in the dropdown
-            emailConfigs = emailConfigs.Where(c => c.IsActive).ToList();
+            emailConfigs = allConfigs.Where(c => c.IsActive).ToList();
+            
+            Console.WriteLine($"[TicketReport] Filtered to {emailConfigs.Count} active configurations");
+            
+            foreach (var config in emailConfigs)
+            {
+                var displayName = string.IsNullOrEmpty(config.EmailId) ? config.MailboxUserPrincipalName : config.EmailId;
+                Console.WriteLine($"[TicketReport] Config {config.Id}: {displayName} (Active: {config.IsActive})");
+            }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading email configs: {ex.Message}");
+            Console.WriteLine($"[TicketReport] ERROR loading email configs: {ex.Message}");
+            Console.WriteLine($"[TicketReport] Stack trace: {ex.StackTrace}");
             emailConfigs = new List<EmailConfigFullDto>();
         }
     }

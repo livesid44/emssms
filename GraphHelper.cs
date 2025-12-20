@@ -189,25 +189,31 @@ public class GraphHelper
 
                     try
                     {
-                        // Enhanced duplicate detection: Check combination of InternetMessageId AND timestamp
-                        // This allows emails with the same InternetMessageId but different timestamps to be inserted
-                        // (e.g., legitimate duplicates sent at different times within the same polling cycle)
+                        // Extract email addresses first for duplicate detection
+                        var fromEmail = ExtractEmailAddress(RecipientToString(msg.From));
+                        var toEmail = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients));
+                        
+                        // Enhanced duplicate detection: Check combination of InternetMessageId + FromEmailId + ToEmailId + Timestamp
+                        // This ensures we don't skip emails with same ID but different recipients or timestamps
+                        // (e.g., forwarded emails or emails sent to different recipients)
                         bool isDuplicate = _db.EmailExistsByInternetMessageIdAndTimestamp(
                             msg.Id ?? "", 
                             msg.InternetMessageId ?? "",
                             msg.SentDateTime?.UtcDateTime,
-                            msg.ReceivedDateTime?.UtcDateTime);
+                            msg.ReceivedDateTime?.UtcDateTime,
+                            fromEmail,
+                            toEmail);
                         
                         if (isDuplicate)
                         {
-                            _logger.LogDebug("Skipping duplicate email (by InternetMessageId + Timestamp): {Subject}", msg.Subject);
+                            _logger.LogDebug("Skipping duplicate email (by InternetMessageId + From + To + Timestamp): {Subject}", msg.Subject);
                             
                             // Log to file if enabled
                             LogEmailToFile(
                                 msg.Id ?? "",
                                 msg.InternetMessageId ?? "",
                                 msg.ReceivedDateTime?.UtcDateTime,
-                                ExtractEmailAddress(RecipientToString(msg.From)),
+                                fromEmail,
                                 msg.Subject ?? "",
                                 "Duplicate");
                             
@@ -224,8 +230,8 @@ public class GraphHelper
                             MessageId = msg.Id ?? "",
                             InternetMessageId = msg.InternetMessageId ?? "",
                             ConversationId = conversationId,
-                            FromEmailId = ExtractEmailAddress(RecipientToString(msg.From)),
-                            ToEmailId = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients)),
+                            FromEmailId = fromEmail,
+                            ToEmailId = toEmail,
                             CcEmailId = ExtractEmailAddresses(RecipientsToString(msg.CcRecipients)),
                             BccEmailId = ExtractEmailAddresses(RecipientsToString(msg.BccRecipients)),
                             Subject = msg.Subject ?? "",

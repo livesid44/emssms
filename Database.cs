@@ -624,11 +624,12 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     }
 
     /// <summary>
-    /// Enhanced duplicate detection that checks InternetMessageId AND timestamp combination
-    /// This allows emails with the same InternetMessageId but different timestamps to be inserted
-    /// Returns true if an email with the same InternetMessageId AND timestamp already exists
+    /// Enhanced duplicate detection that checks InternetMessageId, FromEmailId, ToEmailId AND timestamp combination
+    /// This allows emails with the same InternetMessageId but different timestamps or recipients to be inserted
+    /// Returns true if an email with matching criteria already exists
     /// </summary>
-    public bool EmailExistsByInternetMessageIdAndTimestamp(string messageId, string internetMessageId, DateTime? sentDateTime, DateTime? receivedDateTime)
+    public bool EmailExistsByInternetMessageIdAndTimestamp(string messageId, string internetMessageId, 
+        DateTime? sentDateTime, DateTime? receivedDateTime, string fromEmailId = "", string toEmailId = "")
     {
         // If both identifiers are empty, reject the email
         if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
@@ -639,26 +640,35 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         
         using var cmd = CreateCommand();
         
-        // Build query based on which parameters are available - check in C# before building SQL
+        // Enhanced duplicate detection: check InternetMessageId + FromEmailId + ToEmailId + Timestamp
+        // This prevents missing emails that have same ID but different recipients or timestamps
         if (!string.IsNullOrEmpty(internetMessageId) && receivedDateTime.HasValue)
         {
-            // Use ReceivedDateTimeUtc (preferred)
+            // Use ReceivedDateTimeUtc (preferred) with From/To email validation
             cmd.CommandText = @"
                 SELECT COUNT(1) FROM dbo.EmailDump 
                 WHERE InternetMessageId = @InternetMessageId 
-                AND ReceivedDateTimeUtc = @ReceivedDateTime";
+                AND ReceivedDateTimeUtc = @ReceivedDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
             cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
             cmd.Parameters.AddWithValue("@ReceivedDateTime", receivedDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
         }
         else if (!string.IsNullOrEmpty(internetMessageId) && sentDateTime.HasValue)
         {
-            // Fallback to SentDateTimeUtc if ReceivedDateTime not available
+            // Fallback to SentDateTimeUtc with From/To email validation
             cmd.CommandText = @"
                 SELECT COUNT(1) FROM dbo.EmailDump 
                 WHERE InternetMessageId = @InternetMessageId 
-                AND SentDateTimeUtc = @SentDateTime";
+                AND SentDateTimeUtc = @SentDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
             cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
             cmd.Parameters.AddWithValue("@SentDateTime", sentDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
         }
         else if (!string.IsNullOrEmpty(messageId) && receivedDateTime.HasValue)
         {
@@ -666,9 +676,13 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
             cmd.CommandText = @"
                 SELECT COUNT(1) FROM dbo.EmailDump 
                 WHERE MessageId = @MessageId 
-                AND ReceivedDateTimeUtc = @ReceivedDateTime";
+                AND ReceivedDateTimeUtc = @ReceivedDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
             cmd.Parameters.AddWithValue("@MessageId", messageId);
             cmd.Parameters.AddWithValue("@ReceivedDateTime", receivedDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
         }
         else if (!string.IsNullOrEmpty(messageId) && sentDateTime.HasValue)
         {
@@ -676,9 +690,13 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
             cmd.CommandText = @"
                 SELECT COUNT(1) FROM dbo.EmailDump 
                 WHERE MessageId = @MessageId 
-                AND SentDateTimeUtc = @SentDateTime";
+                AND SentDateTimeUtc = @SentDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
             cmd.Parameters.AddWithValue("@MessageId", messageId);
             cmd.Parameters.AddWithValue("@SentDateTime", sentDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
         }
         else
         {
