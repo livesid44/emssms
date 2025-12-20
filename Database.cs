@@ -38,6 +38,8 @@ BEGIN
         Bcc NVARCHAR(MAX),
         SentDateTimeUtc DATETIME2,
         ReceivedDateTimeUtc DATETIME2,
+        ProjectRepository NVARCHAR(1000),
+        ServerInventory NVARCHAR(1000),
         RawJson NVARCHAR(MAX)
     );
 END
