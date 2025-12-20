@@ -27,6 +27,12 @@ public class EmailRecord
     public DateTime? SentDateTimeUtc { get; set; }
     public DateTime? ReceivedDateTimeUtc { get; set; }
 
+    // Project/Application Repository information
+    public string ProjectRepository { get; set; } = "";
+
+    // Server Inventory information
+    public string ServerInventory { get; set; } = "";
+
     // Raw JSON of the Graph Message object for diagnostics / full capture
     public string RawJson { get; set; } = "";
 }
