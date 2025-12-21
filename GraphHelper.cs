@@ -499,12 +499,20 @@ public class GraphHelper
             }
         }
 
-        // Check from address for no-reply patterns
+        // Check from address for no-reply patterns ONLY if subject also suggests auto-response
+        // Don't bypass legitimate business emails just because they come from noreply addresses
         if (fromEmail.Contains("noreply") || fromEmail.Contains("no-reply") || 
             fromEmail.Contains("donotreply") || fromEmail.Contains("do-not-reply"))
         {
-            _logger.LogDebug("Detected no-reply sender: {From}", fromEmail);
-            return true;
+            // Only bypass if subject also indicates auto-response
+            foreach (var pattern in autoResponsePatterns)
+            {
+                if (subject.Contains(pattern))
+                {
+                    _logger.LogDebug("Detected no-reply auto-response sender: {From}", fromEmail);
+                    return true;
+                }
+            }
         }
 
         return false;
