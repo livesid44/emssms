@@ -94,10 +94,38 @@ Complete example of `appsettings.json` with email polling log enabled:
     "LogFilePath": "logs/email-service.log",
     "LogLevel": "Information",
     "EnableEmailPollingLog": true,
-    "EmailPollingLogPath": "logs/EmailPolling"
+    "EmailPollingLogPath": "logs/EmailPolling",
+    "ProcessHistoricalVideoLeads": false
   }
 }
 ```
+
+## Video Call Lead Processing
+
+The console application automatically processes emails with subject "Lead Captured from Video Call":
+- Extracts customer name, email ID, and phone number from HTML body
+- Calls stored procedure `usp_pushvideolead` with extracted data
+- **Does NOT insert** these emails into EmailDump table
+- Logs processing status to email polling log (if enabled)
+
+### Historical Processing (One-Time)
+
+To process historical video call lead emails from December 1, 2025 onwards:
+
+1. Set `ProcessHistoricalVideoLeads` to `true` in your `appsettings.json`:
+   ```json
+   "AppSettings": {
+     "ProcessHistoricalVideoLeads": true
+   }
+   ```
+
+2. Restart the console application
+
+3. The service will process all historical emails once at startup
+
+4. **Important**: Set `ProcessHistoricalVideoLeads` back to `false` after processing completes
+
+**Note**: Historical processing extracts data from already-inserted emails and pushes to the stored procedure.
 
 ## Important Notes
 
@@ -106,6 +134,7 @@ Complete example of `appsettings.json` with email polling log enabled:
 3. **Database**: Ensure the MailDb database exists before running the application.
 4. **Permissions**: Ensure the application has appropriate permissions to connect to SQL Server.
 5. **Email Polling Log**: This feature must be enabled in `appsettings.json` by setting `EnableEmailPollingLog` to `true`.
+6. **Video Lead Processing**: Emails with subject "Lead Captured from Video Call" are automatically processed and NOT inserted into EmailDump.
 
 ## Quick Start
 

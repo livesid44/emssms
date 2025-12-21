@@ -189,6 +189,48 @@ public class GraphHelper
 
                     try
                     {
+                        // CHECK FOR VIDEO CALL LEAD FIRST - Process and skip insertion
+                        if (IsVideoCallLead(msg.Subject ?? ""))
+                        {
+                            try
+                            {
+                                _logger.LogInformation("Detected video call lead email: {Subject}", msg.Subject);
+                                
+                                var bodyHtml = msg.Body?.Content ?? "";
+                                var (customerName, email, phoneNumber) = ExtractVideoLeadData(bodyHtml);
+
+                                if (string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(phoneNumber))
+                                {
+                                    _logger.LogWarning("Could not extract data from video lead email, Subject: {Subject}", msg.Subject);
+                                }
+                                else
+                                {
+                                    // Push directly to stored procedure without inserting into EmailDump
+                                    _db.PushVideoLead(customerName, email, phoneNumber);
+                                    
+                                    _logger.LogInformation("Successfully processed video call lead without insertion: {Name}, {Email}, {Phone}", 
+                                        customerName, email, phoneNumber);
+                                    
+                                    // Log to file if enabled
+                                    LogEmailToFile(
+                                        msg.Id ?? "",
+                                        msg.InternetMessageId ?? "",
+                                        msg.ReceivedDateTime?.UtcDateTime,
+                                        ExtractEmailAddress(RecipientToString(msg.From)),
+                                        msg.Subject ?? "",
+                                        "VideoLead-Processed");
+                                }
+                                
+                                totalSkippedDuplicate++; // Count as processed/skipped
+                                continue; // Skip email insertion completely
+                            }
+                            catch (Exception videoEx)
+                            {
+                                _logger.LogError(videoEx, "Failed to process video call lead, Subject: {Subject}", msg.Subject);
+                                // Continue to normal processing if video lead processing fails
+                            }
+                        }
+                        
                         // Extract email addresses first for duplicate detection
                         var fromEmail = ExtractEmailAddress(RecipientToString(msg.From));
                         var toEmail = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients));
@@ -747,6 +789,160 @@ public class GraphHelper
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Check if the email subject indicates a video call lead
+    /// </summary>
+    private bool IsVideoCallLead(string subject)
+    {
+        return !string.IsNullOrEmpty(subject) && 
+               subject.Trim().Equals("Lead Captured from Video Call", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Extract customer data from video call lead email HTML body
+    /// Expected HTML structure with customer name, email, and phone number
+    /// </summary>
+    private (string customerName, string email, string phoneNumber) ExtractVideoLeadData(string htmlBody)
+    {
+        string customerName = "";
+        string email = "";
+        string phoneNumber = "";
+
+        try
+        {
+            if (string.IsNullOrEmpty(htmlBody))
+            {
+                _logger.LogWarning("Video lead email has empty body");
+                return (customerName, email, phoneNumber);
+            }
+
+            var doc = new HtmlDocument();
+            doc.LoadHtml(htmlBody);
+
+            // Try to extract data from common HTML patterns
+            // Pattern 1: Look for text containing "Customer Name:", "Email:", "Phone:"
+            var allText = doc.DocumentNode.InnerText;
+            
+            // Extract customer name
+            var nameMatch = System.Text.RegularExpressions.Regex.Match(
+                allText, 
+                @"(?:Customer\s*Name|Name)\s*:?\s*([^\r\n]+)", 
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (nameMatch.Success && nameMatch.Groups.Count > 1)
+            {
+                customerName = nameMatch.Groups[1].Value.Trim();
+            }
+
+            // Extract email
+            var emailMatch = System.Text.RegularExpressions.Regex.Match(
+                allText, 
+                @"(?:Email|E-mail)\s*:?\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", 
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (emailMatch.Success && emailMatch.Groups.Count > 1)
+            {
+                email = emailMatch.Groups[1].Value.Trim();
+            }
+
+            // Extract phone number
+            var phoneMatch = System.Text.RegularExpressions.Regex.Match(
+                allText, 
+                @"(?:Phone|Mobile|Contact)\s*:?\s*([\d\s\-\+\(\)]{8,})", 
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (phoneMatch.Success && phoneMatch.Groups.Count > 1)
+            {
+                phoneNumber = phoneMatch.Groups[1].Value.Trim();
+            }
+
+            _logger.LogInformation("Extracted video lead data - Name: {Name}, Email: {Email}, Phone: {Phone}", 
+                customerName, email, phoneNumber);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error extracting video lead data from HTML body");
+        }
+
+        return (customerName, email, phoneNumber);
+    }
+
+    /// <summary>
+    /// Process video call lead email - extract data and push to stored procedure
+    /// </summary>
+    private void ProcessVideoCallLead(EmailDump emailDump)
+    {
+        try
+        {
+            _logger.LogInformation("Processing video call lead email: {EmailId}", emailDump.Id);
+
+            var (customerName, email, phoneNumber) = ExtractVideoLeadData(emailDump.BodyHtml);
+
+            if (string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(phoneNumber))
+            {
+                _logger.LogWarning("Could not extract any data from video lead email {EmailId}", emailDump.Id);
+                return;
+            }
+
+            // Push to stored procedure
+            _db.PushVideoLead(customerName, email, phoneNumber);
+
+            _logger.LogInformation("Successfully processed video call lead: {Name}, {Email}, {Phone}", 
+                customerName, email, phoneNumber);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing video call lead email {EmailId}", emailDump.Id);
+        }
+    }
+
+    /// <summary>
+    /// One-time method to process all historical video call lead emails from December 1, 2025 onwards
+    /// This should be called manually or triggered once to backfill historical data
+    /// </summary>
+    public void ProcessHistoricalVideoCallLeads()
+    {
+        try
+        {
+            _logger.LogInformation("Starting to process historical video call lead emails from Dec 1, 2025...");
+
+            var startDate = new DateTime(2025, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            
+            var emailsToProcess = _db.GetHistoricalVideoCallLeads(startDate);
+
+            _logger.LogInformation("Found {Count} historical video call lead emails to process", emailsToProcess.Count);
+
+            int processedCount = 0;
+            int errorCount = 0;
+
+            foreach (var (id, subject, bodyHtml) in emailsToProcess)
+            {
+                try
+                {
+                    var emailDump = new EmailDump 
+                    { 
+                        Id = id, 
+                        Subject = subject, 
+                        BodyHtml = bodyHtml 
+                    };
+                    
+                    ProcessVideoCallLead(emailDump);
+                    processedCount++;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error processing historical video lead email {EmailId}", id);
+                    errorCount++;
+                }
+            }
+
+            _logger.LogInformation("Completed processing historical video call leads. Processed: {Processed}, Errors: {Errors}", 
+                processedCount, errorCount);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in ProcessHistoricalVideoCallLeads");
+            throw;
+        }
     }
 
     // DelegatingHandler that injects the Bearer token into outgoing HttpRequestMessage

@@ -35,6 +35,14 @@ namespace MailGraphSqlite.Services
             // Wait a bit before first execution
             await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
 
+            // One-time: Process historical video call leads from Dec 1, 2025
+            var processHistoricalLeads = _configuration.GetValue<bool>("AppSettings:ProcessHistoricalVideoLeads", false);
+            if (processHistoricalLeads)
+            {
+                _logger.LogInformation("Processing historical video call leads is enabled");
+                await Task.Run(() => ProcessHistoricalVideoLeadsOnce(), stoppingToken);
+            }
+
             var pollingIntervalSeconds = _configuration.GetValue<int>("AppSettings:PollingIntervalSeconds", 60);
             
             _timer = new Timer(DoWork, null, TimeSpan.Zero, TimeSpan.FromSeconds(pollingIntervalSeconds));
@@ -43,6 +51,59 @@ namespace MailGraphSqlite.Services
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            }
+        }
+
+        private void ProcessHistoricalVideoLeadsOnce()
+        {
+            try
+            {
+                _logger.LogInformation("Starting one-time historical video lead processing...");
+                WriteToLogFile("Processing historical video call leads from Dec 1, 2025...");
+
+                var connectionString = _configuration.GetConnectionString("DefaultConnection");
+                if (string.IsNullOrEmpty(connectionString))
+                {
+                    _logger.LogError("Connection string 'DefaultConnection' is missing");
+                    return;
+                }
+                
+                using var db = new Database(connectionString, _loggerFactory.CreateLogger<Database>());
+                
+                var configs = db.GetActiveEmailConfigurations();
+                if (configs.Count == 0)
+                {
+                    _logger.LogWarning("No active email configurations found for historical processing");
+                    return;
+                }
+
+                var config = configs[0]; // Use first config for historical processing
+                var settings = new AppSettings
+                {
+                    TenantId = config.TenantId,
+                    ClientId = config.ClientId,
+                    ClientSecret = config.ClientSecret,
+                    MailboxUserPrincipalName = config.MailboxUserPrincipalName,
+                    Scopes = new[] { "https://graph.microsoft.com/.default" }
+                };
+
+                var authProvider = new GraphAuthProvider(settings.TenantId, settings.ClientId, settings.ClientSecret, settings.Scopes);
+                var graphClient = GraphHelper.CreateGraphClient(authProvider);
+                var graphHelper = new GraphHelper(graphClient, db, settings, _loggerFactory.CreateLogger<GraphHelper>());
+
+                // Call the historical processing method
+                graphHelper.ProcessHistoricalVideoCallLeads();
+
+                WriteToLogFile("Completed historical video lead processing");
+                _logger.LogInformation("Historical video lead processing completed");
+
+                // Disable the flag so it doesn't run again
+                _logger.LogInformation("Historical processing completed. Please set ProcessHistoricalVideoLeads to false in appsettings.json");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error in historical video lead processing");
+                WriteToLogFile($"ERROR in historical processing: {ex.Message}");
             }
         }
 

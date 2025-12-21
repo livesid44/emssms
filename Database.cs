@@ -836,6 +836,95 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
         _logger?.LogDebug("Linked email {EmailDumpId} to existing interaction {InteractionId}", emailDumpId, interactionId);
     }
 
+    /// <summary>
+    /// Push video lead data to stored procedure usp_pushvideolead
+    /// </summary>
+    public void PushVideoLead(string customerName, string emailId, string phoneNumber)
+    {
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.CommandText = "usp_pushvideolead";
+            
+            cmd.Parameters.AddWithValue("@CustomerName", customerName ?? "");
+            cmd.Parameters.AddWithValue("@EmailId", emailId ?? "");
+            cmd.Parameters.AddWithValue("@PhoneNumber", phoneNumber ?? "");
+            
+            cmd.ExecuteNonQuery();
+            
+            _logger?.LogInformation("Successfully pushed video lead: {CustomerName}, {Email}, {Phone}", 
+                customerName, emailId, phoneNumber);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error pushing video lead to stored procedure: {CustomerName}, {Email}, {Phone}", 
+                customerName, emailId, phoneNumber);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Mark an email as processed for video lead
+    /// </summary>
+    public void MarkEmailAsVideoLeadProcessed(string emailDumpId)
+    {
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandText = "UPDATE dbo.EmailDump SET IsActive = 0 WHERE Id = @EmailDumpId";
+            cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+            cmd.ExecuteNonQuery();
+            
+            _logger?.LogDebug("Marked email {EmailDumpId} as video lead processed", emailDumpId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error marking email as video lead processed: {EmailDumpId}", emailDumpId);
+        }
+    }
+
+    /// <summary>
+    /// Get all historical video call lead emails from a specific date
+    /// </summary>
+    public List<(string Id, string Subject, string BodyHtml)> GetHistoricalVideoCallLeads(DateTime fromDate)
+    {
+        var results = new List<(string Id, string Subject, string BodyHtml)>();
+        
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, Subject, BodyHtml 
+                FROM dbo.EmailDump 
+                WHERE Subject = 'Lead Captured from Video Call' 
+                AND ReceivedDateTimeUtc >= @StartDate 
+                AND IsActive = 1
+                ORDER BY ReceivedDateTimeUtc ASC";
+            
+            cmd.Parameters.AddWithValue("@StartDate", fromDate);
+
+            using var reader = cmd.ExecuteReader();
+            
+            while (reader.Read())
+            {
+                var id = reader.GetString(0);
+                var subject = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                var bodyHtml = reader.IsDBNull(2) ? "" : reader.GetString(2);
+                
+                results.Add((id, subject, bodyHtml));
+            }
+            
+            _logger?.LogInformation("Found {Count} historical video call lead emails from {Date}", results.Count, fromDate);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error retrieving historical video call leads");
+        }
+
+        return results;
+    }
+
     public void Dispose()
     {
         _conn?.Dispose();
