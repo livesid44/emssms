@@ -1122,10 +1122,12 @@ namespace EmailManagementAPI.Services
                 {
                     if (subject.Contains(pattern))
                     {
-                        _logger.LogDebug("Detected no-reply auto-response sender: {From}", fromEmail);
+                        LogToFile($"INFO: Bypassing no-reply auto-response: From={fromEmail}, Subject={email.Subject}, Pattern={pattern}");
                         return true;
                     }
                 }
+                // Log when we DON'T bypass a no-reply email (legitimate business email)
+                LogToFile($"INFO: Allowing business email from no-reply address: From={fromEmail}, Subject={email.Subject}");
             }
 
             return false;

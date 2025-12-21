@@ -500,10 +500,14 @@ public class GraphHelper
             {
                 if (subject.Contains(pattern))
                 {
-                    _logger.LogDebug("Detected no-reply auto-response sender: {From}", fromEmail);
+                    _logger.LogInformation("Bypassing no-reply auto-response: From={From}, Subject={Subject}, Pattern={Pattern}", 
+                        fromEmail, msg.Subject, pattern);
                     return true;
                 }
             }
+            // Log when we DON'T bypass a no-reply email (legitimate business email)
+            _logger.LogInformation("Allowing business email from no-reply address: From={From}, Subject={Subject}", 
+                fromEmail, msg.Subject);
         }
 
         return false;
