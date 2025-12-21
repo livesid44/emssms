@@ -21,6 +21,7 @@ public class GraphHelper
     private readonly AppSettings _settings;
     private readonly ILogger<GraphHelper> _logger;
     private const int MaxRetries = 5;
+    private string? _currentLogFilePath;
 
     public GraphHelper(GraphServiceClient graph, Database db, AppSettings settings, ILogger<GraphHelper> logger)
     {
@@ -28,6 +29,44 @@ public class GraphHelper
         _db = db ?? throw new ArgumentNullException(nameof(db));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    }
+
+    private void LogEmailToFile(string messageId, string internetMessageId, DateTime? receivedOn, string fromEmailId, string subject, string status)
+    {
+        if (!_settings.EnableEmailPollingLog)
+            return;
+
+        try
+        {
+            // Create log directory if it doesn't exist
+            var logDirectory = _settings.EmailPollingLogPath ?? "logs/EmailPolling";
+            Directory.CreateDirectory(logDirectory);
+
+            // Create a new log file for each run (timestamp-based using UTC)
+            if (string.IsNullOrEmpty(_currentLogFilePath))
+            {
+                var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
+                _currentLogFilePath = Path.Combine(logDirectory, $"EmailPolling_{timestamp}.txt");
+                
+                // Write header
+                File.WriteAllText(_currentLogFilePath, 
+                    "Email Polling Log - " + DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss") + " UTC" + Environment.NewLine +
+                    "=================================================================================" + Environment.NewLine +
+                    "MessageID\tInternetMessageID\tReceivedOn\tFromMailID\tSubject\tStatus" + Environment.NewLine);
+            }
+
+            // Escape tab characters in subject to preserve tab-delimited format
+            var escapedSubject = subject?.Replace("\t", " ").Replace("\r", " ").Replace("\n", " ") ?? "";
+            var escapedFromEmail = fromEmailId?.Replace("\t", " ") ?? "";
+            
+            // Append email log entry
+            var logLine = $"{messageId}\t{internetMessageId}\t{receivedOn:yyyy-MM-dd HH:mm:ss}\t{escapedFromEmail}\t{escapedSubject}\t{status}";
+            File.AppendAllText(_currentLogFilePath, logLine + Environment.NewLine);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to write email polling log");
+        }
     }
 
     // Create GraphServiceClient using an HttpClient with an auth handler that injects the Bearer token.
@@ -55,7 +94,7 @@ public class GraphHelper
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
         // ALWAYS use today's midnight IST as the starting point for the filter
-        // This ensures we never miss any emails - duplicates are handled by MessageId check
+        // This ensures we never miss any emails - duplicates are handled by checking InternetMessageId + Timestamp combination
         var istNow = ConvertToIST(DateTime.UtcNow);
         var todayMidnightIst = istNow.Date; // Midnight IST today
         var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
@@ -103,7 +142,7 @@ public class GraphHelper
         try
         {
             // IMPORTANT: Query INBOX folder only, not all messages
-            // Filter from today's midnight IST (converted to UTC) - duplicates handled by MessageId check in DB
+            // Filter from today's midnight IST (converted to UTC) - duplicates handled by InternetMessageId + Timestamp combination
             // Graph API requires format: yyyy-MM-ddTHH:mm:ssZ
             var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")}";
             _logger.LogInformation("Graph API filter: {Filter}", filterValue);
@@ -150,15 +189,78 @@ public class GraphHelper
 
                     try
                     {
-                        // Check for duplicate using InternetMessageId BEFORE creating the EmailDump record
-                        if (!string.IsNullOrEmpty(msg.InternetMessageId))
+                        // CHECK FOR VIDEO CALL LEAD FIRST - Process and skip insertion
+                        if (IsVideoCallLead(msg.Subject ?? ""))
                         {
-                            if (_db.EmailExistsByInternetMessageId(msg.InternetMessageId))
+                            try
                             {
-                                _logger.LogDebug("Skipping duplicate email: {Subject}", msg.Subject);
-                                totalSkippedDuplicate++;
-                                continue; // Skip everything including attachments for duplicates
+                                _logger.LogInformation("Detected video call lead email: {Subject}", msg.Subject);
+                                
+                                var bodyContent = msg.Body?.Content ?? "";
+                                var (mobileNo, customerName, emailId, product) = ExtractVideoLeadData(bodyContent);
+
+                                if (string.IsNullOrEmpty(mobileNo) && string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(emailId) && string.IsNullOrEmpty(product))
+                                {
+                                    _logger.LogWarning("Could not extract data from video lead email, Subject: {Subject}", msg.Subject);
+                                }
+                                else
+                                {
+                                    // Push directly to stored procedure without inserting into EmailDump
+                                    _db.PushVideoLead(mobileNo, customerName, emailId, product);
+                                    
+                                    _logger.LogInformation("Successfully processed video call lead without insertion: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                                        mobileNo, customerName, emailId, product);
+                                    
+                                    // Log to file if enabled
+                                    LogEmailToFile(
+                                        msg.Id ?? "",
+                                        msg.InternetMessageId ?? "",
+                                        msg.ReceivedDateTime?.UtcDateTime,
+                                        ExtractEmailAddress(RecipientToString(msg.From)),
+                                        msg.Subject ?? "",
+                                        "VideoLead-Processed");
+                                }
+                                
+                                totalSkippedDuplicate++; // Count as processed/skipped
+                                continue; // Skip email insertion completely
                             }
+                            catch (Exception videoEx)
+                            {
+                                _logger.LogError(videoEx, "Failed to process video call lead, Subject: {Subject}", msg.Subject);
+                                // Continue to normal processing if video lead processing fails
+                            }
+                        }
+                        
+                        // Extract email addresses first for duplicate detection
+                        var fromEmail = ExtractEmailAddress(RecipientToString(msg.From));
+                        var toEmail = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients));
+                        
+                        // Enhanced duplicate detection: Check combination of InternetMessageId + FromEmailId + ToEmailId + Timestamp
+                        // This ensures we don't skip emails with same ID but different recipients or timestamps
+                        // (e.g., forwarded emails or emails sent to different recipients)
+                        bool isDuplicate = _db.EmailExistsByInternetMessageIdAndTimestamp(
+                            msg.Id ?? "", 
+                            msg.InternetMessageId ?? "",
+                            msg.SentDateTime?.UtcDateTime,
+                            msg.ReceivedDateTime?.UtcDateTime,
+                            fromEmail,
+                            toEmail);
+                        
+                        if (isDuplicate)
+                        {
+                            _logger.LogDebug("Skipping duplicate email (by InternetMessageId + From + To + Timestamp): {Subject}", msg.Subject);
+                            
+                            // Log to file if enabled
+                            LogEmailToFile(
+                                msg.Id ?? "",
+                                msg.InternetMessageId ?? "",
+                                msg.ReceivedDateTime?.UtcDateTime,
+                                fromEmail,
+                                msg.Subject ?? "",
+                                "Duplicate");
+                            
+                            totalSkippedDuplicate++;
+                            continue; // Skip everything including attachments for duplicates
                         }
                         
                         string rawJson = SerializeMessage(msg);
@@ -170,8 +272,8 @@ public class GraphHelper
                             MessageId = msg.Id ?? "",
                             InternetMessageId = msg.InternetMessageId ?? "",
                             ConversationId = conversationId,
-                            FromEmailId = ExtractEmailAddress(RecipientToString(msg.From)),
-                            ToEmailId = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients)),
+                            FromEmailId = fromEmail,
+                            ToEmailId = toEmail,
                             CcEmailId = ExtractEmailAddresses(RecipientsToString(msg.CcRecipients)),
                             BccEmailId = ExtractEmailAddresses(RecipientsToString(msg.BccRecipients)),
                             Subject = msg.Subject ?? "",
@@ -194,6 +296,16 @@ public class GraphHelper
                         if (!wasInserted)
                         {
                             _logger.LogDebug("Skipping duplicate email (by MessageId): {Subject}", emailDump.Subject);
+                            
+                            // Log to file if enabled
+                            LogEmailToFile(
+                                emailDump.MessageId,
+                                emailDump.InternetMessageId,
+                                emailDump.ReceivedDateTimeUtc,
+                                emailDump.FromEmailId,
+                                emailDump.Subject,
+                                "Duplicate");
+                            
                             totalSkippedDuplicate++;
                             continue; // Skip interaction creation and attachments
                         }
@@ -202,6 +314,15 @@ public class GraphHelper
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
                             emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
                             emailDump.ReceivedDateTimeUtc);
+
+                        // Log to file if enabled
+                        LogEmailToFile(
+                            emailDump.MessageId,
+                            emailDump.InternetMessageId,
+                            emailDump.ReceivedDateTimeUtc,
+                            emailDump.FromEmailId,
+                            emailDump.Subject,
+                            "Inserted");
 
                         // NOTE: Interaction creation is handled by InteractionCreationService
                         // This prevents race conditions when both services run in parallel
@@ -668,6 +789,179 @@ public class GraphHelper
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Check if the email subject indicates a video call lead
+    /// </summary>
+    private bool IsVideoCallLead(string subject)
+    {
+        return !string.IsNullOrEmpty(subject) && 
+               subject.Trim().Equals("Lead Captured from Video Call", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Extract customer data from video call lead email body using HTML parsing
+    /// Data format in HTML: "Field Name: Value$&amp;" separated by $&amp; delimiter
+    /// Expected fields: Mobile Number, Product Name, Customer Name, Customer Email ID
+    /// </summary>
+    private (string mobileNo, string customerName, string emailId, string product) ExtractVideoLeadData(string bodyContent)
+    {
+        string mobileNo = "";
+        string customerName = "";
+        string emailId = "";
+        string product = "";
+
+        try
+        {
+            if (string.IsNullOrEmpty(bodyContent))
+            {
+                _logger.LogWarning("Video lead email has empty body");
+                return (mobileNo, customerName, emailId, product);
+            }
+
+            // Parse HTML to get text content
+            var doc = new HtmlDocument();
+            doc.LoadHtml(bodyContent);
+            string textContent = System.Net.WebUtility.HtmlDecode(doc.DocumentNode.InnerText);
+            
+            _logger.LogInformation("Extracting from text: {Text}", textContent.Substring(0, Math.Min(500, textContent.Length)));
+
+            // The data format uses $& as delimiter (may appear as $&amp; in HTML)
+            // Split by delimiter to get individual fields
+            var delimiter = "$&";
+            var fields = textContent.Split(new[] { delimiter }, StringSplitOptions.RemoveEmptyEntries);
+            
+            foreach (var field in fields)
+            {
+                var trimmedField = field.Trim();
+                
+                // Extract Mobile Number
+                if (trimmedField.Contains("Mobile Number:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        mobileNo = parts[1].Trim();
+                    }
+                }
+                // Extract Product Name
+                else if (trimmedField.Contains("Product Name:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        product = parts[1].Trim();
+                    }
+                }
+                // Extract Customer Name
+                else if (trimmedField.Contains("Customer Name:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        customerName = parts[1].Trim();
+                    }
+                }
+                // Extract Customer Email ID
+                else if (trimmedField.Contains("Customer Email ID:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        emailId = parts[1].Trim();
+                    }
+                }
+            }
+
+            _logger.LogInformation("Extracted video lead data - Mobile: {Mobile}, Name: {Name}, Email: {Email}, Product: {Product}", 
+                mobileNo, customerName, emailId, product);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error extracting video lead data from body");
+        }
+
+        return (mobileNo, customerName, emailId, product);
+    }
+
+    /// <summary>
+    /// Process video call lead email - extract data and push to stored procedure
+    /// </summary>
+    private void ProcessVideoCallLead(EmailDump emailDump)
+    {
+        try
+        {
+            _logger.LogInformation("Processing video call lead email: {EmailId}", emailDump.Id);
+
+            var (mobileNo, customerName, emailId, product) = ExtractVideoLeadData(emailDump.BodyHtml);
+
+            if (string.IsNullOrEmpty(mobileNo) && string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(emailId) && string.IsNullOrEmpty(product))
+            {
+                _logger.LogWarning("Could not extract any data from video lead email {EmailId}", emailDump.Id);
+                return;
+            }
+
+            // Push to stored procedure
+            _db.PushVideoLead(mobileNo, customerName, emailId, product);
+
+            _logger.LogInformation("Successfully processed video call lead: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error processing video call lead email {EmailId}", emailDump.Id);
+        }
+    }
+
+    /// <summary>
+    /// One-time method to process all historical video call lead emails from December 1, 2025 onwards
+    /// This should be called manually or triggered once to backfill historical data
+    /// </summary>
+    public void ProcessHistoricalVideoCallLeads()
+    {
+        try
+        {
+            _logger.LogInformation("Starting to process historical video call lead emails from Dec 1, 2025...");
+
+            var startDate = new DateTime(2025, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+            
+            var emailsToProcess = _db.GetHistoricalVideoCallLeads(startDate);
+
+            _logger.LogInformation("Found {Count} historical video call lead emails to process", emailsToProcess.Count);
+
+            int processedCount = 0;
+            int errorCount = 0;
+
+            foreach (var (id, subject, bodyHtml) in emailsToProcess)
+            {
+                try
+                {
+                    var emailDump = new EmailDump 
+                    { 
+                        Id = id, 
+                        Subject = subject, 
+                        BodyHtml = bodyHtml 
+                    };
+                    
+                    ProcessVideoCallLead(emailDump);
+                    processedCount++;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Error processing historical video lead email {EmailId}", id);
+                    errorCount++;
+                }
+            }
+
+            _logger.LogInformation("Completed processing historical video call leads. Processed: {Processed}, Errors: {Errors}", 
+                processedCount, errorCount);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in ProcessHistoricalVideoCallLeads");
+            throw;
+        }
     }
 
     // DelegatingHandler that injects the Bearer token into outgoing HttpRequestMessage

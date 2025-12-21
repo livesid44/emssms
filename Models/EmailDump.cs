@@ -24,5 +24,6 @@ namespace MailGraphSqlite.Models
         public string? InteractionId { get; set; }
         public string RawJson { get; set; } = "";
         public int? EmailConfigId { get; set; } // The email config that fetched/will send this email
+        public bool IsPendingSend { get; set; } = false; // For outgoing emails pending send
     }
 }

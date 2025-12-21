@@ -90,6 +90,18 @@ BEGIN
     ALTER TABLE dbo.EmailDump ADD EmailConfigId INT NULL;
 END
 
+-- Add IsPendingSend column if it doesn't exist
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'IsPendingSend')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD IsPendingSend BIT NOT NULL DEFAULT 0;
+END
+
+-- Add SentDateTimeUtc column if it doesn't exist (for outgoing emails)
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND name = 'SentDateTimeUtc')
+BEGIN
+    ALTER TABLE dbo.EmailDump ADD SentDateTimeUtc DATETIME2 NULL;
+END
+
 -- Attachments table
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Attachments]') AND type in (N'U'))
 BEGIN
@@ -527,7 +539,7 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
     {
         var emails = new System.Collections.Generic.List<EmailDump>();
         using var cmd = CreateCommand();
-        cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
+        cmd.CommandText = "SELECT TOP 100 Id, MessageId, FromEmailId, Subject, CreatedAt, ConversationId, EmailConfigId FROM dbo.EmailDump WHERE InteractionId IS NULL AND Direction = 'Incoming' ORDER BY CreatedAt DESC";
         
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -538,7 +550,9 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
                 MessageId = reader.GetString(1),
                 FromEmailId = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 Subject = reader.IsDBNull(3) ? "" : reader.GetString(3),
-                CreatedAt = reader.GetDateTime(4)
+                CreatedAt = reader.GetDateTime(4),
+                ConversationId = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                EmailConfigId = reader.IsDBNull(6) ? (int?)null : reader.GetInt32(6)
             });
         }
         
@@ -565,6 +579,131 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         using var cmd = CreateCommand();
         cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
         cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
+    /// <summary>
+    /// Check if email exists by both MessageId AND InternetMessageId for robust duplicate detection
+    /// Returns true if either identifier matches an existing email, or if no identifiers are present
+    /// </summary>
+    public bool EmailExistsByEitherMessageId(string messageId, string internetMessageId)
+    {
+        // CRITICAL: If both identifiers are empty, reject the email to prevent data integrity issues
+        // Returning true here signals "skip this email" to the caller, preventing insertion
+        if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
+        {
+            _logger?.LogWarning("Rejecting email with no MessageId or InternetMessageId - cannot verify uniqueness. This indicates a problem with the source data.");
+            return true; // Signal to skip this email by treating it as a duplicate
+        }
+        
+        using var cmd = CreateCommand();
+        
+        // Query strategy depends on which identifiers are available:
+        // - Both IDs: Check if either exists (most robust duplicate detection)
+        // - Only one ID: Check if that single ID exists
+        if (!string.IsNullOrEmpty(messageId) && !string.IsNullOrEmpty(internetMessageId))
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId OR InternetMessageId = @InternetMessageId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        }
+        else if (!string.IsNullOrEmpty(messageId))
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE MessageId = @MessageId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+        }
+        else // only internetMessageId is available
+        {
+            cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        }
+        
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
+    /// <summary>
+    /// Enhanced duplicate detection that checks InternetMessageId, FromEmailId, ToEmailId AND timestamp combination
+    /// This allows emails with the same InternetMessageId but different timestamps or recipients to be inserted
+    /// Returns true if an email with matching criteria already exists
+    /// </summary>
+    public bool EmailExistsByInternetMessageIdAndTimestamp(string messageId, string internetMessageId, 
+        DateTime? sentDateTime, DateTime? receivedDateTime, string fromEmailId = "", string toEmailId = "")
+    {
+        // If both identifiers are empty, reject the email
+        if (string.IsNullOrEmpty(messageId) && string.IsNullOrEmpty(internetMessageId))
+        {
+            _logger?.LogWarning("Rejecting email with no MessageId or InternetMessageId - cannot verify uniqueness.");
+            return true; // Signal to skip this email
+        }
+        
+        using var cmd = CreateCommand();
+        
+        // Enhanced duplicate detection: check InternetMessageId + FromEmailId + ToEmailId + Timestamp
+        // This prevents missing emails that have same ID but different recipients or timestamps
+        if (!string.IsNullOrEmpty(internetMessageId) && receivedDateTime.HasValue)
+        {
+            // Use ReceivedDateTimeUtc (preferred) with From/To email validation
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE InternetMessageId = @InternetMessageId 
+                AND ReceivedDateTimeUtc = @ReceivedDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+            cmd.Parameters.AddWithValue("@ReceivedDateTime", receivedDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
+        }
+        else if (!string.IsNullOrEmpty(internetMessageId) && sentDateTime.HasValue)
+        {
+            // Fallback to SentDateTimeUtc with From/To email validation
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE InternetMessageId = @InternetMessageId 
+                AND SentDateTimeUtc = @SentDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
+            cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+            cmd.Parameters.AddWithValue("@SentDateTime", sentDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
+        }
+        else if (!string.IsNullOrEmpty(messageId) && receivedDateTime.HasValue)
+        {
+            // Fallback to MessageId with ReceivedDateTime
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE MessageId = @MessageId 
+                AND ReceivedDateTimeUtc = @ReceivedDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+            cmd.Parameters.AddWithValue("@ReceivedDateTime", receivedDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
+        }
+        else if (!string.IsNullOrEmpty(messageId) && sentDateTime.HasValue)
+        {
+            // Fallback to MessageId with SentDateTime
+            cmd.CommandText = @"
+                SELECT COUNT(1) FROM dbo.EmailDump 
+                WHERE MessageId = @MessageId 
+                AND SentDateTimeUtc = @SentDateTime
+                AND FromEmailId = @FromEmailId
+                AND ToEmailId = @ToEmailId";
+            cmd.Parameters.AddWithValue("@MessageId", messageId);
+            cmd.Parameters.AddWithValue("@SentDateTime", sentDateTime.Value);
+            cmd.Parameters.AddWithValue("@FromEmailId", fromEmailId ?? "");
+            cmd.Parameters.AddWithValue("@ToEmailId", toEmailId ?? "");
+        }
+        else
+        {
+            // If no timestamp available, fall back to basic ID check
+            return EmailExistsByEitherMessageId(messageId, internetMessageId);
+        }
+        
         var count = (int)cmd.ExecuteScalar();
         return count > 0;
     }
@@ -695,6 +834,97 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
         cmd.ExecuteNonQuery();
         
         _logger?.LogDebug("Linked email {EmailDumpId} to existing interaction {InteractionId}", emailDumpId, interactionId);
+    }
+
+    /// <summary>
+    /// Push video lead data to stored procedure usp_pushvideolead
+    /// SP Parameters: @mobileno, @customername, @emailid, @product
+    /// </summary>
+    public void PushVideoLead(string mobileNo, string customerName, string emailId, string product)
+    {
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandType = CommandType.StoredProcedure;
+            cmd.CommandText = "usp_pushvideolead";
+            
+            cmd.Parameters.AddWithValue("@mobileno", mobileNo ?? "");
+            cmd.Parameters.AddWithValue("@customername", customerName ?? "");
+            cmd.Parameters.AddWithValue("@emailid", emailId ?? "");
+            cmd.Parameters.AddWithValue("@product", product ?? "");
+            
+            cmd.ExecuteNonQuery();
+            
+            _logger?.LogInformation("Successfully pushed video lead: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error pushing video lead to stored procedure: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Mark an email as processed for video lead
+    /// </summary>
+    public void MarkEmailAsVideoLeadProcessed(string emailDumpId)
+    {
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandText = "UPDATE dbo.EmailDump SET IsActive = 0 WHERE Id = @EmailDumpId";
+            cmd.Parameters.AddWithValue("@EmailDumpId", emailDumpId);
+            cmd.ExecuteNonQuery();
+            
+            _logger?.LogDebug("Marked email {EmailDumpId} as video lead processed", emailDumpId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error marking email as video lead processed: {EmailDumpId}", emailDumpId);
+        }
+    }
+
+    /// <summary>
+    /// Get all historical video call lead emails from a specific date
+    /// </summary>
+    public List<(string Id, string Subject, string BodyHtml)> GetHistoricalVideoCallLeads(DateTime fromDate)
+    {
+        var results = new List<(string Id, string Subject, string BodyHtml)>();
+        
+        try
+        {
+            using var cmd = CreateCommand();
+            cmd.CommandText = @"
+                SELECT Id, Subject, BodyHtml 
+                FROM dbo.EmailDump 
+                WHERE Subject = 'Lead Captured from Video Call' 
+                AND ReceivedDateTimeUtc >= @StartDate 
+                AND IsActive = 1
+                ORDER BY ReceivedDateTimeUtc ASC";
+            
+            cmd.Parameters.AddWithValue("@StartDate", fromDate);
+
+            using var reader = cmd.ExecuteReader();
+            
+            while (reader.Read())
+            {
+                var id = reader.GetString(0);
+                var subject = reader.IsDBNull(1) ? "" : reader.GetString(1);
+                var bodyHtml = reader.IsDBNull(2) ? "" : reader.GetString(2);
+                
+                results.Add((id, subject, bodyHtml));
+            }
+            
+            _logger?.LogInformation("Found {Count} historical video call lead emails from {Date}", results.Count, fromDate);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Error retrieving historical video call leads");
+        }
+
+        return results;
     }
 
     public void Dispose()

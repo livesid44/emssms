@@ -54,14 +54,14 @@ namespace EmailManagementAPI.Controllers
         // GET: api/Reports/tickets
         [HttpGet("tickets")]
         public async Task<IActionResult> GetTicketReport([FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate, 
-            [FromQuery] string? status, [FromQuery] int? agentId, [FromQuery] int? dispositionId)
+            [FromQuery] string? status, [FromQuery] int? agentId, [FromQuery] int? dispositionId, [FromQuery] int? configId)
         {
             try
             {
-                _logger.LogInformation("Getting ticket report: startDate={StartDate}, endDate={EndDate}, status={Status}, agentId={AgentId}, dispositionId={DispositionId}", 
-                    startDate, endDate, status, agentId, dispositionId);
+                _logger.LogInformation("Getting ticket report: startDate={StartDate}, endDate={EndDate}, status={Status}, agentId={AgentId}, dispositionId={DispositionId}, configId={ConfigId}", 
+                    startDate, endDate, status, agentId, dispositionId, configId);
                 
-                var report = await _dbService.GetTicketReportAsync(startDate, endDate, status, agentId, dispositionId);
+                var report = await _dbService.GetTicketReportAsync(startDate, endDate, status, agentId, dispositionId, configId);
                 
                 _logger.LogInformation("Ticket report returned {Count} tickets", report.Tickets.Count);
                 

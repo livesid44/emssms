@@ -124,7 +124,8 @@ namespace MailGraphSqlite.Services
                 {
                     try
                     {
-                        // Find the appropriate email config to send from based on EmailConfigId
+                        // CRITICAL: Find the appropriate email config to send from based on EmailConfigId
+                        // This MUST match to ensure we send from the correct mailbox
                         EmailConfigData? config = null;
                         
                         if (email.EmailConfigId.HasValue)
@@ -132,19 +133,24 @@ namespace MailGraphSqlite.Services
                             config = emailConfigs.FirstOrDefault(c => c.Id == email.EmailConfigId.Value);
                         }
                         
-                        // Fallback to first active config if no match
+                        // FOOLPROOF VALIDATION: Do NOT fallback if no match - this prevents sending from wrong mailbox
                         if (config == null)
                         {
-                            config = emailConfigs[0];
-                            Log.Warning("No matching email config for EmailConfigId {ConfigId}, using default: {Email}", 
-                                email.EmailConfigId, config.MailboxUserPrincipalName);
-                            LogToFile($"WRN] No matching email config for EmailConfigId {email.EmailConfigId}, using default: {config.MailboxUserPrincipalName}");
+                            var reason = email.EmailConfigId.HasValue
+                                ? $"No matching email config found for EmailConfigId {email.EmailConfigId}"
+                                : "Email has no EmailConfigId set";
+                            var errorMsg = $"{reason}. Cannot send email to prevent misconfiguration. Subject: {email.Subject}";
+                            
+                            Log.Error(errorMsg);
+                            LogToFile($"ERR] {errorMsg}");
+                            
+                            // Skip this email - don't attempt to send without proper configuration
+                            failedCount++;
+                            continue;
                         }
-                        else
-                        {
-                            Log.Information("Using email config {ConfigId}: {Email} to send", config.Id, config.MailboxUserPrincipalName);
-                            LogToFile($"INF] Using email config {config.Id}: {config.MailboxUserPrincipalName} to send");
-                        }
+                        
+                        Log.Information("Using email config {ConfigId}: {Email} to send", config.Id, config.MailboxUserPrincipalName);
+                        LogToFile($"INF] Using email config {config.Id}: {config.MailboxUserPrincipalName} to send");
 
                         Log.Information("Sending email to {To}: {Subject}", email.ToEmailId, email.Subject);
                         LogToFile($"INF] Sending email to {email.ToEmailId}: {email.Subject}");
