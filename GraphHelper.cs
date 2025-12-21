@@ -801,8 +801,8 @@ public class GraphHelper
     }
 
     /// <summary>
-    /// Extract customer data from video call lead email body
-    /// Data format: "Field Name: Value$&" separated by $& delimiter
+    /// Extract customer data from video call lead email body using HTML parsing
+    /// Data format in HTML: "Field Name: Value$&amp;" separated by $&amp; delimiter
     /// Expected fields: Mobile Number, Product Name, Customer Name, Customer Email ID
     /// </summary>
     private (string mobileNo, string customerName, string emailId, string product) ExtractVideoLeadData(string bodyContent)
@@ -820,56 +820,58 @@ public class GraphHelper
                 return (mobileNo, customerName, emailId, product);
             }
 
-            // First, try to get plain text from HTML if it's HTML content
-            string textContent = bodyContent;
-            if (bodyContent.Contains("<") && bodyContent.Contains(">"))
-            {
-                var doc = new HtmlDocument();
-                doc.LoadHtml(bodyContent);
-                textContent = doc.DocumentNode.InnerText;
-            }
-
-            // The data format uses $& as delimiter
-            // Example: "Mobile Number: 9935614705$&Product Name: Saving Account$&..."
+            // Parse HTML to get text content
+            var doc = new HtmlDocument();
+            doc.LoadHtml(bodyContent);
+            string textContent = System.Net.WebUtility.HtmlDecode(doc.DocumentNode.InnerText);
             
-            // Extract Mobile Number
-            var mobileMatch = System.Text.RegularExpressions.Regex.Match(
-                textContent, 
-                @"Mobile\s*Number\s*:\s*([^$&\r\n]+)", 
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (mobileMatch.Success && mobileMatch.Groups.Count > 1)
-            {
-                mobileNo = mobileMatch.Groups[1].Value.Trim();
-            }
+            _logger.LogInformation("Extracting from text: {Text}", textContent.Substring(0, Math.Min(500, textContent.Length)));
 
-            // Extract Product Name
-            var productMatch = System.Text.RegularExpressions.Regex.Match(
-                textContent, 
-                @"Product\s*Name\s*:\s*([^$&\r\n]+)", 
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (productMatch.Success && productMatch.Groups.Count > 1)
+            // The data format uses $& as delimiter (may appear as $&amp; in HTML)
+            // Split by delimiter to get individual fields
+            var delimiter = "$&";
+            var fields = textContent.Split(new[] { delimiter }, StringSplitOptions.RemoveEmptyEntries);
+            
+            foreach (var field in fields)
             {
-                product = productMatch.Groups[1].Value.Trim();
-            }
-
-            // Extract Customer Name
-            var nameMatch = System.Text.RegularExpressions.Regex.Match(
-                textContent, 
-                @"Customer\s*Name\s*:\s*([^$&\r\n]+)", 
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (nameMatch.Success && nameMatch.Groups.Count > 1)
-            {
-                customerName = nameMatch.Groups[1].Value.Trim();
-            }
-
-            // Extract Customer Email ID
-            var emailMatch = System.Text.RegularExpressions.Regex.Match(
-                textContent, 
-                @"Customer\s*Email\s*ID\s*:\s*([^$&\r\n]+)", 
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (emailMatch.Success && emailMatch.Groups.Count > 1)
-            {
-                emailId = emailMatch.Groups[1].Value.Trim();
+                var trimmedField = field.Trim();
+                
+                // Extract Mobile Number
+                if (trimmedField.Contains("Mobile Number:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        mobileNo = parts[1].Trim();
+                    }
+                }
+                // Extract Product Name
+                else if (trimmedField.Contains("Product Name:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        product = parts[1].Trim();
+                    }
+                }
+                // Extract Customer Name
+                else if (trimmedField.Contains("Customer Name:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        customerName = parts[1].Trim();
+                    }
+                }
+                // Extract Customer Email ID
+                else if (trimmedField.Contains("Customer Email ID:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var parts = trimmedField.Split(new[] { ':' }, 2);
+                    if (parts.Length == 2)
+                    {
+                        emailId = parts[1].Trim();
+                    }
+                }
             }
 
             _logger.LogInformation("Extracted video lead data - Mobile: {Mobile}, Name: {Name}, Email: {Email}, Product: {Product}", 
