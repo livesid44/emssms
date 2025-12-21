@@ -1109,15 +1109,8 @@ namespace EmailManagementAPI.Services
                 }
             }
 
-            // Check subject for auto-response patterns
-            foreach (var pattern in autoResponsePatterns)
-            {
-                if (subject.Contains(pattern))
-                {
-                    _logger.LogDebug("Detected auto-response by subject: {Subject}", email.Subject);
-                    return true;
-                }
-            }
+            // NOTE: Removed standalone subject check for auto-responses
+            // Only bypass if email is from noreply address AND subject contains auto-response patterns
 
             // Check from address for no-reply patterns ONLY if subject also suggests auto-response
             // Don't bypass legitimate business emails just because they come from noreply addresses
