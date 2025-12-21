@@ -838,8 +838,9 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
 
     /// <summary>
     /// Push video lead data to stored procedure usp_pushvideolead
+    /// SP Parameters: @mobileno, @customername, @emailid, @product
     /// </summary>
-    public void PushVideoLead(string customerName, string emailId, string phoneNumber)
+    public void PushVideoLead(string mobileNo, string customerName, string emailId, string product)
     {
         try
         {
@@ -847,19 +848,20 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
             cmd.CommandType = CommandType.StoredProcedure;
             cmd.CommandText = "usp_pushvideolead";
             
-            cmd.Parameters.AddWithValue("@CustomerName", customerName ?? "");
-            cmd.Parameters.AddWithValue("@EmailId", emailId ?? "");
-            cmd.Parameters.AddWithValue("@PhoneNumber", phoneNumber ?? "");
+            cmd.Parameters.AddWithValue("@mobileno", mobileNo ?? "");
+            cmd.Parameters.AddWithValue("@customername", customerName ?? "");
+            cmd.Parameters.AddWithValue("@emailid", emailId ?? "");
+            cmd.Parameters.AddWithValue("@product", product ?? "");
             
             cmd.ExecuteNonQuery();
             
-            _logger?.LogInformation("Successfully pushed video lead: {CustomerName}, {Email}, {Phone}", 
-                customerName, emailId, phoneNumber);
+            _logger?.LogInformation("Successfully pushed video lead: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
         }
         catch (Exception ex)
         {
-            _logger?.LogError(ex, "Error pushing video lead to stored procedure: {CustomerName}, {Email}, {Phone}", 
-                customerName, emailId, phoneNumber);
+            _logger?.LogError(ex, "Error pushing video lead to stored procedure: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
             throw;
         }
     }

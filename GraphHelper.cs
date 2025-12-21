@@ -196,20 +196,20 @@ public class GraphHelper
                             {
                                 _logger.LogInformation("Detected video call lead email: {Subject}", msg.Subject);
                                 
-                                var bodyHtml = msg.Body?.Content ?? "";
-                                var (customerName, email, phoneNumber) = ExtractVideoLeadData(bodyHtml);
+                                var bodyContent = msg.Body?.Content ?? "";
+                                var (mobileNo, customerName, emailId, product) = ExtractVideoLeadData(bodyContent);
 
-                                if (string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(phoneNumber))
+                                if (string.IsNullOrEmpty(mobileNo) && string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(emailId) && string.IsNullOrEmpty(product))
                                 {
                                     _logger.LogWarning("Could not extract data from video lead email, Subject: {Subject}", msg.Subject);
                                 }
                                 else
                                 {
                                     // Push directly to stored procedure without inserting into EmailDump
-                                    _db.PushVideoLead(customerName, email, phoneNumber);
+                                    _db.PushVideoLead(mobileNo, customerName, emailId, product);
                                     
-                                    _logger.LogInformation("Successfully processed video call lead without insertion: {Name}, {Email}, {Phone}", 
-                                        customerName, email, phoneNumber);
+                                    _logger.LogInformation("Successfully processed video call lead without insertion: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                                        mobileNo, customerName, emailId, product);
                                     
                                     // Log to file if enabled
                                     LogEmailToFile(
@@ -801,69 +801,86 @@ public class GraphHelper
     }
 
     /// <summary>
-    /// Extract customer data from video call lead email HTML body
-    /// Expected HTML structure with customer name, email, and phone number
+    /// Extract customer data from video call lead email body
+    /// Data format: "Field Name: Value$&" separated by $& delimiter
+    /// Expected fields: Mobile Number, Product Name, Customer Name, Customer Email ID
     /// </summary>
-    private (string customerName, string email, string phoneNumber) ExtractVideoLeadData(string htmlBody)
+    private (string mobileNo, string customerName, string emailId, string product) ExtractVideoLeadData(string bodyContent)
     {
+        string mobileNo = "";
         string customerName = "";
-        string email = "";
-        string phoneNumber = "";
+        string emailId = "";
+        string product = "";
 
         try
         {
-            if (string.IsNullOrEmpty(htmlBody))
+            if (string.IsNullOrEmpty(bodyContent))
             {
                 _logger.LogWarning("Video lead email has empty body");
-                return (customerName, email, phoneNumber);
+                return (mobileNo, customerName, emailId, product);
             }
 
-            var doc = new HtmlDocument();
-            doc.LoadHtml(htmlBody);
+            // First, try to get plain text from HTML if it's HTML content
+            string textContent = bodyContent;
+            if (bodyContent.Contains("<") && bodyContent.Contains(">"))
+            {
+                var doc = new HtmlDocument();
+                doc.LoadHtml(bodyContent);
+                textContent = doc.DocumentNode.InnerText;
+            }
 
-            // Try to extract data from common HTML patterns
-            // Pattern 1: Look for text containing "Customer Name:", "Email:", "Phone:"
-            var allText = doc.DocumentNode.InnerText;
+            // The data format uses $& as delimiter
+            // Example: "Mobile Number: 9935614705$&Product Name: Saving Account$&..."
             
-            // Extract customer name
+            // Extract Mobile Number
+            var mobileMatch = System.Text.RegularExpressions.Regex.Match(
+                textContent, 
+                @"Mobile\s*Number\s*:\s*([^$&\r\n]+)", 
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (mobileMatch.Success && mobileMatch.Groups.Count > 1)
+            {
+                mobileNo = mobileMatch.Groups[1].Value.Trim();
+            }
+
+            // Extract Product Name
+            var productMatch = System.Text.RegularExpressions.Regex.Match(
+                textContent, 
+                @"Product\s*Name\s*:\s*([^$&\r\n]+)", 
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (productMatch.Success && productMatch.Groups.Count > 1)
+            {
+                product = productMatch.Groups[1].Value.Trim();
+            }
+
+            // Extract Customer Name
             var nameMatch = System.Text.RegularExpressions.Regex.Match(
-                allText, 
-                @"(?:Customer\s*Name|Name)\s*:?\s*([^\r\n]+)", 
+                textContent, 
+                @"Customer\s*Name\s*:\s*([^$&\r\n]+)", 
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (nameMatch.Success && nameMatch.Groups.Count > 1)
             {
                 customerName = nameMatch.Groups[1].Value.Trim();
             }
 
-            // Extract email
+            // Extract Customer Email ID
             var emailMatch = System.Text.RegularExpressions.Regex.Match(
-                allText, 
-                @"(?:Email|E-mail)\s*:?\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})", 
+                textContent, 
+                @"Customer\s*Email\s*ID\s*:\s*([^$&\r\n]+)", 
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (emailMatch.Success && emailMatch.Groups.Count > 1)
             {
-                email = emailMatch.Groups[1].Value.Trim();
+                emailId = emailMatch.Groups[1].Value.Trim();
             }
 
-            // Extract phone number
-            var phoneMatch = System.Text.RegularExpressions.Regex.Match(
-                allText, 
-                @"(?:Phone|Mobile|Contact)\s*:?\s*([\d\s\-\+\(\)]{8,})", 
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (phoneMatch.Success && phoneMatch.Groups.Count > 1)
-            {
-                phoneNumber = phoneMatch.Groups[1].Value.Trim();
-            }
-
-            _logger.LogInformation("Extracted video lead data - Name: {Name}, Email: {Email}, Phone: {Phone}", 
-                customerName, email, phoneNumber);
+            _logger.LogInformation("Extracted video lead data - Mobile: {Mobile}, Name: {Name}, Email: {Email}, Product: {Product}", 
+                mobileNo, customerName, emailId, product);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error extracting video lead data from HTML body");
+            _logger.LogError(ex, "Error extracting video lead data from body");
         }
 
-        return (customerName, email, phoneNumber);
+        return (mobileNo, customerName, emailId, product);
     }
 
     /// <summary>
@@ -875,19 +892,19 @@ public class GraphHelper
         {
             _logger.LogInformation("Processing video call lead email: {EmailId}", emailDump.Id);
 
-            var (customerName, email, phoneNumber) = ExtractVideoLeadData(emailDump.BodyHtml);
+            var (mobileNo, customerName, emailId, product) = ExtractVideoLeadData(emailDump.BodyHtml);
 
-            if (string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(email) && string.IsNullOrEmpty(phoneNumber))
+            if (string.IsNullOrEmpty(mobileNo) && string.IsNullOrEmpty(customerName) && string.IsNullOrEmpty(emailId) && string.IsNullOrEmpty(product))
             {
                 _logger.LogWarning("Could not extract any data from video lead email {EmailId}", emailDump.Id);
                 return;
             }
 
             // Push to stored procedure
-            _db.PushVideoLead(customerName, email, phoneNumber);
+            _db.PushVideoLead(mobileNo, customerName, emailId, product);
 
-            _logger.LogInformation("Successfully processed video call lead: {Name}, {Email}, {Phone}", 
-                customerName, email, phoneNumber);
+            _logger.LogInformation("Successfully processed video call lead: Mobile={Mobile}, Name={Name}, Email={Email}, Product={Product}", 
+                mobileNo, customerName, emailId, product);
         }
         catch (Exception ex)
         {
