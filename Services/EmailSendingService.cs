@@ -196,12 +196,11 @@ namespace MailGraphSqlite.Services
             await conn.OpenAsync();
 
             using var cmd = conn.CreateCommand();
-            // Join with Interactions to get the EmailConfigId so we know which mailbox to send from
+            // Get EmailConfigId directly from EmailDump table - this indicates which mailbox to send from
             cmd.CommandText = @"
                 SELECT TOP 50 e.Id, e.FromEmailId, e.ToEmailId, e.Subject, e.BodyHtml, e.BodyPlainText, 
-                       e.InteractionId, e.CreatedBy, i.EmailConfigId
+                       e.InteractionId, e.CreatedBy, e.EmailConfigId
                 FROM dbo.EmailDump e
-                LEFT JOIN dbo.Interactions i ON e.InteractionId = i.Id
                 WHERE e.Direction = 'Outgoing' AND e.IsPendingSend = 1
                 ORDER BY e.CreatedAt ASC";
 
