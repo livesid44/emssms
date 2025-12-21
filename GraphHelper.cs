@@ -464,9 +464,7 @@ public class GraphHelper
             "thank you for your email",
             "this is an automated response",
             "this is an auto-generated",
-            "do not reply to this email",
-            "noreply",
-            "no-reply"
+            "do not reply to this email"
         };
 
         // Check subject for delivery failure patterns
