@@ -54,28 +54,36 @@ public class GraphHelper
         // Use config-specific key for metadata tracking
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
-        // ALWAYS use today's midnight IST as the starting point for the filter
-        // This ensures we never miss any emails - duplicates are handled by MessageId check
-        var istNow = ConvertToIST(DateTime.UtcNow);
-        var todayMidnightIst = istNow.Date; // Midnight IST today
-        var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30); // Convert IST to UTC
-        
-        // Ensure it's treated as UTC and use correct format for Graph API
-        var filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
-        
-        // Get last run time for logging only, but ALWAYS filter from midnight
+        // Get last run time from database checkpoint
         var lastRunStr = _db.GetMetadata(metadataKey);
-        
-        _logger.LogInformation("Filter: FROM today midnight IST ({MidnightIST}) = {FilterFromUTC} UTC", 
-            todayMidnightIst.ToString("yyyy-MM-dd HH:mm:ss"), filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        DateTime filterFromUtc;
         
         if (!string.IsNullOrEmpty(lastRunStr))
         {
-            _logger.LogInformation("Previous checkpoint was: {LastRun}", lastRunStr);
+            // Use checkpoint from database
+            if (DateTime.TryParse(lastRunStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var parsedCheckpoint))
+            {
+                filterFromUtc = DateTime.SpecifyKind(parsedCheckpoint.ToUniversalTime(), DateTimeKind.Utc);
+                _logger.LogInformation("Using checkpoint from database: {Checkpoint}", lastRunStr);
+            }
+            else
+            {
+                // Fallback to today midnight IST if parsing fails
+                var istNow = ConvertToIST(DateTime.UtcNow);
+                var todayMidnightIst = istNow.Date;
+                var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
+                filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
+                _logger.LogWarning("Failed to parse checkpoint '{Checkpoint}', using today midnight IST", lastRunStr);
+            }
         }
         else
         {
-            _logger.LogInformation("No previous checkpoint found");
+            // No checkpoint found - use today's midnight IST as default
+            var istNow = ConvertToIST(DateTime.UtcNow);
+            var todayMidnightIst = istNow.Date;
+            var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
+            filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
+            _logger.LogInformation("No checkpoint found, using today midnight IST as starting point");
         }
 
         var nowUtc = DateTime.UtcNow;
