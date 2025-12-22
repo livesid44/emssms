@@ -63,6 +63,9 @@ namespace EmailManagementAPI.Controllers
             {
                 var username = User.FindFirst(ClaimTypes.Name)?.Value ?? "Unknown";
                 
+                // Get the EmailConfigId from the interaction's original incoming email
+                var emailConfigId = await _databaseService.GetInteractionEmailConfigIdAsync(request.InteractionId);
+                
                 // Get the "From" email address from the interaction's original email
                 // This should be the email config mailbox, not the user's email
                 var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
@@ -86,7 +89,8 @@ namespace EmailManagementAPI.Controllers
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = username,
                     InteractionId = request.InteractionId,
-                    IsActive = true
+                    IsActive = true,
+                    EmailConfigId = emailConfigId  // Set the EmailConfigId from the interaction
                 };
 
                 // Save with IsPendingSend = true so the sending service will pick it up
@@ -101,7 +105,7 @@ namespace EmailManagementAPI.Controllers
                     Id = Guid.NewGuid().ToString(),
                     InteractionId = request.InteractionId,
                     ActionType = "Reply",
-                    Remarks = $"Reply queued to {request.ToEmailId} from {fromEmailId}",
+                    Remarks = $"Reply queued to {request.ToEmailId} from {fromEmailId} (EmailConfigId: {emailConfigId})",
                     ActionDateTime = DateTime.UtcNow,
                     PerformedByUserId = userId,
                     PerformedByName = fullName,
@@ -111,7 +115,7 @@ namespace EmailManagementAPI.Controllers
 
                 await _databaseService.RecordActionAsync(action);
 
-                return Ok(new { message = "Reply queued for sending", fromEmail = fromEmailId });
+                return Ok(new { message = "Reply queued for sending", fromEmail = fromEmailId, emailConfigId = emailConfigId });
             }
             catch (Exception ex)
             {
@@ -164,6 +168,9 @@ namespace EmailManagementAPI.Controllers
                     return BadRequest(new { message = "No incoming email to forward" });
                 }
 
+                // Get the EmailConfigId from the interaction's original incoming email
+                var emailConfigId = await _databaseService.GetInteractionEmailConfigIdAsync(request.InteractionId);
+                
                 // Get the "From" email address from the interaction's original email config
                 var fromEmailId = await _databaseService.GetInteractionFromEmailAsync(request.InteractionId);
                 if (string.IsNullOrEmpty(fromEmailId))
@@ -193,7 +200,8 @@ namespace EmailManagementAPI.Controllers
                     CreatedAt = DateTime.UtcNow,
                     CreatedBy = username,
                     InteractionId = request.InteractionId,
-                    IsActive = true
+                    IsActive = true,
+                    EmailConfigId = emailConfigId  // Set the EmailConfigId from the interaction
                 };
 
                 // Save with IsPendingSend = true and copy attachments

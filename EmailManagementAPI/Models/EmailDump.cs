@@ -22,5 +22,6 @@ namespace MailGraphSqlite.Models
         public DateTime? ReceivedDateTimeUtc { get; set; }
         public string? InteractionId { get; set; }
         public string RawJson { get; set; } = "";
+        public int? EmailConfigId { get; set; } // The email config that fetched/will send this email
     }
 }

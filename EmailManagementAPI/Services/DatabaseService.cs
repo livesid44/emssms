@@ -299,9 +299,9 @@ namespace EmailManagementAPI.Services
             using var cmd = conn.CreateCommand();
             cmd.CommandText = @"
                 INSERT INTO dbo.EmailDump (Id, MessageId, FromEmailId, ToEmailId, Subject, BodyHtml, BodyPlainText, 
-                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend)
+                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend, EmailConfigId)
                 VALUES (@Id, @MessageId, @FromEmailId, @ToEmailId, @Subject, @BodyHtml, @BodyPlainText, 
-                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend)";
+                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend, @EmailConfigId)";
 
             cmd.Parameters.AddWithValue("@Id", email.Id);
             cmd.Parameters.AddWithValue("@MessageId", Guid.NewGuid().ToString());
@@ -316,6 +316,7 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@InteractionId", email.InteractionId ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("@IsActive", true);
             cmd.Parameters.AddWithValue("@IsPendingSend", isPendingSend ? 1 : 0);
+            cmd.Parameters.AddWithValue("@EmailConfigId", email.EmailConfigId.HasValue ? email.EmailConfigId.Value : (object)DBNull.Value);
 
             await cmd.ExecuteNonQueryAsync();
         }
@@ -362,6 +363,29 @@ namespace EmailManagementAPI.Services
             
             var result = await cmd.ExecuteScalarAsync();
             return result?.ToString();
+        }
+
+        // Get the EmailConfigId for an interaction (from the first incoming email)
+        public async Task<int?> GetInteractionEmailConfigIdAsync(string interactionId)
+        {
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+            
+            // Get the EmailConfigId from the first incoming email of this interaction
+            cmd.CommandText = @"
+                SELECT TOP 1 EmailConfigId 
+                FROM dbo.EmailDump 
+                WHERE InteractionId = @InteractionId AND Direction = 'Incoming'
+                ORDER BY CreatedAt ASC";
+            cmd.Parameters.AddWithValue("@InteractionId", interactionId);
+            
+            var result = await cmd.ExecuteScalarAsync();
+            if (result != null && result != DBNull.Value)
+            {
+                return Convert.ToInt32(result);
+            }
+            
+            return null;
         }
 
         // Action Methods
@@ -1848,9 +1872,9 @@ namespace EmailManagementAPI.Services
             using var emailCmd = conn.CreateCommand();
             emailCmd.CommandText = @"
                 INSERT INTO dbo.EmailDump (Id, MessageId, FromEmailId, ToEmailId, Subject, BodyHtml, BodyPlainText, 
-                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend)
+                    Direction, CreatedAt, CreatedBy, InteractionId, IsActive, IsPendingSend, EmailConfigId)
                 VALUES (@Id, @MessageId, @FromEmailId, @ToEmailId, @Subject, @BodyHtml, @BodyPlainText, 
-                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend)";
+                    @Direction, @CreatedAt, @CreatedBy, @InteractionId, @IsActive, @IsPendingSend, @EmailConfigId)";
 
             emailCmd.Parameters.AddWithValue("@Id", email.Id);
             emailCmd.Parameters.AddWithValue("@MessageId", Guid.NewGuid().ToString());
@@ -1865,6 +1889,7 @@ namespace EmailManagementAPI.Services
             emailCmd.Parameters.AddWithValue("@InteractionId", email.InteractionId ?? (object)DBNull.Value);
             emailCmd.Parameters.AddWithValue("@IsActive", true);
             emailCmd.Parameters.AddWithValue("@IsPendingSend", isPendingSend ? 1 : 0);
+            emailCmd.Parameters.AddWithValue("@EmailConfigId", email.EmailConfigId.HasValue ? email.EmailConfigId.Value : (object)DBNull.Value);
 
             await emailCmd.ExecuteNonQueryAsync();
 
