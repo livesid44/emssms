@@ -2089,13 +2089,14 @@ namespace EmailManagementAPI.Services
                     i.TicketId,
                     i.EmailConfigId,
                     ec.EmailId as EmailConfigName,
+                    i.Status,
                     i.CreatedAt,
-                    i.AssignedAt,
                     CASE 
-                        WHEN i.Status IN ('Resolved', 'Closed') AND i.ResolvedAt IS NULL AND i.AssignedAt IS NOT NULL THEN i.AssignedAt
-                        ELSE i.ResolvedAt
-                    END as ResolvedAt,
-                    i.AssignedToUserId as ResolvedByAgentId,
+                        WHEN i.Status IN ('Resolved', 'Closed') AND i.AssignedAt IS NULL THEN i.ResolvedAt
+                        ELSE i.AssignedAt
+                    END as AssignedAt,
+                    i.ResolvedAt,
+                    u.Username as ResolvedByAgentUsername,
                     u.FullName as ResolvedByAgentName
                 FROM dbo.Interactions i
                 LEFT JOIN dbo.EmailConfiguration ec ON i.EmailConfigId = ec.Id
@@ -2106,11 +2107,12 @@ namespace EmailManagementAPI.Services
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                var createdAt = reader.GetDateTime(3);
-                var assignedAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4);
-                var resolvedAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
+                var createdAt = reader.GetDateTime(4);
+                var assignedAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
+                var resolvedAt = reader.IsDBNull(6) ? (DateTime?)null : reader.GetDateTime(6);
 
                 // Convert all dates from UTC to IST (UTC +5:30)
+                // Database stores in UTC, we need to convert to IST for display
                 var istOffset = TimeSpan.FromHours(5.5);
                 var createdAtIst = createdAt.Add(istOffset);
                 var assignedAtIst = assignedAt?.Add(istOffset);
@@ -2121,11 +2123,12 @@ namespace EmailManagementAPI.Services
                     TicketId = reader.GetString(0),
                     EmailConfigId = reader.IsDBNull(1) ? (int?)null : reader.GetInt32(1),
                     EmailConfigName = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    Status = reader.IsDBNull(3) ? null : reader.GetString(3),
                     CreatedAt = createdAtIst,
                     AssignedAt = assignedAtIst,
                     ResolvedAt = resolvedAtIst,
-                    ResolvedByAgentId = reader.IsDBNull(6) ? (int?)null : reader.GetInt32(6),
-                    ResolvedByAgentName = reader.IsDBNull(7) ? null : reader.GetString(7)
+                    ResolvedByAgentUsername = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    ResolvedByAgentName = reader.IsDBNull(8) ? null : reader.GetString(8)
                 });
             }
 

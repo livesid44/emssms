@@ -89,18 +89,19 @@
                                 <th>Ticket ID</th>
                                 <th>Email Config ID</th>
                                 <th>Email Configuration</th>
+                                <th>Status</th>
                                 <th>Created At (IST)</th>
                                 <th>Assigned At (IST)</th>
                                 <th>Resolved At (IST)</th>
-                                <th>Resolved By Agent ID</th>
-                                <th>Resolved By Agent Name</th>
+                                <th>Agent Username</th>
+                                <th>Agent Full Name</th>
                             </tr>
                         </thead>
                         <tbody>
                             @if (report.Items.Count == 0)
                             {
                                 <tr>
-                                    <td colspan="8" class="text-center py-4 text-muted">
+                                    <td colspan="9" class="text-center py-4 text-muted">
                                         <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                                         No tickets found for the selected criteria
                                     </td>
@@ -114,10 +115,28 @@
                                         <td><code>@ticket.TicketId</code></td>
                                         <td>@(ticket.EmailConfigId?.ToString() ?? "-")</td>
                                         <td>@(ticket.EmailConfigName ?? "-")</td>
+                                        <td>
+                                            @if (ticket.Status == "Open")
+                                            {
+                                                <span class="badge bg-primary">@ticket.Status</span>
+                                            }
+                                            else if (ticket.Status == "In Progress")
+                                            {
+                                                <span class="badge bg-warning text-dark">@ticket.Status</span>
+                                            }
+                                            else if (ticket.Status == "Resolved" || ticket.Status == "Closed")
+                                            {
+                                                <span class="badge bg-success">@ticket.Status</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">@(ticket.Status ?? "-")</span>
+                                            }
+                                        </td>
                                         <td class="small">@ticket.CreatedAt.ToString("dd-MMM-yyyy HH:mm:ss")</td>
                                         <td class="small">@(ticket.AssignedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
                                         <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
-                                        <td>@(ticket.ResolvedByAgentId?.ToString() ?? "-")</td>
+                                        <td>@(ticket.ResolvedByAgentUsername ?? "-")</td>
                                         <td>@(ticket.ResolvedByAgentName ?? "-")</td>
                                     </tr>
                                 }
@@ -189,7 +208,7 @@
             var csv = new StringBuilder();
             
             // Add headers
-            csv.AppendLine("Ticket ID,Email Config ID,Email Configuration,Created At (IST),Assigned At (IST),Resolved At (IST),Resolved By Agent ID,Resolved By Agent Name");
+            csv.AppendLine("Ticket ID,Email Config ID,Email Configuration,Status,Created At (IST),Assigned At (IST),Resolved At (IST),Agent Username,Agent Full Name");
             
             // Add data rows
             foreach (var ticket in report.Items)
@@ -197,10 +216,11 @@
                 csv.AppendLine($"\"{ticket.TicketId}\"," +
                     $"{ticket.EmailConfigId?.ToString() ?? ""}," +
                     $"\"{ticket.EmailConfigName ?? ""}\"," +
+                    $"\"{ticket.Status ?? ""}\"," +
                     $"\"{ticket.CreatedAt:dd-MMM-yyyy HH:mm:ss}\"," +
                     $"\"{ticket.AssignedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? ""}\"," +
                     $"\"{ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? ""}\"," +
-                    $"{ticket.ResolvedByAgentId?.ToString() ?? ""}," +
+                    $"\"{ticket.ResolvedByAgentUsername ?? ""}\"," +
                     $"\"{ticket.ResolvedByAgentName ?? ""}\"");
             }
 
