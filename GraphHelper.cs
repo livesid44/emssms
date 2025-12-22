@@ -417,8 +417,8 @@ public class GraphHelper
     }
 
     /// <summary>
-    /// Checks if the message is a delivery failure notification or auto-response
-    /// These should be bypassed and not stored in EmailDump
+    /// Checks if the message is a delivery failure notification
+    /// Only delivery failures are bypassed. All other emails (including those from noreply addresses) are processed.
     /// </summary>
     private bool IsDeliveryFailureOrAutoResponse(Message msg)
     {
@@ -446,27 +446,6 @@ public class GraphHelper
             "mail delivery subsystem"
         };
 
-        // Check for common auto-response patterns
-        var autoResponsePatterns = new[]
-        {
-            "out of office",
-            "out-of-office",
-            "automatic reply",
-            "auto reply",
-            "auto-reply",
-            "autoreply",
-            "i am currently out",
-            "i'm currently out",
-            "away from the office",
-            "on vacation",
-            "on leave",
-            "will respond when",
-            "thank you for your email",
-            "this is an automated response",
-            "this is an auto-generated",
-            "do not reply to this email"
-        };
-
         // Check subject for delivery failure patterns
         foreach (var pattern in deliveryFailurePatterns)
         {
@@ -487,29 +466,10 @@ public class GraphHelper
             }
         }
 
-        // NOTE: Removed standalone subject check for auto-responses
-        // Only bypass if email is from noreply address AND subject contains auto-response patterns
-
-        // Check from address for no-reply patterns ONLY if subject also suggests auto-response
-        // Don't bypass legitimate business emails just because they come from noreply addresses
-        if (fromEmail.Contains("noreply") || fromEmail.Contains("no-reply") || 
-            fromEmail.Contains("donotreply") || fromEmail.Contains("do-not-reply"))
-        {
-            // Only bypass if subject also indicates auto-response
-            foreach (var pattern in autoResponsePatterns)
-            {
-                if (subject.Contains(pattern))
-                {
-                    _logger.LogInformation("Bypassing no-reply auto-response: From={From}, Subject={Subject}, Pattern={Pattern}", 
-                        fromEmail, msg.Subject, pattern);
-                    return true;
-                }
-            }
-            // Log when we DON'T bypass a no-reply email (legitimate business email)
-            _logger.LogInformation("Allowing business email from no-reply address: From={From}, Subject={Subject}", 
-                fromEmail, msg.Subject);
-        }
-
+        // NOTE: Removed auto-response filtering for noreply emails entirely
+        // Business emails from noreply addresses (like "Lead Captured from Video Call" from donotreply@techmahindra.com)
+        // should ALWAYS be processed. Only delivery failures are bypassed.
+        
         return false;
     }
 
