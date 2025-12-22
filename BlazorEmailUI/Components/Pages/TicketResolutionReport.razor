@@ -1,0 +1,218 @@
+@page "/reports/ticket-resolution"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@using System.Text
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject IJSRuntime JS
+
+<PageTitle>Ticket Resolution Report - Email Management</PageTitle>
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-file-earmark-bar-graph me-2"></i>Ticket Resolution Report
+        </h2>
+        <div>
+            <button class="btn btn-success me-2" @onclick="ExportToCSV" disabled="@(report.Items.Count == 0)">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export to CSV
+            </button>
+            <button class="btn btn-outline-primary" @onclick="LoadReport">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Start Date</label>
+                    <input type="date" class="form-control" @bind="startDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">End Date</label>
+                    <input type="date" class="form-control" @bind="endDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Email Configuration</label>
+                    <select class="form-select" @bind="selectedEmailConfigId">
+                        <option value="0">All Configurations</option>
+                        @foreach (var config in emailConfigs)
+                        {
+                            <option value="@config.Id">@config.EmailId</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="LoadReport">
+                        <i class="bi bi-search me-1"></i>Apply Filters
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Card -->
+        <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-12">
+                        <h5 class="mb-0 text-primary">Total Tickets: @report.TotalCount</h5>
+                        <small class="text-muted">Matching the selected criteria</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ticket Resolution Details Table -->
+        <div class="card shadow-sm" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-table me-2"></i>Ticket Resolution Details
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead style="background: var(--table-header-bg); position: sticky; top: 0;">
+                            <tr>
+                                <th>Ticket ID</th>
+                                <th>Email Config ID</th>
+                                <th>Email Configuration</th>
+                                <th>Created At (IST)</th>
+                                <th>Assigned At (IST)</th>
+                                <th>Resolved At (IST)</th>
+                                <th>Resolved By Agent ID</th>
+                                <th>Resolved By Agent Name</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (report.Items.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="8" class="text-center py-4 text-muted">
+                                        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                                        No tickets found for the selected criteria
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var ticket in report.Items)
+                                {
+                                    <tr>
+                                        <td><code>@ticket.TicketId</code></td>
+                                        <td>@(ticket.EmailConfigId?.ToString() ?? "-")</td>
+                                        <td>@(ticket.EmailConfigName ?? "-")</td>
+                                        <td class="small">@ticket.CreatedAt.ToString("dd-MMM-yyyy HH:mm:ss")</td>
+                                        <td class="small">@(ticket.AssignedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
+                                        <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
+                                        <td>@(ticket.ResolvedByAgentId?.ToString() ?? "-")</td>
+                                        <td>@(ticket.ResolvedByAgentName ?? "-")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private TicketResolutionReportDto report = new();
+    private List<EmailConfigFullDto> emailConfigs = new();
+    private bool isLoading = true;
+    private DateTime? startDate;
+    private DateTime? endDate;
+    private int selectedEmailConfigId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        startDate = DateTime.Today.AddDays(-30);
+        endDate = DateTime.Today;
+        await LoadEmailConfigs();
+        await LoadReport();
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        try
+        {
+            emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading email configs: {ex.Message}");
+        }
+    }
+
+    private async Task LoadReport()
+    {
+        isLoading = true;
+        try
+        {
+            var query = new List<string>();
+            if (startDate.HasValue) query.Add($"startDate={startDate.Value:yyyy-MM-dd}");
+            if (endDate.HasValue) query.Add($"endDate={endDate.Value:yyyy-MM-dd}");
+            if (selectedEmailConfigId > 0) query.Add($"emailConfigId={selectedEmailConfigId}");
+
+            var url = "Reports/ticket-resolution" + (query.Count > 0 ? "?" + string.Join("&", query) : "");
+            report = await ApiService.GetAsync<TicketResolutionReportDto>(url) ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading ticket resolution report: {ex.Message}");
+            report = new();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ExportToCSV()
+    {
+        try
+        {
+            var csv = new StringBuilder();
+            
+            // Add headers
+            csv.AppendLine("Ticket ID,Email Config ID,Email Configuration,Created At (IST),Assigned At (IST),Resolved At (IST),Resolved By Agent ID,Resolved By Agent Name");
+            
+            // Add data rows
+            foreach (var ticket in report.Items)
+            {
+                csv.AppendLine($"\"{ticket.TicketId}\"," +
+                    $"{ticket.EmailConfigId?.ToString() ?? ""}," +
+                    $"\"{ticket.EmailConfigName ?? ""}\"," +
+                    $"\"{ticket.CreatedAt:dd-MMM-yyyy HH:mm:ss}\"," +
+                    $"\"{ticket.AssignedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? ""}\"," +
+                    $"\"{ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? ""}\"," +
+                    $"{ticket.ResolvedByAgentId?.ToString() ?? ""}," +
+                    $"\"{ticket.ResolvedByAgentName ?? ""}\"");
+            }
+
+            var fileName = $"TicketResolutionReport_{DateTime.Now:yyyyMMdd_HHmmss}.csv";
+            var bytes = Encoding.UTF8.GetBytes(csv.ToString());
+            var base64 = Convert.ToBase64String(bytes);
+            
+            await JS.InvokeVoidAsync("downloadFile", fileName, "text/csv", base64);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error exporting to CSV: {ex.Message}");
+        }
+    }
+}

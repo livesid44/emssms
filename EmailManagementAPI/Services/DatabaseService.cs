@@ -2053,5 +2053,84 @@ namespace EmailManagementAPI.Services
             cmd.Parameters.AddWithValue("@Id", id);
             await cmd.ExecuteNonQueryAsync();
         }
+
+        // Ticket Resolution Report
+        public async Task<TicketResolutionReportDto> GetTicketResolutionReportAsync(DateTime? startDate, DateTime? endDate, int? emailConfigId)
+        {
+            var report = new TicketResolutionReportDto();
+            using var conn = GetConnection();
+            using var cmd = conn.CreateCommand();
+
+            var whereClauses = new List<string>();
+
+            // Always filter by CreatedAt date range
+            if (startDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt >= @StartDate");
+                cmd.Parameters.AddWithValue("@StartDate", startDate.Value.Date);
+            }
+            if (endDate.HasValue)
+            {
+                whereClauses.Add("i.CreatedAt < @EndDate");
+                cmd.Parameters.AddWithValue("@EndDate", endDate.Value.Date.AddDays(1));
+            }
+
+            // Filter by EmailConfigId
+            if (emailConfigId.HasValue && emailConfigId.Value > 0)
+            {
+                whereClauses.Add("i.EmailConfigId = @EmailConfigId");
+                cmd.Parameters.AddWithValue("@EmailConfigId", emailConfigId.Value);
+            }
+
+            var whereClause = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
+
+            cmd.CommandText = $@"
+                SELECT 
+                    i.TicketId,
+                    i.EmailConfigId,
+                    ec.EmailId as EmailConfigName,
+                    i.CreatedAt,
+                    i.AssignedAt,
+                    CASE 
+                        WHEN i.Status IN ('Resolved', 'Closed') AND i.ResolvedAt IS NULL AND i.AssignedAt IS NOT NULL THEN i.AssignedAt
+                        ELSE i.ResolvedAt
+                    END as ResolvedAt,
+                    i.AssignedToUserId as ResolvedByAgentId,
+                    u.FullName as ResolvedByAgentName
+                FROM dbo.Interactions i
+                LEFT JOIN dbo.EmailConfiguration ec ON i.EmailConfigId = ec.Id
+                LEFT JOIN dbo.Users u ON i.AssignedToUserId = u.Id
+                {whereClause}
+                ORDER BY i.CreatedAt DESC";
+
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var createdAt = reader.GetDateTime(3);
+                var assignedAt = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4);
+                var resolvedAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
+
+                // Convert all dates from UTC to IST (UTC +5:30)
+                var istOffset = TimeSpan.FromHours(5.5);
+                var createdAtIst = createdAt.Add(istOffset);
+                var assignedAtIst = assignedAt?.Add(istOffset);
+                var resolvedAtIst = resolvedAt?.Add(istOffset);
+
+                report.Items.Add(new TicketResolutionItemDto
+                {
+                    TicketId = reader.GetString(0),
+                    EmailConfigId = reader.IsDBNull(1) ? (int?)null : reader.GetInt32(1),
+                    EmailConfigName = reader.IsDBNull(2) ? null : reader.GetString(2),
+                    CreatedAt = createdAtIst,
+                    AssignedAt = assignedAtIst,
+                    ResolvedAt = resolvedAtIst,
+                    ResolvedByAgentId = reader.IsDBNull(6) ? (int?)null : reader.GetInt32(6),
+                    ResolvedByAgentName = reader.IsDBNull(7) ? null : reader.GetString(7)
+                });
+            }
+
+            report.TotalCount = report.Items.Count;
+            return report;
+        }
     }
 }
