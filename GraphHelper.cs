@@ -142,13 +142,16 @@ public class GraphHelper
                     if (msg.ReceivedDateTime == null)
                     {
                         _logger.LogWarning("Skipping message with null ReceivedDateTime, id={Id}", msg?.Id);
+                        await _db.InsertEmailAuditAsync(msg, configId, "Error", null, "Null ReceivedDateTime");
                         continue;
                     }
 
                     // Check if this is a delivery failure or auto-response - bypass these
                     if (IsDeliveryFailureOrAutoResponse(msg))
                     {
-                        _logger.LogInformation("Bypassing delivery failure/auto-response: {Subject}", msg.Subject);
+                        var bypassReason = GetBypassReason(msg);
+                        _logger.LogInformation("Bypassing delivery failure: {Subject} - Reason: {Reason}", msg.Subject, bypassReason);
+                        await _db.InsertEmailAuditAsync(msg, configId, "DeliveryFailure", bypassReason, null);
                         totalSkippedDuplicate++; // Count as skipped
                         continue;
                     }
@@ -164,6 +167,7 @@ public class GraphHelper
                             if (_db.EmailExistsByInternetMessageId(msg.InternetMessageId))
                             {
                                 _logger.LogDebug("Skipping duplicate email: {Subject}", msg.Subject);
+                                await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, null);
                                 totalSkippedDuplicate++;
                                 continue; // Skip everything including attachments for duplicates
                             }
@@ -202,9 +206,13 @@ public class GraphHelper
                         if (!wasInserted)
                         {
                             _logger.LogDebug("Skipping duplicate email (by MessageId): {Subject}", emailDump.Subject);
+                            await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, null);
                             totalSkippedDuplicate++;
                             continue; // Skip interaction creation and attachments
                         }
+                        
+                        // Email was successfully inserted - audit it
+                        await _db.InsertEmailAuditAsync(msg, configId, "Inserted", null, null);
                         
                         totalInserted++;
                         _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
@@ -237,11 +245,13 @@ public class GraphHelper
                         if (exMsg.Message.Contains("duplicate") || exMsg.Message.Contains("UNIQUE"))
                         {
                             _logger.LogDebug("Duplicate email skipped: {Subject}", msg.Subject);
+                            await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, exMsg.Message);
                             totalSkippedDuplicate++;
                         }
                         else
                         {
                             _logger.LogError(exMsg, "Failed saving message id {MessageId}", msg?.Id);
+                            await _db.InsertEmailAuditAsync(msg, configId, "Error", null, exMsg.Message);
                         }
                         // continue processing others
                     }
@@ -479,6 +489,56 @@ public class GraphHelper
         // should ALWAYS be processed. Only delivery failures are bypassed.
         
         return false;
+    }
+
+    private string GetBypassReason(Message msg)
+    {
+        if (msg == null) return "Unknown";
+
+        var subject = msg.Subject?.ToLowerInvariant() ?? "";
+        var fromEmail = msg.From?.EmailAddress?.Address?.ToLowerInvariant() ?? "";
+        var fromName = msg.From?.EmailAddress?.Name?.ToLowerInvariant() ?? "";
+
+        var deliveryFailurePatterns = new[]
+        {
+            "delivery status notification",
+            "undeliverable",
+            "undelivered mail",
+            "mail delivery failed",
+            "delivery failure",
+            "delivery has failed",
+            "message not delivered",
+            "failed delivery",
+            "returned mail",
+            "mail system error",
+            "postmaster",
+            "mailer-daemon",
+            "mail delivery subsystem"
+        };
+
+        // Check subject
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (subject.Contains(pattern))
+            {
+                return $"Delivery failure pattern in subject: '{pattern}'";
+            }
+        }
+
+        // Check from address
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (fromEmail.Contains(pattern))
+            {
+                return $"Delivery failure pattern in from email: '{pattern}'";
+            }
+            if (fromName.Contains(pattern))
+            {
+                return $"Delivery failure pattern in from name: '{pattern}'";
+            }
+        }
+
+        return "Delivery failure";
     }
 
     private DateTime ConvertToIST(DateTime utcDateTime)

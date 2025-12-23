@@ -696,6 +696,63 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
         _logger?.LogDebug("Linked email {EmailDumpId} to existing interaction {InteractionId}", emailDumpId, interactionId);
     }
 
+    /// <summary>
+    /// Insert email audit record to track all emails fetched from Graph API
+    /// </summary>
+    public async Task InsertEmailAuditAsync(Microsoft.Graph.Models.Message msg, int? emailConfigId, string status, string? bypassReason, string? errorMessage)
+    {
+        try
+        {
+            // Don't audit if message is null
+            if (msg == null) return;
+
+            // Extract email address from From
+            string fromEmail = "";
+            if (msg.From?.EmailAddress?.Address != null)
+            {
+                fromEmail = msg.From.EmailAddress.Address;
+            }
+
+            var sql = @"
+INSERT INTO dbo.EmailAudit (Id, MessageId, InternetMessageId, FromEmail, Subject, ReceivedDateTimeUtc, EmailConfigId, ProcessingStatus, BypassReason, ErrorMessage, AuditedAt)
+VALUES (NEWID(), @MessageId, @InternetMessageId, @FromEmail, @Subject, @ReceivedDateTimeUtc, @EmailConfigId, @ProcessingStatus, @BypassReason, @ErrorMessage, GETUTCDATE())";
+            
+            using var cmd = CreateCommand();
+            cmd.CommandText = sql;
+            cmd.Parameters.AddWithValue("@MessageId", (object?)msg.Id ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@InternetMessageId", (object?)msg.InternetMessageId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@FromEmail", (object?)fromEmail ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@Subject", (object?)msg.Subject ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", (object?)msg.ReceivedDateTime?.UtcDateTime ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@EmailConfigId", (object?)emailConfigId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ProcessingStatus", status);
+            cmd.Parameters.AddWithValue("@BypassReason", (object?)bypassReason ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@ErrorMessage", (object?)errorMessage ?? DBNull.Value);
+            
+            await cmd.ExecuteNonQueryAsync();
+        }
+        catch (Exception ex)
+        {
+            // Don't fail the entire email processing if audit insert fails
+            _logger?.LogWarning(ex, "Failed to insert EmailAudit record for message {MessageId}", msg?.Id);
+        }
+    }
+
+    /// <summary>
+    /// Check if email has already been audited (to prevent double audit)
+    /// </summary>
+    public bool EmailAuditExists(string? internetMessageId)
+    {
+        if (string.IsNullOrEmpty(internetMessageId)) return false;
+
+        using var cmd = CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM dbo.EmailAudit WHERE InternetMessageId = @InternetMessageId";
+        cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
     public void Dispose()
     {
         _conn?.Dispose();
