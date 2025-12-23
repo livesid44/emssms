@@ -54,14 +54,12 @@ public class GraphHelper
         // Use config-specific key for metadata tracking
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
-        // ALWAYS fetch from today's midnight to ensure no gaps
-        // Convert today midnight IST to UTC
-        var istNow = ConvertToIST(DateTime.UtcNow);
-        var todayMidnightIst = istNow.Date;
-        var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
-        DateTime filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
+        // ALWAYS fetch from today's midnight UTC to ensure no gaps
+        // Get current UTC time and set to midnight (00:00:00)
+        var nowUtcForDate = DateTime.UtcNow;
+        DateTime filterFromUtc = new DateTime(nowUtcForDate.Year, nowUtcForDate.Month, nowUtcForDate.Day, 0, 0, 0, DateTimeKind.Utc);
         
-        _logger.LogInformation("Fetching from today midnight IST (UTC: {MidnightUtc}) to ensure no gaps", 
+        _logger.LogInformation("Fetching from today midnight UTC ({MidnightUtc}) to ensure no gaps", 
             filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
 
         var nowUtc = DateTime.UtcNow;
@@ -89,7 +87,7 @@ public class GraphHelper
         try
         {
             // IMPORTANT: Query INBOX folder only, not all messages
-            // Filter from today's midnight IST (converted to UTC) - duplicates handled by MessageId check in DB
+            // Filter from today's midnight UTC - duplicates handled by triple-key check in DB
             // Graph API requires format: yyyy-MM-ddTHH:mm:ssZ
             var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")}";
             _logger.LogInformation("Graph API filter: {Filter}", filterValue);
