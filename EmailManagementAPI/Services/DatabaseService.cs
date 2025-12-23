@@ -2090,6 +2090,25 @@ namespace EmailManagementAPI.Services
                     i.EmailConfigId,
                     ec.EmailId as EmailConfigName,
                     i.Status,
+                    i.Email as CustomerEmail,
+                    i.Name as CustomerName,
+                    i.Subject as MailSubject,
+                    (
+                        SELECT TOP 1 d.Name 
+                        FROM dbo.InteractionLogs il
+                        INNER JOIN dbo.Dispositions d ON CAST(il.NewValue AS INT) = d.Id
+                        WHERE il.InteractionId = i.Id 
+                          AND il.Action = 'Disposition Changed'
+                        ORDER BY il.PerformedAt DESC
+                    ) as Disposition,
+                    (
+                        SELECT TOP 1 sd.Name 
+                        FROM dbo.InteractionLogs il
+                        INNER JOIN dbo.SubDispositions sd ON CAST(il.NewValue AS INT) = sd.Id
+                        WHERE il.InteractionId = i.Id 
+                          AND il.Action = 'Sub-Disposition Changed'
+                        ORDER BY il.PerformedAt DESC
+                    ) as SubDisposition,
                     i.CreatedAt,
                     CASE 
                         WHEN i.Status IN ('Resolved', 'Closed') AND i.AssignedAt IS NULL THEN i.ResolvedAt
@@ -2107,9 +2126,9 @@ namespace EmailManagementAPI.Services
             using var reader = await cmd.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
-                var createdAt = reader.GetDateTime(4);
-                var assignedAt = reader.IsDBNull(5) ? (DateTime?)null : reader.GetDateTime(5);
-                var resolvedAt = reader.IsDBNull(6) ? (DateTime?)null : reader.GetDateTime(6);
+                var createdAt = reader.GetDateTime(9);
+                var assignedAt = reader.IsDBNull(10) ? (DateTime?)null : reader.GetDateTime(10);
+                var resolvedAt = reader.IsDBNull(11) ? (DateTime?)null : reader.GetDateTime(11);
 
                 // Convert all dates from UTC to IST (UTC +5:30)
                 // Database stores in UTC, we need to convert to IST for display
@@ -2124,11 +2143,16 @@ namespace EmailManagementAPI.Services
                     EmailConfigId = reader.IsDBNull(1) ? (int?)null : reader.GetInt32(1),
                     EmailConfigName = reader.IsDBNull(2) ? null : reader.GetString(2),
                     Status = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    CustomerEmail = reader.IsDBNull(4) ? null : reader.GetString(4),
+                    CustomerName = reader.IsDBNull(5) ? null : reader.GetString(5),
+                    MailSubject = reader.IsDBNull(6) ? null : reader.GetString(6),
+                    Disposition = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    SubDisposition = reader.IsDBNull(8) ? null : reader.GetString(8),
                     CreatedAt = createdAtIst,
                     AssignedAt = assignedAtIst,
                     ResolvedAt = resolvedAtIst,
-                    ResolvedByAgentUsername = reader.IsDBNull(7) ? null : reader.GetString(7),
-                    ResolvedByAgentName = reader.IsDBNull(8) ? null : reader.GetString(8)
+                    ResolvedByAgentUsername = reader.IsDBNull(12) ? null : reader.GetString(12),
+                    ResolvedByAgentName = reader.IsDBNull(13) ? null : reader.GetString(13)
                 });
             }
 
