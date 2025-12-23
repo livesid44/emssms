@@ -54,37 +54,15 @@ public class GraphHelper
         // Use config-specific key for metadata tracking
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
-        // Get last run time from database checkpoint
-        var lastRunStr = _db.GetMetadata(metadataKey);
-        DateTime filterFromUtc;
+        // ALWAYS fetch from today's midnight to ensure no gaps
+        // Convert today midnight IST to UTC
+        var istNow = ConvertToIST(DateTime.UtcNow);
+        var todayMidnightIst = istNow.Date;
+        var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
+        DateTime filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
         
-        if (!string.IsNullOrEmpty(lastRunStr))
-        {
-            // Use checkpoint from database
-            if (DateTime.TryParse(lastRunStr, null, System.Globalization.DateTimeStyles.RoundtripKind, out var parsedCheckpoint))
-            {
-                filterFromUtc = DateTime.SpecifyKind(parsedCheckpoint.ToUniversalTime(), DateTimeKind.Utc);
-                _logger.LogInformation("Using checkpoint from database: {Checkpoint}", lastRunStr);
-            }
-            else
-            {
-                // Fallback to today midnight IST if parsing fails
-                var istNow = ConvertToIST(DateTime.UtcNow);
-                var todayMidnightIst = istNow.Date;
-                var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
-                filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
-                _logger.LogWarning("Failed to parse checkpoint '{Checkpoint}', using today midnight IST", lastRunStr);
-            }
-        }
-        else
-        {
-            // No checkpoint found - use today's midnight IST as default
-            var istNow = ConvertToIST(DateTime.UtcNow);
-            var todayMidnightIst = istNow.Date;
-            var todayMidnightUtc = todayMidnightIst.AddHours(-5).AddMinutes(-30);
-            filterFromUtc = DateTime.SpecifyKind(todayMidnightUtc, DateTimeKind.Utc);
-            _logger.LogInformation("No checkpoint found, using today midnight IST as starting point");
-        }
+        _logger.LogInformation("Fetching from today midnight IST (UTC: {MidnightUtc}) to ensure no gaps", 
+            filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
 
         var nowUtc = DateTime.UtcNow;
         

@@ -289,13 +289,19 @@ END
     /// </summary>
     public bool InsertEmailDump(EmailDump email)
     {
-        // Idempotent insert: only insert if a row with same MessageId does not exist.
+        // Enhanced duplicate detection: check InternetMessageId + FromEmailId + ReceivedDateTimeUtc
+        // Only insert if no row exists with all three matching (prevents duplicates on every run)
         var sql = @"
 INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
     Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson, EmailConfigId)
 SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
     @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId
-WHERE NOT EXISTS (SELECT 1 FROM dbo.EmailDump WHERE MessageId = @MessageId);
+WHERE NOT EXISTS (
+    SELECT 1 FROM dbo.EmailDump 
+    WHERE InternetMessageId = @InternetMessageId 
+      AND FromEmailId = @FromEmailId 
+      AND ReceivedDateTimeUtc = @ReceivedDateTimeUtc
+);
 SELECT @@ROWCOUNT;
 ";
         using var tran = _conn.BeginTransaction();
@@ -564,6 +570,27 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         using var cmd = CreateCommand();
         cmd.CommandText = "SELECT COUNT(1) FROM dbo.EmailDump WHERE InternetMessageId = @InternetMessageId";
         cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        var count = (int)cmd.ExecuteScalar();
+        return count > 0;
+    }
+
+    /// <summary>
+    /// Enhanced duplicate check: InternetMessageId + FromEmailId + ReceivedDateTimeUtc
+    /// All three must match to be considered a duplicate
+    /// </summary>
+    public bool EmailExistsByTripleKey(string internetMessageId, string fromEmailId, DateTime receivedDateTimeUtc)
+    {
+        if (string.IsNullOrEmpty(internetMessageId)) return false;
+        
+        using var cmd = CreateCommand();
+        cmd.CommandText = @"
+SELECT COUNT(1) FROM dbo.EmailDump 
+WHERE InternetMessageId = @InternetMessageId 
+  AND FromEmailId = @FromEmailId 
+  AND ReceivedDateTimeUtc = @ReceivedDateTimeUtc";
+        cmd.Parameters.AddWithValue("@InternetMessageId", internetMessageId);
+        cmd.Parameters.AddWithValue("@FromEmailId", (object)fromEmailId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@ReceivedDateTimeUtc", receivedDateTimeUtc);
         var count = (int)cmd.ExecuteScalar();
         return count > 0;
     }
