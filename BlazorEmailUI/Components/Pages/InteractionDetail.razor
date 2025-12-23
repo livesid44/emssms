@@ -64,7 +64,7 @@ else if (interaction != null)
                 </div>
                 <div class="col-md-2 mb-2">
                     <label class="text-muted small">Created</label>
-                    <div>@interaction.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</div>
+                    <div>@(TimeZoneInfo.ConvertTimeFromUtc(interaction.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("MMM dd, yyyy HH:mm"))</div>
                 </div>
             </div>
             <div class="row mt-2">
@@ -114,7 +114,7 @@ else if (interaction != null)
                                     </td>
                                     <td>@email.FromEmailId</td>
                                     <td>@email.Subject</td>
-                                    <td>@email.CreatedAt.ToLocalTime().ToString("MMM dd, HH:mm")</td>
+                                    <td>@(TimeZoneInfo.ConvertTimeFromUtc(email.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("MMM dd, HH:mm"))</td>
                                     <td class="text-center">
                                         <button class="btn btn-sm btn-outline-primary me-1" title="View Email" 
                                                 @onclick="() => ViewEmail(email)">
@@ -250,7 +250,7 @@ else if (interaction != null)
                             @foreach (var action in actionHistory)
                             {
                                 <tr>
-                                    <td>@action.ActionDateTime.ToLocalTime().ToString("MMM dd, HH:mm")</td>
+                                    <td>@(TimeZoneInfo.ConvertTimeFromUtc(action.ActionDateTime, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("MMM dd, HH:mm"))</td>
                                     <td><span class="badge bg-info">@action.ActionType</span></td>
                                     <td>@(action.DispositionName ?? "-")</td>
                                     <td>@(action.SubDispositionName ?? "-")</td>
@@ -288,7 +288,7 @@ else
                     <div class="mb-3">
                         <strong>From:</strong> @selectedEmail.FromEmailId<br/>
                         <strong>To:</strong> @selectedEmail.ToEmailId<br/>
-                        <strong>Date:</strong> @selectedEmail.CreatedAt.ToLocalTime().ToString("MMMM dd, yyyy HH:mm:ss")<br/>
+                        <strong>Date:</strong> @(TimeZoneInfo.ConvertTimeFromUtc(selectedEmail.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("MMMM dd, yyyy HH:mm:ss"))<br/>
                         <strong>Subject:</strong> @selectedEmail.Subject
                     </div>
                     <hr/>
@@ -683,7 +683,7 @@ else
             var originalBody = !string.IsNullOrEmpty(lastEmail.BodyHtml) ? lastEmail.BodyHtml : $"<pre>{System.Web.HttpUtility.HtmlEncode(lastEmail.BodyPlainText)}</pre>";
             replyBody = $"<br/><br/><p><strong>--- Original Message ---</strong></p>" +
                        $"<p>From: {System.Web.HttpUtility.HtmlEncode(lastEmail.FromEmailId)}<br/>" +
-                       $"Date: {lastEmail.CreatedAt.ToLocalTime():MMMM dd, yyyy HH:mm}</p>" +
+                       $"Date: {TimeZoneInfo.ConvertTimeFromUtc(lastEmail.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")):MMMM dd, yyyy HH:mm}</p>" +
                        $"<hr/>{originalBody}";
         }
         selectedTemplateId = 0;

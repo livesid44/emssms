@@ -190,7 +190,7 @@
                                     }
                                 </td>
                                 <td><span class="badge bg-info">@ticket.EmailCount</span></td>
-                                <td>@ticket.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                                <td>@(TimeZoneInfo.ConvertTimeFromUtc(ticket.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("yyyy-MM-dd"))</td>
                                 <td>
                                     <div class="btn-group btn-group-sm">
                                         <button class="btn btn-outline-primary" @onclick="() => ViewInteraction(ticket.Id)" title="View">
