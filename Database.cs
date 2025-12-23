@@ -714,8 +714,8 @@ VALUES (@Id, @TicketId, @Name, @EmailId, 'Open', @Subject, @EmailConfigId, @Crea
             }
 
             var sql = @"
-INSERT INTO dbo.EmailAudit (Id, MessageId, InternetMessageId, FromEmail, Subject, ReceivedDateTimeUtc, EmailConfigId, ProcessingStatus, BypassReason, ErrorMessage, AuditedAt)
-VALUES (NEWID(), @MessageId, @InternetMessageId, @FromEmail, @Subject, @ReceivedDateTimeUtc, @EmailConfigId, @ProcessingStatus, @BypassReason, @ErrorMessage, GETUTCDATE())";
+INSERT INTO dbo.EmailAudit (MessageId, InternetMessageId, FromEmail, Subject, ReceivedDateTimeUtc, EmailConfigId, ProcessingStatus, BypassReason, ErrorMessage)
+VALUES (@MessageId, @InternetMessageId, @FromEmail, @Subject, @ReceivedDateTimeUtc, @EmailConfigId, @ProcessingStatus, @BypassReason, @ErrorMessage)";
             
             using var cmd = CreateCommand();
             cmd.CommandText = sql;
