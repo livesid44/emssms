@@ -71,7 +71,7 @@ BEGIN
         [Id] INT IDENTITY(1,1) PRIMARY KEY,
         [UserId] INT NOT NULL,
         [EmailConfigId] INT NOT NULL,
-        [CreatedAt] DATETIME NOT NULL DEFAULT GETDATE(),
+        [CreatedAt] DATETIME NOT NULL DEFAULT GETUTCDATE(),
         CONSTRAINT [FK_UserEmailAccess_Users] FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE CASCADE,
         CONSTRAINT [FK_UserEmailAccess_EmailConfig] FOREIGN KEY ([EmailConfigId]) REFERENCES [dbo].[EmailConfiguration]([Id]) ON DELETE CASCADE,
         CONSTRAINT [UQ_UserEmailAccess] UNIQUE ([UserId], [EmailConfigId])
@@ -160,7 +160,7 @@ BEGIN
         [Description] NVARCHAR(500) NULL,
         [IsActive] BIT NOT NULL DEFAULT 1,
         [DisplayOrder] INT NOT NULL DEFAULT 0,
-        [CreatedAt] DATETIME NOT NULL DEFAULT GETDATE(),
+        [CreatedAt] DATETIME NOT NULL DEFAULT GETUTCDATE(),
         [CreatedBy] NVARCHAR(100) NULL,
         [UpdatedAt] DATETIME NULL,
         [UpdatedBy] NVARCHAR(100) NULL
@@ -193,7 +193,7 @@ BEGIN
         [Description] NVARCHAR(500) NULL,
         [IsActive] BIT NOT NULL DEFAULT 1,
         [DisplayOrder] INT NOT NULL DEFAULT 0,
-        [CreatedAt] DATETIME NOT NULL DEFAULT GETDATE(),
+        [CreatedAt] DATETIME NOT NULL DEFAULT GETUTCDATE(),
         [CreatedBy] NVARCHAR(100) NULL,
         [UpdatedAt] DATETIME NULL,
         [UpdatedBy] NVARCHAR(100) NULL,
@@ -230,7 +230,7 @@ BEGIN
         [SubDispositionId] INT NULL,
         [Remarks] NVARCHAR(MAX) NULL,
         [PerformedBy] NVARCHAR(100) NULL,
-        [PerformedAt] DATETIME NOT NULL DEFAULT GETDATE(),
+        [PerformedAt] DATETIME NOT NULL DEFAULT GETUTCDATE(),
         CONSTRAINT [FK_Actions_Interactions] FOREIGN KEY ([InteractionId]) REFERENCES [dbo].[Interactions]([Id]) ON DELETE CASCADE,
         CONSTRAINT [FK_Actions_Dispositions] FOREIGN KEY ([DispositionId]) REFERENCES [dbo].[Dispositions]([Id]),
         CONSTRAINT [FK_Actions_SubDispositions] FOREIGN KEY ([SubDispositionId]) REFERENCES [dbo].[SubDispositions]([Id])
@@ -252,7 +252,7 @@ BEGIN
         [Id] INT IDENTITY(1,1) PRIMARY KEY,
         [Key] NVARCHAR(100) NOT NULL,
         [Value] NVARCHAR(MAX) NULL,
-        [UpdatedAt] DATETIME NOT NULL DEFAULT GETDATE(),
+        [UpdatedAt] DATETIME NOT NULL DEFAULT GETUTCDATE(),
         CONSTRAINT [UQ_Metadata_Key] UNIQUE ([Key])
     )
 END

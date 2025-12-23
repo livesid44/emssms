@@ -40,7 +40,7 @@ BEGIN
         [FullName] NVARCHAR(200) NULL,
         [Role] NVARCHAR(50) NOT NULL CONSTRAINT [DF_Users_Role] DEFAULT ('Agent'),
         [IsActive] BIT NOT NULL CONSTRAINT [DF_Users_IsActive] DEFAULT (1),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Users_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Users_CreatedAt] DEFAULT (GETUTCDATE()),
         [UpdatedAt] DATETIME NULL,
         CONSTRAINT [PK_Users] PRIMARY KEY CLUSTERED ([Id] ASC)
     )
@@ -96,7 +96,7 @@ BEGIN
         [EmailId] NVARCHAR(255) NULL,
         [MailboxUserPrincipalName] NVARCHAR(255) NULL,
         [IsActive] BIT NOT NULL CONSTRAINT [DF_EmailConfig_IsActive] DEFAULT (1),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_EmailConfig_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_EmailConfig_CreatedAt] DEFAULT (GETUTCDATE()),
         [UpdatedAt] DATETIME NULL,
         CONSTRAINT [PK_EmailConfiguration] PRIMARY KEY CLUSTERED ([Id] ASC)
     )
@@ -124,7 +124,7 @@ BEGIN
         [Id] INT IDENTITY(1,1) NOT NULL,
         [UserId] INT NOT NULL,
         [EmailConfigId] INT NOT NULL,
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_UserEmailAccess_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_UserEmailAccess_CreatedAt] DEFAULT (GETUTCDATE()),
         CONSTRAINT [PK_UserEmailAccess] PRIMARY KEY CLUSTERED ([Id] ASC),
         CONSTRAINT [FK_UserEmailAccess_Users] FOREIGN KEY ([UserId]) REFERENCES [dbo].[Users]([Id]) ON DELETE CASCADE,
         CONSTRAINT [FK_UserEmailAccess_EmailConfig] FOREIGN KEY ([EmailConfigId]) REFERENCES [dbo].[EmailConfiguration]([Id]) ON DELETE CASCADE,
@@ -158,7 +158,7 @@ BEGIN
         [Subject] NVARCHAR(500) NULL,
         [Status] NVARCHAR(50) NOT NULL CONSTRAINT [DF_Interactions_Status] DEFAULT ('Open'),
         [AssignedTo] INT NULL,
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Interactions_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Interactions_CreatedAt] DEFAULT (GETUTCDATE()),
         [UpdatedAt] DATETIME NULL,
         [AssignedAt] DATETIME NULL,
         [ResolvedAt] DATETIME NULL,
@@ -258,7 +258,7 @@ BEGIN
         [Direction] NVARCHAR(20) NULL CONSTRAINT [DF_EmailDump_Direction] DEFAULT ('Incoming'),
         [InteractionId] INT NULL,
         [IsPendingSend] BIT NULL CONSTRAINT [DF_EmailDump_IsPendingSend] DEFAULT (0),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_EmailDump_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_EmailDump_CreatedAt] DEFAULT (GETUTCDATE()),
         CONSTRAINT [PK_EmailDump] PRIMARY KEY CLUSTERED ([Id] ASC)
     )
     PRINT '  Created EmailDump table'
@@ -330,7 +330,7 @@ BEGIN
         [FilePath] NVARCHAR(1000) NOT NULL,
         [ContentType] NVARCHAR(200) NULL,
         [FileSize] BIGINT NULL,
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Attachments_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Attachments_CreatedAt] DEFAULT (GETUTCDATE()),
         CONSTRAINT [PK_Attachments] PRIMARY KEY CLUSTERED ([Id] ASC),
         CONSTRAINT [FK_Attachments_EmailDump] FOREIGN KEY ([EmailDumpId]) REFERENCES [dbo].[EmailDump]([Id]) ON DELETE CASCADE
     )
@@ -359,7 +359,7 @@ BEGIN
         [Name] NVARCHAR(100) NOT NULL,
         [Description] NVARCHAR(500) NULL,
         [IsActive] BIT NOT NULL CONSTRAINT [DF_Dispositions_IsActive] DEFAULT (1),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Dispositions_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Dispositions_CreatedAt] DEFAULT (GETUTCDATE()),
         [CreatedBy] NVARCHAR(100) NULL,
         [UpdatedAt] DATETIME NULL,
         [UpdatedBy] NVARCHAR(100) NULL,
@@ -400,7 +400,7 @@ BEGIN
         [Name] NVARCHAR(100) NOT NULL,
         [Description] NVARCHAR(500) NULL,
         [IsActive] BIT NOT NULL CONSTRAINT [DF_SubDispositions_IsActive] DEFAULT (1),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_SubDispositions_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_SubDispositions_CreatedAt] DEFAULT (GETUTCDATE()),
         [CreatedBy] NVARCHAR(100) NULL,
         [UpdatedAt] DATETIME NULL,
         [UpdatedBy] NVARCHAR(100) NULL,
@@ -446,7 +446,7 @@ BEGIN
         [SubDispositionId] INT NULL,
         [Remarks] NVARCHAR(MAX) NULL,
         [PerformedBy] NVARCHAR(100) NULL,
-        [PerformedAt] DATETIME NOT NULL CONSTRAINT [DF_Actions_PerformedAt] DEFAULT (GETDATE()),
+        [PerformedAt] DATETIME NOT NULL CONSTRAINT [DF_Actions_PerformedAt] DEFAULT (GETUTCDATE()),
         CONSTRAINT [PK_Actions] PRIMARY KEY CLUSTERED ([Id] ASC),
         CONSTRAINT [FK_Actions_Interactions] FOREIGN KEY ([InteractionId]) REFERENCES [dbo].[Interactions]([Id]) ON DELETE CASCADE,
         CONSTRAINT [FK_Actions_Dispositions] FOREIGN KEY ([DispositionId]) REFERENCES [dbo].[Dispositions]([Id]),
@@ -476,7 +476,7 @@ BEGIN
         [Id] INT IDENTITY(1,1) NOT NULL,
         [Key] NVARCHAR(100) NOT NULL,
         [Value] NVARCHAR(MAX) NULL,
-        [UpdatedAt] DATETIME NOT NULL CONSTRAINT [DF_Metadata_UpdatedAt] DEFAULT (GETDATE()),
+        [UpdatedAt] DATETIME NOT NULL CONSTRAINT [DF_Metadata_UpdatedAt] DEFAULT (GETUTCDATE()),
         CONSTRAINT [PK_Metadata] PRIMARY KEY CLUSTERED ([Id] ASC),
         CONSTRAINT [UQ_Metadata_Key] UNIQUE ([Key])
     )
@@ -498,7 +498,7 @@ BEGIN
         [Title] NVARCHAR(200) NOT NULL,
         [HtmlContent] NVARCHAR(MAX) NOT NULL,
         [IsActive] BIT NOT NULL CONSTRAINT [DF_Templates_IsActive] DEFAULT (1),
-        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Templates_CreatedAt] DEFAULT (GETDATE()),
+        [CreatedAt] DATETIME NOT NULL CONSTRAINT [DF_Templates_CreatedAt] DEFAULT (GETUTCDATE()),
         [CreatedBy] INT NULL,
         [UpdatedAt] DATETIME NULL,
         [UpdatedBy] INT NULL,
@@ -540,7 +540,7 @@ BEGIN
         [OldValue] NVARCHAR(500) NULL,
         [NewValue] NVARCHAR(500) NULL,
         [PerformedBy] INT NULL,
-        [PerformedAt] DATETIME NOT NULL CONSTRAINT [DF_InteractionLogs_PerformedAt] DEFAULT (GETDATE()),
+        [PerformedAt] DATETIME NOT NULL CONSTRAINT [DF_InteractionLogs_PerformedAt] DEFAULT (GETUTCDATE()),
         [Remarks] NVARCHAR(500) NULL,
         CONSTRAINT [PK_InteractionLogs] PRIMARY KEY CLUSTERED ([Id] ASC)
     )
@@ -678,24 +678,24 @@ AS
 BEGIN
     SET NOCOUNT ON;
     
-    IF @StartDate IS NULL SET @StartDate = DATEADD(DAY, -30, GETDATE())
-    IF @EndDate IS NULL SET @EndDate = GETDATE()
+    IF @StartDate IS NULL SET @StartDate = DATEADD(DAY, -30, GETUTCDATE())
+    IF @EndDate IS NULL SET @EndDate = GETUTCDATE()
     
     -- Summary by ageing bucket
     SELECT 
         CASE 
-            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETDATE())) <= 24 THEN 'Green (< 24h)'
-            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETDATE())) <= 48 THEN 'Yellow (24-48h)'
+            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETUTCDATE())) <= 24 THEN 'Green (< 24h)'
+            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETUTCDATE())) <= 48 THEN 'Yellow (24-48h)'
             ELSE 'Red (> 48h)'
         END AS AgeingBucket,
         COUNT(*) AS TicketCount,
-        AVG(DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETDATE()))) AS AvgHoursToAssign
+        AVG(DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETUTCDATE()))) AS AvgHoursToAssign
     FROM Interactions
     WHERE CreatedAt BETWEEN @StartDate AND @EndDate
     GROUP BY 
         CASE 
-            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETDATE())) <= 24 THEN 'Green (< 24h)'
-            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETDATE())) <= 48 THEN 'Yellow (24-48h)'
+            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETUTCDATE())) <= 24 THEN 'Green (< 24h)'
+            WHEN DATEDIFF(HOUR, CreatedAt, ISNULL(AssignedAt, GETUTCDATE())) <= 48 THEN 'Yellow (24-48h)'
             ELSE 'Red (> 48h)'
         END
     ORDER BY 
@@ -730,7 +730,7 @@ BEGIN
         COUNT(i.Id) AS TotalAssigned,
         SUM(CASE WHEN i.Status = 'Resolved' THEN 1 ELSE 0 END) AS Resolved,
         SUM(CASE WHEN i.Status = 'Open' THEN 1 ELSE 0 END) AS OpenTickets,
-        AVG(DATEDIFF(HOUR, i.CreatedAt, ISNULL(i.ResolvedAt, GETDATE()))) AS AvgResolutionHours
+        AVG(DATEDIFF(HOUR, i.CreatedAt, ISNULL(i.ResolvedAt, GETUTCDATE()))) AS AvgResolutionHours
     FROM Users u
     LEFT JOIN Interactions i ON u.Id = i.AssignedTo AND i.CreatedAt BETWEEN @StartDate AND @EndDate
     WHERE u.Role = 'Agent' AND u.IsActive = 1

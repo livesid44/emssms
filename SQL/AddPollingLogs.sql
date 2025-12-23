@@ -15,7 +15,7 @@ BEGIN
         [InteractionsCreated] INT NOT NULL DEFAULT 0,
         [Status] NVARCHAR(50) NOT NULL DEFAULT 'Completed',
         [ErrorMessage] NVARCHAR(MAX) NULL,
-        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT GETDATE()
+        [CreatedAt] DATETIME2(7) NOT NULL DEFAULT GETUTCDATE()
     );
     
     -- Index for querying by EmailConfigId

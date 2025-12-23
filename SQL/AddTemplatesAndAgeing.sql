@@ -16,7 +16,7 @@ BEGIN
         Title NVARCHAR(200) NOT NULL,
         HtmlContent NVARCHAR(MAX) NOT NULL,
         IsActive BIT NOT NULL DEFAULT 1,
-        CreatedAt DATETIME NOT NULL DEFAULT GETDATE(),
+        CreatedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
         CreatedBy INT NULL,
         UpdatedAt DATETIME NULL,
         UpdatedBy INT NULL
@@ -70,7 +70,7 @@ BEGIN
         OldValue NVARCHAR(500) NULL,
         NewValue NVARCHAR(500) NULL,
         PerformedBy INT NULL,
-        PerformedAt DATETIME NOT NULL DEFAULT GETDATE(),
+        PerformedAt DATETIME NOT NULL DEFAULT GETUTCDATE(),
         Remarks NVARCHAR(500) NULL
     );
     
@@ -126,10 +126,10 @@ IF NOT EXISTS (SELECT * FROM Templates WHERE Title = 'Acknowledgment')
 BEGIN
     INSERT INTO Templates (Title, HtmlContent, IsActive, CreatedAt)
     VALUES 
-    ('Acknowledgment', '<p>Dear Customer,</p><p>Thank you for reaching out to us. We have received your query and our team is looking into it. We will get back to you within 24-48 hours.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETDATE()),
-    ('Resolution', '<p>Dear Customer,</p><p>We are pleased to inform you that your query has been resolved. Please find the details below:</p><p>[Add resolution details here]</p><p>If you have any further questions, please feel free to contact us.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETDATE()),
-    ('Follow Up', '<p>Dear Customer,</p><p>We are following up on your previous query. Could you please provide the following additional information:</p><ul><li>[Information needed]</li></ul><p>This will help us resolve your issue faster.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETDATE()),
-    ('Escalation Notice', '<p>Dear Customer,</p><p>Your query has been escalated to our senior team for further review. We understand the importance of your concern and are working diligently to resolve it.</p><p>You will receive an update within 24 hours.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETDATE());
+    ('Acknowledgment', '<p>Dear Customer,</p><p>Thank you for reaching out to us. We have received your query and our team is looking into it. We will get back to you within 24-48 hours.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETUTCDATE()),
+    ('Resolution', '<p>Dear Customer,</p><p>We are pleased to inform you that your query has been resolved. Please find the details below:</p><p>[Add resolution details here]</p><p>If you have any further questions, please feel free to contact us.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETUTCDATE()),
+    ('Follow Up', '<p>Dear Customer,</p><p>We are following up on your previous query. Could you please provide the following additional information:</p><ul><li>[Information needed]</li></ul><p>This will help us resolve your issue faster.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETUTCDATE()),
+    ('Escalation Notice', '<p>Dear Customer,</p><p>Your query has been escalated to our senior team for further review. We understand the importance of your concern and are working diligently to resolve it.</p><p>You will receive an update within 24 hours.</p><p>Best Regards,<br>Bank of Baroda Support Team</p>', 1, GETUTCDATE());
     
     PRINT 'Inserted sample templates';
 END
