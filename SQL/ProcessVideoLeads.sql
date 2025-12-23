@@ -9,7 +9,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @EmailId INT;
+    DECLARE @EmailId NVARCHAR(50);
     DECLARE @InteractionId INT;
     DECLARE @HtmlContent NVARCHAR(MAX);
     DECLARE @MobileNumber NVARCHAR(20);
@@ -24,7 +24,7 @@ BEGIN
     BEGIN
         CREATE TABLE dbo.VideoLeads (
             Id INT IDENTITY(1,1) PRIMARY KEY,
-            EmailDumpId INT NOT NULL,
+            EmailDumpId NVARCHAR(50) NOT NULL,
             InteractionId INT NULL,
             MobileNumber NVARCHAR(20) NULL,
             ProductName NVARCHAR(200) NULL,
