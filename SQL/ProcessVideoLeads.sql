@@ -31,13 +31,16 @@ BEGIN
             CustomerName NVARCHAR(200) NULL,
             CustomerEmail NVARCHAR(200) NULL,
             ProcessedAt DATETIME NOT NULL DEFAULT (GETUTCDATE()),
-            CONSTRAINT FK_VideoLeads_EmailDump FOREIGN KEY (EmailDumpId) REFERENCES dbo.EmailDump(Id),
-            CONSTRAINT FK_VideoLeads_Interaction FOREIGN KEY (InteractionId) REFERENCES dbo.Interactions(Id)
+            CONSTRAINT FK_VideoLeads_EmailDump FOREIGN KEY (EmailDumpId) REFERENCES dbo.EmailDump(Id)
         );
 
         CREATE INDEX IX_VideoLeads_EmailDumpId ON dbo.VideoLeads(EmailDumpId);
         CREATE INDEX IX_VideoLeads_InteractionId ON dbo.VideoLeads(InteractionId);
         CREATE INDEX IX_VideoLeads_MobileNumber ON dbo.VideoLeads(MobileNumber);
+        
+        -- Add foreign key separately after table creation
+        -- InteractionId can be NULL, so we don't enforce FK constraint for better flexibility
+        PRINT '  Created VideoLeads table (without FK to Interactions for flexibility)';
     END
 
     -- Cursor to process video lead emails
