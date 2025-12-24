@@ -141,23 +141,11 @@ public class GraphHelper
                         continue;
                     }
 
-                    // NO LOCAL DATE FILTER - Let all emails from midnight today through
-                    // Duplicates are handled by InternetMessageId check in the database
+                    // NO DUPLICATE DETECTION - Checkpoint-based fetching prevents re-processing
+                    // Graph API is queried from checkpoint onwards, so no email is fetched twice
 
                     try
                     {
-                        // Check for duplicate using InternetMessageId BEFORE creating the EmailDump record
-                        if (!string.IsNullOrEmpty(msg.InternetMessageId))
-                        {
-                            if (_db.EmailExistsByInternetMessageId(msg.InternetMessageId))
-                            {
-                                _logger.LogDebug("Skipping duplicate email: {Subject}", msg.Subject);
-                                await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, null);
-                                totalSkippedDuplicate++;
-                                continue; // Skip everything including attachments for duplicates
-                            }
-                        }
-                        
                         string rawJson = SerializeMessage(msg);
                         var conversationId = msg.ConversationId ?? "";
 
@@ -184,19 +172,11 @@ public class GraphHelper
                             EmailConfigId = configId > 0 ? configId : null // Set EmailConfigId from the config that fetched this email
                         };
 
-                        // Insert the email into database first
-                        bool wasInserted = _db.InsertEmailDump(emailDump);
+                        // Insert the email into database - no duplicate checking
+                        // Checkpoint-based fetching ensures we don't re-fetch same emails
+                        _db.InsertEmailDump(emailDump);
                         
-                        // If email was not inserted (duplicate by MessageId), skip all further processing
-                        if (!wasInserted)
-                        {
-                            _logger.LogDebug("Skipping duplicate email (by MessageId): {Subject}", emailDump.Subject);
-                            await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, null);
-                            totalSkippedDuplicate++;
-                            continue; // Skip interaction creation and attachments
-                        }
-                        
-                        // Email was successfully inserted - audit it
+                        // Audit the inserted email
                         await _db.InsertEmailAuditAsync(msg, configId, "Inserted", null, null);
                         
                         totalInserted++;

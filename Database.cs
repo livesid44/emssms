@@ -285,18 +285,15 @@ END
     }
 
     /// <summary>
-    /// Insert an email into EmailDump table. Returns true if the row was inserted, false if it already existed (duplicate).
+    /// Insert an email into EmailDump table. No duplicate checking - checkpoint-based fetching prevents re-processing.
     /// </summary>
-    public bool InsertEmailDump(EmailDump email)
+    public void InsertEmailDump(EmailDump email)
     {
-        // Enhanced duplicate detection: check InternetMessageId + FromEmailId + ReceivedDateTimeUtc
-        // Only insert if no row exists with all three matching (prevents duplicates on every run)
         var sql = @"
 INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
     Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson, EmailConfigId)
 VALUES (@Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
     @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId);
-SELECT @@ROWCOUNT;
 ";
         using var tran = _conn.BeginTransaction();
         using var cmd = CreateCommand();
@@ -323,19 +320,10 @@ SELECT @@ROWCOUNT;
         cmd.Parameters.AddWithValue("@RawJson", (object)email.RawJson ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@EmailConfigId", (object?)email.EmailConfigId ?? DBNull.Value);
 
-        var rowsAffected = Convert.ToInt32(cmd.ExecuteScalar());
+        cmd.ExecuteNonQuery();
         tran.Commit();
-
-        if (rowsAffected > 0)
-        {
-            _logger?.LogDebug("InsertEmailDump: Inserted email MessageId={MessageId}", email.MessageId);
-            return true;
-        }
-        else
-        {
-            _logger?.LogDebug("InsertEmailDump: Skipped duplicate email MessageId={MessageId}", email.MessageId);
-            return false;
-        }
+        
+        _logger?.LogDebug("InsertEmailDump: Inserted email MessageId={MessageId}", email.MessageId);
     }
 
     public void InsertAttachment(Attachment attachment)
