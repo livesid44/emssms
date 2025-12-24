@@ -10,7 +10,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @EmailId NVARCHAR(50);
-    DECLARE @InteractionId INT;
+    DECLARE @InteractionId NVARCHAR(50);
     DECLARE @HtmlContent NVARCHAR(MAX);
     DECLARE @MobileNumber NVARCHAR(20);
     DECLARE @ProductName NVARCHAR(200);
@@ -25,7 +25,7 @@ BEGIN
         CREATE TABLE dbo.VideoLeads (
             Id INT IDENTITY(1,1) PRIMARY KEY,
             EmailDumpId NVARCHAR(50) NOT NULL,
-            InteractionId INT NULL,
+            InteractionId NVARCHAR(50) NULL,
             MobileNumber NVARCHAR(20) NULL,
             ProductName NVARCHAR(200) NULL,
             CustomerName NVARCHAR(200) NULL,
@@ -191,7 +191,7 @@ BEGIN
             SET @ErrorCount = @ErrorCount + 1;
             
             -- Log error (optional - could be written to a logging table)
-            PRINT 'Error processing EmailDumpId: ' + CAST(@EmailId AS NVARCHAR(10));
+            PRINT 'Error processing EmailDumpId: ' + ISNULL(@EmailId, 'NULL');
             PRINT 'Error Message: ' + ERROR_MESSAGE();
         END CATCH
 
