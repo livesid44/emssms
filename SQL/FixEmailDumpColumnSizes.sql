@@ -21,12 +21,13 @@ BEGIN
     
     -- Get all foreign key constraints referencing EmailDump.Id
     SELECT @sql = @sql + 
-        'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(parent_object_id)) + '.' + 
-        QUOTENAME(OBJECT_NAME(parent_object_id)) + 
-        ' DROP CONSTRAINT ' + QUOTENAME(name) + ';' + CHAR(13)
-    FROM sys.foreign_keys
-    WHERE referenced_object_id = OBJECT_ID('dbo.EmailDump')
-      AND COL_NAME(referenced_object_id, referenced_columns.column_id) = 'Id';
+        'ALTER TABLE ' + QUOTENAME(OBJECT_SCHEMA_NAME(fk.parent_object_id)) + '.' + 
+        QUOTENAME(OBJECT_NAME(fk.parent_object_id)) + 
+        ' DROP CONSTRAINT ' + QUOTENAME(fk.name) + ';' + CHAR(13)
+    FROM sys.foreign_keys fk
+    INNER JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
+    WHERE fk.referenced_object_id = OBJECT_ID('dbo.EmailDump')
+      AND COL_NAME(fk.referenced_object_id, fkc.referenced_column_id) = 'Id';
     
     IF LEN(@sql) > 0
     BEGIN
