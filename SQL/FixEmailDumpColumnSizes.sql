@@ -35,13 +35,17 @@ BEGIN
         EXEC sp_executesql @sql;
     END
     
-    -- Drop primary key constraint
-    IF EXISTS (SELECT * FROM sys.key_constraints 
-               WHERE parent_object_id = OBJECT_ID('dbo.EmailDump') 
-               AND type = 'PK')
+    -- Drop primary key constraint (dynamically get the constraint name)
+    DECLARE @pkName NVARCHAR(255);
+    SELECT @pkName = name 
+    FROM sys.key_constraints 
+    WHERE parent_object_id = OBJECT_ID('dbo.EmailDump') 
+      AND type = 'PK';
+    
+    IF @pkName IS NOT NULL
     BEGIN
-        PRINT 'Dropping primary key constraint...';
-        ALTER TABLE dbo.EmailDump DROP CONSTRAINT PK__EmailDum__3214EC072E1BDC42;
+        PRINT 'Dropping primary key constraint: ' + @pkName;
+        EXEC('ALTER TABLE dbo.EmailDump DROP CONSTRAINT ' + QUOTENAME(@pkName));
     END
     
     -- Alter column sizes
