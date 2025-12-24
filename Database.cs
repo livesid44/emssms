@@ -294,14 +294,8 @@ END
         var sql = @"
 INSERT INTO dbo.EmailDump (Id, MessageId, InternetMessageId, ConversationId, FromEmailId, ToEmailId, CcEmailId, BccEmailId, 
     Subject, BodyPlainText, BodyHtml, IsActive, Direction, CreatedAt, CreatedBy, SentDateTimeUtc, ReceivedDateTimeUtc, InteractionId, RawJson, EmailConfigId)
-SELECT @Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
-    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId
-WHERE NOT EXISTS (
-    SELECT 1 FROM dbo.EmailDump 
-    WHERE InternetMessageId = @InternetMessageId 
-      AND FromEmailId = @FromEmailId 
-      AND ReceivedDateTimeUtc = @ReceivedDateTimeUtc
-);
+VALUES (@Id, @MessageId, @InternetMessageId, @ConversationId, @FromEmailId, @ToEmailId, @CcEmailId, @BccEmailId,
+    @Subject, @BodyPlainText, @BodyHtml, @IsActive, @Direction, @CreatedAt, @CreatedBy, @SentDateTimeUtc, @ReceivedDateTimeUtc, @InteractionId, @RawJson, @EmailConfigId);
 SELECT @@ROWCOUNT;
 ";
         using var tran = _conn.BeginTransaction();
