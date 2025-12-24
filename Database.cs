@@ -563,6 +563,36 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         return null;
     }
 
+    /// <summary>
+    /// Get email checkpoint for a specific email configuration
+    /// Returns null if no checkpoint exists for this config
+    /// </summary>
+    public DateTime? GetEmailCheckpoint(int configId)
+    {
+        var key = $"email_checkpoint_config_{configId}";
+        var value = GetMetadata(key);
+        
+        if (string.IsNullOrEmpty(value)) return null;
+        
+        if (DateTime.TryParse(value, out DateTime checkpoint))
+        {
+            return DateTime.SpecifyKind(checkpoint, DateTimeKind.Utc);
+        }
+        
+        return null;
+    }
+
+    /// <summary>
+    /// Update email checkpoint for a specific email configuration
+    /// </summary>
+    public void UpdateEmailCheckpoint(int configId, DateTime checkpointUtc)
+    {
+        var key = $"email_checkpoint_config_{configId}";
+        var value = checkpointUtc.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        SetMetadata(key, value);
+        _logger?.LogDebug("Email checkpoint updated for config {ConfigId}: {Checkpoint}", configId, value);
+    }
+
     public bool EmailExistsByInternetMessageId(string internetMessageId)
     {
         if (string.IsNullOrEmpty(internetMessageId)) return false;
