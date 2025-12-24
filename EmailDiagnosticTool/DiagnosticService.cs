@@ -72,7 +72,7 @@ namespace EmailDiagnosticTool
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EmailDumpNew')
                 BEGIN
                     CREATE TABLE dbo.EmailDumpNew (
-                        Id NVARCHAR(50) NOT NULL PRIMARY KEY,
+                        Id NVARCHAR(500) NOT NULL PRIMARY KEY,
                         MessageId NVARCHAR(500) NULL,
                         InternetMessageId NVARCHAR(500) NULL,
                         ConversationId NVARCHAR(500) NULL,
@@ -84,7 +84,7 @@ namespace EmailDiagnosticTool
                         ReceivedDateTimeUtc DATETIME NULL,
                         HasAttachments BIT NULL DEFAULT 0,
                         AttachmentsJson NVARCHAR(MAX) NULL,
-                        InteractionId NVARCHAR(50) NULL,
+                        InteractionId NVARCHAR(500) NULL,
                         IsPendingSend BIT NULL DEFAULT 0,
                         SentDateTimeUtc DATETIME NULL,
                         EmailConfigId INT NULL,
