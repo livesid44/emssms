@@ -55,8 +55,8 @@ END
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[EmailDump]') AND type in (N'U'))
 BEGIN
     CREATE TABLE dbo.EmailDump (
-        Id NVARCHAR(50) PRIMARY KEY,
-        MessageId NVARCHAR(200) UNIQUE,
+        Id NVARCHAR(500) PRIMARY KEY,
+        MessageId NVARCHAR(500) UNIQUE,
         InternetMessageId NVARCHAR(500),
         ConversationId NVARCHAR(500),
         FromEmailId NVARCHAR(500),
@@ -72,7 +72,7 @@ BEGIN
         CreatedBy NVARCHAR(100) NOT NULL DEFAULT 'API',
         SentDateTimeUtc DATETIME2,
         ReceivedDateTimeUtc DATETIME2,
-        InteractionId NVARCHAR(50),
+        InteractionId NVARCHAR(500),
         RawJson NVARCHAR(MAX),
         EmailConfigId INT NULL
     );
