@@ -48,13 +48,13 @@ BEGIN
     SELECT 
         ed.Id,
         i.Id,
-        ed.HtmlContent
+        ed.BodyHtml
     FROM dbo.EmailDump ed
     LEFT JOIN dbo.Interactions i ON ed.InteractionId = i.Id
     WHERE ed.Subject = 'Lead Captured from Video Call'
       AND (i.Status IS NULL OR i.Status != 'Junk')
       AND ed.Id NOT IN (SELECT EmailDumpId FROM dbo.VideoLeads)
-      AND ed.HtmlContent IS NOT NULL;
+      AND ed.BodyHtml IS NOT NULL;
 
     OPEN video_cursor;
 
