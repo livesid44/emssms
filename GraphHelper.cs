@@ -51,9 +51,6 @@ public class GraphHelper
 
     public async Task FetchAndStoreEmailsAsync(int configId)
     {
-        // Use config-specific key for metadata tracking
-        var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
-        
         // Get checkpoint from database - use it if exists, otherwise use midnight UTC
         var checkpointFromDb = _db.GetEmailCheckpoint(configId);
         DateTime filterFromUtc;
@@ -260,9 +257,9 @@ public class GraphHelper
             _logger.LogInformation("Email fetch complete: {Fetched} fetched, {Inserted} inserted, {Skipped} duplicates skipped", 
                 totalFetched, totalInserted, totalSkippedDuplicate);
             
-            // All good - update checkpoint to nowUtc using config-specific key
-            _db.SetMetadata(metadataKey, nowUtc.ToString("o"));
-            _logger.LogInformation("Checkpoint updated: {Key} = {Now}", metadataKey, nowUtc.ToString("o"));
+            // Update checkpoint to nowUtc
+            _db.UpdateEmailCheckpoint(configId, nowUtc);
+            _logger.LogInformation("Checkpoint updated for config {ConfigId}: {Checkpoint}", configId, nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         }
         catch (ServiceException sEx)
         {
