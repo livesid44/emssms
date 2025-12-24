@@ -54,13 +54,25 @@ public class GraphHelper
         // Use config-specific key for metadata tracking
         var metadataKey = configId > 0 ? $"last_run_config_{configId}" : "last_run_utc";
         
-        // ALWAYS fetch from today's midnight UTC to ensure no gaps
-        // Get current UTC time and set to midnight (00:00:00)
-        var nowUtcForDate = DateTime.UtcNow;
-        DateTime filterFromUtc = new DateTime(nowUtcForDate.Year, nowUtcForDate.Month, nowUtcForDate.Day, 0, 0, 0, DateTimeKind.Utc);
+        // Get checkpoint from database - use it if exists, otherwise use midnight UTC
+        var checkpointFromDb = _db.GetEmailCheckpoint(configId);
+        DateTime filterFromUtc;
         
-        _logger.LogInformation("Fetching from today midnight UTC ({MidnightUtc}) to ensure no gaps", 
-            filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        if (checkpointFromDb.HasValue)
+        {
+            // Use checkpoint from database
+            filterFromUtc = checkpointFromDb.Value;
+            _logger.LogInformation("Using checkpoint from database: {Checkpoint}", 
+                filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        }
+        else
+        {
+            // Fallback to today's midnight UTC if no checkpoint exists
+            var nowUtcForDate = DateTime.UtcNow;
+            filterFromUtc = new DateTime(nowUtcForDate.Year, nowUtcForDate.Month, nowUtcForDate.Day, 0, 0, 0, DateTimeKind.Utc);
+            _logger.LogInformation("No checkpoint found, using today midnight UTC ({MidnightUtc})", 
+                filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        }
 
         var nowUtc = DateTime.UtcNow;
         

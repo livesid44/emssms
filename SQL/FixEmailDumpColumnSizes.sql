@@ -37,6 +37,8 @@ BEGIN
     
     -- Drop primary key constraint (dynamically get the constraint name)
     DECLARE @pkName NVARCHAR(255);
+    DECLARE @dropPkSql NVARCHAR(500);
+    
     SELECT @pkName = name 
     FROM sys.key_constraints 
     WHERE parent_object_id = OBJECT_ID('dbo.EmailDump') 
@@ -45,7 +47,8 @@ BEGIN
     IF @pkName IS NOT NULL
     BEGIN
         PRINT 'Dropping primary key constraint: ' + @pkName;
-        EXEC('ALTER TABLE dbo.EmailDump DROP CONSTRAINT ' + QUOTENAME(@pkName));
+        SET @dropPkSql = N'ALTER TABLE dbo.EmailDump DROP CONSTRAINT ' + QUOTENAME(@pkName);
+        EXEC sp_executesql @dropPkSql;
     END
     
     -- Alter column sizes
