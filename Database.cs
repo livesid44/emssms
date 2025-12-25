@@ -556,9 +556,16 @@ VALUES (@Id, @TicketId, @Name, @EmailId, @Status, @Subject, @AssignedToUserId, @
         
         if (string.IsNullOrEmpty(value)) return null;
         
-        if (DateTime.TryParse(value, out DateTime checkpoint))
+        // Parse as UTC using RoundtripKind to properly handle the 'Z' suffix
+        if (DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, 
+            System.Globalization.DateTimeStyles.RoundtripKind, out DateTime checkpoint))
         {
-            return DateTime.SpecifyKind(checkpoint, DateTimeKind.Utc);
+            // Ensure it's UTC
+            if (checkpoint.Kind == DateTimeKind.Unspecified)
+            {
+                return DateTime.SpecifyKind(checkpoint, DateTimeKind.Utc);
+            }
+            return checkpoint.Kind == DateTimeKind.Utc ? checkpoint : checkpoint.ToUniversalTime();
         }
         
         return null;
