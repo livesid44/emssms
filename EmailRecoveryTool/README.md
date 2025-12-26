@@ -9,13 +9,14 @@ This tool recovers emails that were incorrectly marked as "Duplicate" due to the
 
 ## How It Works
 1. **Query EmailAudit**: Finds all emails with Status='Duplicate' since December 22, 2024
-2. **Load All Email Configurations**: Gets all active email configurations from database
-3. **Intelligent Search**: For each duplicate email:
-   - If EmailConfigId is specified in EmailAudit, tries that mailbox first
-   - If EmailConfigId is NULL or not found, scans ALL mailboxes until email is found
-   - This ensures recovery even when EmailConfigId wasn't recorded in EmailAudit
+2. **Load All Email Configurations**: Gets all active email configurations from database (ordered by Id)
+3. **Sequential Mailbox Scanning**: For each duplicate email:
+   - **Step 1**: Try EmailConfig 1 (first mailbox) using MessageId
+   - **Step 2**: If not found, try EmailConfig 2 (second mailbox)
+   - **Step 3**: Continue until email is found or all mailboxes checked
+   - Works even if EmailConfigId column doesn't exist in EmailAudit table
 4. **Fetch from Graph API**: Uses MessageId to retrieve the complete email from Microsoft Graph
-5. **Insert into EmailDump**: Saves the email with full body content and correct EmailConfigId
+5. **Insert into EmailDump**: Saves email with full body content and correct EmailConfigId (from whichever mailbox it was found in)
 6. **Download Attachments**: Downloads and saves attachments if any exist
 
 ## Setup
@@ -45,13 +46,19 @@ dotnet run
 ## Output
 The tool will:
 - Log all operations to console and `Logs/EmailRecovery_YYYYMMDD.log`
-- Show progress for each email configuration
+- Show progress for each email with sequential mailbox checks
 - Display a summary at the end:
   ```
+  Processing email: From=user@example.com, Subject=Test Email
+    → Trying EmailConfig 1/2: NRICUSTOMERCARE@BANKOFBARODA.bank.in...
+    ✗ Not found in EmailConfig 1: NRICUSTOMERCARE@BANKOFBARODA.bank.in
+    → Trying EmailConfig 2/2: barodaconnect.crm@bankofbaroda.bank.in...
+    ✓ Found and recovered from EmailConfig 2: barodaconnect.crm@bankofbaroda.bank.in
+  
   ========== Recovery Summary ==========
   Total emails processed: 127
   Successfully recovered: 125
-  Failed: 2
+  Failed (not found): 2
   ======================================
   ```
 
@@ -70,8 +77,9 @@ For each duplicate email, the tool fetches and stores:
 3. **Graph API Limits**: The tool respects Microsoft Graph API rate limits
 4. **Existing Emails**: Emails already in EmailDump will NOT be duplicated (primary key on Id prevents it)
 5. **CreatedBy Field**: Recovered emails will have `CreatedBy = 'RecoveryTool'` for audit trail
-6. **Intelligent Multi-Mailbox Search**: The tool automatically searches all email configurations to find each email, even if EmailConfigId is NULL in EmailAudit
-7. **Correct EmailConfigId Assignment**: Each recovered email is assigned the correct EmailConfigId based on which mailbox it was found in
+6. **Sequential Mailbox Scanning**: The tool tries EmailConfig 1 first, then EmailConfig 2, etc. until the email is found
+7. **Works Without EmailConfigId Column**: The tool checks if EmailConfigId column exists in EmailAudit and adapts accordingly
+8. **Correct EmailConfigId Assignment**: Each recovered email is assigned the correct EmailConfigId based on which mailbox it was actually found in
 
 ## Verification
 After running the recovery tool, verify results:

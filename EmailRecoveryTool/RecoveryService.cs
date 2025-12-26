@@ -58,61 +58,57 @@ namespace EmailRecoveryTool
             int totalFailed = 0;
             int totalSkipped = 0;
 
-            // For each duplicate email, try all email configurations until we find the email
+            // For each duplicate email, systematically scan all email configurations
             foreach (var auditEmail in duplicateEmails)
             {
                 var recovered = false;
 
-                // If EmailConfigId is specified, try that one first
-                if (auditEmail.EmailConfigId > 0)
+                _logger.LogInformation("Processing email: From={From}, Subject={Subject}, ReceivedDate={Date}", 
+                    auditEmail.FromEmail, 
+                    auditEmail.Subject?.Substring(0, Math.Min(50, auditEmail.Subject?.Length ?? 0)),
+                    auditEmail.ReceivedDateTimeUtc.ToString("yyyy-MM-dd HH:mm:ss"));
+
+                // Try each email configuration in order (Config 1, then Config 2, etc.)
+                for (int i = 0; i < allConfigs.Count; i++)
                 {
-                    var primaryConfig = allConfigs.FirstOrDefault(c => c.Id == auditEmail.EmailConfigId);
-                    if (primaryConfig != null)
+                    var config = allConfigs[i];
+                    
+                    try
                     {
-                        try
+                        _logger.LogInformation("  → Trying EmailConfig {ConfigNum}/{Total}: {Mailbox}...", 
+                            i + 1, allConfigs.Count, config.MailboxUserPrincipalName);
+
+                        var graphClient = CreateGraphClient(config);
+                        var found = await TryRecoverSingleEmailAsync(graphClient, config, auditEmail);
+                        
+                        if (found)
                         {
-                            var graphClient = CreateGraphClient(primaryConfig);
-                            await RecoverSingleEmailAsync(graphClient, primaryConfig, auditEmail);
+                            _logger.LogInformation("  ✓ Found and recovered from EmailConfig {ConfigId}: {Mailbox}", 
+                                config.Id, config.MailboxUserPrincipalName);
                             totalRecovered++;
                             recovered = true;
-                            continue;
+                            break; // Found it, move to next email
                         }
-                        catch (Exception ex)
+                        else
                         {
-                            _logger.LogWarning(ex, "Failed to recover from primary config {ConfigId}, will try other configs", auditEmail.EmailConfigId);
+                            _logger.LogInformation("  ✗ Not found in EmailConfig {ConfigId}: {Mailbox}", 
+                                config.Id, config.MailboxUserPrincipalName);
                         }
                     }
-                }
-
-                // If EmailConfigId is null or recovery failed, try all configurations
-                if (!recovered)
-                {
-                    foreach (var config in allConfigs)
+                    catch (Exception ex)
                     {
-                        try
-                        {
-                            var graphClient = CreateGraphClient(config);
-                            var found = await TryRecoverSingleEmailAsync(graphClient, config, auditEmail);
-                            if (found)
-                            {
-                                totalRecovered++;
-                                recovered = true;
-                                break; // Found it, move to next email
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogDebug(ex, "Email not found in config {ConfigId}, trying next", config.Id);
-                        }
+                        _logger.LogWarning(ex, "  ✗ Error checking EmailConfig {ConfigId}, trying next", config.Id);
                     }
                 }
 
                 if (!recovered)
                 {
-                    _logger.LogWarning("Could not recover email: MessageId={MessageId}, From={From}, Subject={Subject} - not found in any mailbox", 
-                        auditEmail.MessageId, auditEmail.FromEmail, auditEmail.Subject?.Substring(0, Math.Min(50, auditEmail.Subject?.Length ?? 0)));
+                    _logger.LogWarning("  ⚠ Email NOT FOUND in any mailbox - may have been deleted: MessageId={MessageId}", 
+                        auditEmail.MessageId);
                     totalFailed++;
                 }
+
+                _logger.LogInformation(""); // Blank line between emails for readability
             }
 
             _logger.LogInformation("");
@@ -130,18 +126,38 @@ namespace EmailRecoveryTool
             using var conn = new SqlConnection(_connectionString);
             await conn.OpenAsync();
 
-            var sql = @"
-                SELECT 
-                    EmailConfigId,
-                    MessageId,
-                    InternetMessageId,
-                    FromEmail,
-                    Subject,
-                    ReceivedDateTimeUtc
-                FROM dbo.EmailAudit
-                WHERE ProcessingStatus = 'Duplicate'
-                  AND ReceivedDateTimeUtc >= @CutoffDate
-                ORDER BY ReceivedDateTimeUtc ASC";
+            // Check if EmailConfigId column exists in EmailAudit table
+            var hasEmailConfigIdColumn = await ColumnExistsAsync(conn, "EmailAudit", "EmailConfigId");
+
+            var sql = hasEmailConfigIdColumn
+                ? @"
+                    SELECT 
+                        EmailConfigId,
+                        MessageId,
+                        InternetMessageId,
+                        FromEmail,
+                        Subject,
+                        ReceivedDateTimeUtc
+                    FROM dbo.EmailAudit
+                    WHERE ProcessingStatus = 'Duplicate'
+                      AND ReceivedDateTimeUtc >= @CutoffDate
+                    ORDER BY ReceivedDateTimeUtc ASC"
+                : @"
+                    SELECT 
+                        NULL AS EmailConfigId,
+                        MessageId,
+                        InternetMessageId,
+                        FromEmail,
+                        Subject,
+                        ReceivedDateTimeUtc
+                    FROM dbo.EmailAudit
+                    WHERE ProcessingStatus = 'Duplicate'
+                      AND ReceivedDateTimeUtc >= @CutoffDate
+                    ORDER BY ReceivedDateTimeUtc ASC";
+
+            _logger.LogInformation("EmailConfigId column {Status} in EmailAudit table - will {Strategy}",
+                hasEmailConfigIdColumn ? "EXISTS" : "DOES NOT EXIST",
+                hasEmailConfigIdColumn ? "try to use it as hint" : "scan all mailboxes for each email");
 
             using var cmd = new SqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@CutoffDate", DateTime.Parse(RECOVERY_CUTOFF_DATE));
@@ -161,6 +177,22 @@ namespace EmailRecoveryTool
             }
 
             return emails;
+        }
+
+        private async Task<bool> ColumnExistsAsync(SqlConnection conn, string tableName, string columnName)
+        {
+            var sql = @"
+                SELECT COUNT(*)
+                FROM sys.columns 
+                WHERE object_id = OBJECT_ID(@TableName) 
+                  AND name = @ColumnName";
+
+            using var cmd = new SqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@TableName", $"dbo.{tableName}");
+            cmd.Parameters.AddWithValue("@ColumnName", columnName);
+
+            var result = await cmd.ExecuteScalarAsync();
+            return Convert.ToInt32(result) > 0;
         }
 
         private async Task<List<EmailConfiguration>> GetAllActiveEmailConfigurationsAsync()
@@ -205,27 +237,12 @@ namespace EmailRecoveryTool
             return new GraphServiceClient(credential);
         }
 
-        private async Task RecoverSingleEmailAsync(GraphServiceClient graphClient, EmailConfiguration config, AuditEmail auditEmail)
-        {
-            var found = await TryRecoverSingleEmailAsync(graphClient, config, auditEmail);
-            if (!found)
-            {
-                throw new Exception($"Email not found in mailbox {config.MailboxUserPrincipalName}");
-            }
-        }
-
         private async Task<bool> TryRecoverSingleEmailAsync(GraphServiceClient graphClient, EmailConfiguration config, AuditEmail auditEmail)
         {
-            _logger.LogInformation("Attempting recovery from {Mailbox}: MessageId={MessageId}, From={From}, Subject={Subject}", 
-                config.MailboxUserPrincipalName,
-                auditEmail.MessageId, 
-                auditEmail.FromEmail, 
-                auditEmail.Subject?.Substring(0, Math.Min(50, auditEmail.Subject?.Length ?? 0)));
-
             // Fetch the email from Graph API using MessageId
             if (string.IsNullOrEmpty(auditEmail.MessageId))
             {
-                _logger.LogWarning("MessageId is null, cannot fetch from Graph API");
+                _logger.LogDebug("MessageId is null, cannot fetch from Graph API");
                 return false;
             }
 
@@ -270,8 +287,6 @@ namespace EmailRecoveryTool
                     await DownloadAttachmentsAsync(graphClient, config.MailboxUserPrincipalName, message);
                 }
 
-                _logger.LogInformation("✓ Successfully recovered from {Mailbox}: {Subject}", 
-                    config.MailboxUserPrincipalName, message.Subject);
                 return true;
             }
             catch (Exception ex)
