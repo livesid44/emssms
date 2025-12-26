@@ -56,7 +56,7 @@ IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Em
 BEGIN
     CREATE TABLE dbo.EmailDump (
         Id NVARCHAR(500) PRIMARY KEY,
-        MessageId NVARCHAR(500) UNIQUE,
+        MessageId NVARCHAR(500),
         InternetMessageId NVARCHAR(500),
         ConversationId NVARCHAR(500),
         FromEmailId NVARCHAR(500),
