@@ -11,11 +11,14 @@ This tool recovers emails that were incorrectly marked as "Duplicate" due to the
 1. **Query EmailAudit**: Finds all emails with Status='Duplicate' since December 22, 2024
 2. **Load All Email Configurations**: Gets all active email configurations from database (ordered by Id)
 3. **Sequential Mailbox Scanning**: For each duplicate email:
-   - **Step 1**: Try EmailConfig 1 (first mailbox) using MessageId
+   - **Step 1**: Try EmailConfig 1 (first mailbox)
    - **Step 2**: If not found, try EmailConfig 2 (second mailbox)
    - **Step 3**: Continue until email is found or all mailboxes checked
    - Works even if EmailConfigId column doesn't exist in EmailAudit table
-4. **Fetch from Graph API**: Uses MessageId to retrieve the complete email from Microsoft Graph
+4. **Search Using Filter**: 
+   - **Primary**: Searches by InternetMessageId (most reliable, stable identifier)
+   - **Fallback**: If InternetMessageId missing, searches by FromEmail + ReceivedDateTime (±5 minute window)
+   - Graph API filter query finds emails even if they moved folders
 5. **Insert into EmailDump**: Saves email with full body content and correct EmailConfigId (from whichever mailbox it was found in)
 6. **Download Attachments**: Downloads and saves attachments if any exist
 

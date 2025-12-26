@@ -239,13 +239,9 @@ namespace EmailRecoveryTool
 
         private async Task<bool> TryRecoverSingleEmailAsync(GraphServiceClient graphClient, EmailConfiguration config, AuditEmail auditEmail)
         {
-            // Fetch the email from Graph API using MessageId
-            if (string.IsNullOrEmpty(auditEmail.MessageId))
-            {
-                _logger.LogDebug("MessageId is null, cannot fetch from Graph API");
-                return false;
-            }
-
+            // Search for the email using InternetMessageId and other criteria
+            // We can't use MessageId directly as it's mailbox-specific
+            
             var selectFields = new[]
             {
                 "id",
@@ -265,33 +261,95 @@ namespace EmailRecoveryTool
 
             try
             {
-                var message = await graphClient.Users[config.MailboxUserPrincipalName]
-                    .Messages[auditEmail.MessageId]
-                    .GetAsync(requestConfiguration =>
-                    {
-                        requestConfiguration.QueryParameters.Select = selectFields;
-                    });
-
-                if (message == null)
+                // Build filter criteria
+                var filterParts = new List<string>();
+                
+                // Use InternetMessageId if available (most reliable identifier)
+                if (!string.IsNullOrEmpty(auditEmail.InternetMessageId))
                 {
-                    _logger.LogDebug("Email not found in mailbox {Mailbox}", config.MailboxUserPrincipalName);
+                    // Escape single quotes in InternetMessageId
+                    var escapedMessageId = auditEmail.InternetMessageId.Replace("'", "''");
+                    filterParts.Add($"internetMessageId eq '{escapedMessageId}'");
+                }
+                else
+                {
+                    // Fallback: use FromEmail and ReceivedDateTime window if InternetMessageId is missing
+                    if (!string.IsNullOrEmpty(auditEmail.FromEmail))
+                    {
+                        var escapedFrom = auditEmail.FromEmail.Replace("'", "''");
+                        filterParts.Add($"from/emailAddress/address eq '{escapedFrom}'");
+                    }
+                    
+                    // Search within ±5 minutes of the recorded time
+                    if (auditEmail.ReceivedDateTimeUtc != DateTime.MinValue)
+                    {
+                        var startTime = auditEmail.ReceivedDateTimeUtc.AddMinutes(-5).ToString("yyyy-MM-ddTHH:mm:ssZ");
+                        var endTime = auditEmail.ReceivedDateTimeUtc.AddMinutes(5).ToString("yyyy-MM-ddTHH:mm:ssZ");
+                        filterParts.Add($"receivedDateTime ge {startTime}");
+                        filterParts.Add($"receivedDateTime le {endTime}");
+                    }
+                }
+                
+                if (filterParts.Count == 0)
+                {
+                    _logger.LogDebug("Insufficient data to search for email - need either InternetMessageId or FromEmail+ReceivedDateTime");
                     return false;
                 }
 
+                var filter = string.Join(" and ", filterParts);
+                
+                _logger.LogDebug("Searching with filter: {Filter}", filter);
+
+                var messages = await graphClient.Users[config.MailboxUserPrincipalName]
+                    .Messages
+                    .GetAsync(requestConfiguration =>
+                    {
+                        requestConfiguration.QueryParameters.Filter = filter;
+                        requestConfiguration.QueryParameters.Select = selectFields;
+                        requestConfiguration.QueryParameters.Top = 10; // Get up to 10 matches
+                    });
+
+                if (messages?.Value == null || !messages.Value.Any())
+                {
+                    _logger.LogDebug("Email not found in mailbox {Mailbox} with filter: {Filter}", 
+                        config.MailboxUserPrincipalName, filter);
+                    return false;
+                }
+
+                // If multiple results, try to find best match
+                Message bestMatch = messages.Value.First();
+                
+                if (messages.Value.Count > 1 && !string.IsNullOrEmpty(auditEmail.Subject))
+                {
+                    // Prefer exact subject match
+                    var exactMatch = messages.Value.FirstOrDefault(m => 
+                        string.Equals(m.Subject, auditEmail.Subject, StringComparison.OrdinalIgnoreCase));
+                    
+                    if (exactMatch != null)
+                    {
+                        bestMatch = exactMatch;
+                    }
+                }
+
+                _logger.LogDebug("Found email in mailbox {Mailbox}: Subject={Subject}, From={From}", 
+                    config.MailboxUserPrincipalName, 
+                    bestMatch.Subject,
+                    bestMatch.From?.EmailAddress?.Address);
+
                 // Insert into EmailDump
-                await InsertEmailIntoDumpAsync(message, config.Id);
+                await InsertEmailIntoDumpAsync(bestMatch, config.Id);
 
                 // Download and save attachments if any
-                if (message.HasAttachments == true)
+                if (bestMatch.HasAttachments == true)
                 {
-                    await DownloadAttachmentsAsync(graphClient, config.MailboxUserPrincipalName, message);
+                    await DownloadAttachmentsAsync(graphClient, config.MailboxUserPrincipalName, bestMatch);
                 }
 
                 return true;
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "Email not found in mailbox {Mailbox}", config.MailboxUserPrincipalName);
+                _logger.LogDebug(ex, "Error searching for email in mailbox {Mailbox}", config.MailboxUserPrincipalName);
                 return false;
             }
         }
