@@ -103,8 +103,9 @@ namespace EmailRecoveryTool
 
                 if (!recovered)
                 {
-                    _logger.LogWarning("  ⚠ Email NOT FOUND in any mailbox - may have been deleted: MessageId={MessageId}", 
-                        auditEmail.MessageId);
+                    _logger.LogWarning("  ⚠ Email NOT FOUND in any mailbox - may have been deleted: InternetMessageId={InternetMessageId}, From={From}", 
+                        auditEmail.InternetMessageId ?? "(null)", 
+                        auditEmail.FromEmail ?? "(null)");
                     totalFailed++;
                 }
 
@@ -298,7 +299,7 @@ namespace EmailRecoveryTool
 
                 var filter = string.Join(" and ", filterParts);
                 
-                _logger.LogDebug("Searching with filter: {Filter}", filter);
+                _logger.LogInformation("    Searching with filter: {Filter}", filter);
 
                 var messages = await graphClient.Users[config.MailboxUserPrincipalName]
                     .Messages
@@ -311,10 +312,11 @@ namespace EmailRecoveryTool
 
                 if (messages?.Value == null || !messages.Value.Any())
                 {
-                    _logger.LogDebug("Email not found in mailbox {Mailbox} with filter: {Filter}", 
-                        config.MailboxUserPrincipalName, filter);
+                    _logger.LogDebug("    Email not found with this filter");
                     return false;
                 }
+
+                _logger.LogInformation("    Found {Count} potential match(es)", messages.Value.Count);
 
                 // If multiple results, try to find best match
                 Message bestMatch = messages.Value.First();
@@ -331,10 +333,9 @@ namespace EmailRecoveryTool
                     }
                 }
 
-                _logger.LogDebug("Found email in mailbox {Mailbox}: Subject={Subject}, From={From}", 
-                    config.MailboxUserPrincipalName, 
+                _logger.LogInformation("    Selected email: Subject=\"{Subject}\", InternetMessageId={InternetMessageId}", 
                     bestMatch.Subject,
-                    bestMatch.From?.EmailAddress?.Address);
+                    bestMatch.InternetMessageId ?? "(null)");
 
                 // Insert into EmailDump
                 await InsertEmailIntoDumpAsync(bestMatch, config.Id);

@@ -16,9 +16,10 @@ This tool recovers emails that were incorrectly marked as "Duplicate" due to the
    - **Step 3**: Continue until email is found or all mailboxes checked
    - Works even if EmailConfigId column doesn't exist in EmailAudit table
 4. **Search Using Filter**: 
-   - **Primary**: Searches by InternetMessageId (most reliable, stable identifier)
-   - **Fallback**: If InternetMessageId missing, searches by FromEmail + ReceivedDateTime (±5 minute window)
-   - Graph API filter query finds emails even if they moved folders
+   - **Primary**: Searches by `internetMessageId eq '<value>'` (most reliable, stable cross-mailbox identifier)
+   - **Fallback**: If InternetMessageId missing, searches by `from/emailAddress/address eq '<email>' and receivedDateTime` (±5 minute window)
+   - Uses Graph API filter query (NOT direct MessageId lookup) to find emails across mailboxes
+   - MessageId from EmailAudit is mailbox-specific and cannot be used for cross-mailbox search
 5. **Insert into EmailDump**: Saves email with full body content and correct EmailConfigId (from whichever mailbox it was found in)
 6. **Download Attachments**: Downloads and saves attachments if any exist
 
