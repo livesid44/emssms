@@ -1,0 +1,6 @@
+@EmailManagementAPI_HostAddress = http://localhost:5164
+
+GET {{EmailManagementAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

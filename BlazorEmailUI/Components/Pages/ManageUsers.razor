@@ -1,0 +1,569 @@
+@page "/users"
+@using BlazorEmailUI.Models
+@using BlazorEmailUI.Services
+@using Blazored.LocalStorage
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject ILocalStorageService LocalStorage
+
+<PageTitle>Manage Users - Email Management</PageTitle>
+
+@if (!isManager)
+{
+    <div class="alert alert-danger">
+        <i class="bi bi-shield-exclamation me-2"></i>
+        Access Denied. This page is only available to Managers.
+    </div>
+}
+else
+{
+    <div class="container-fluid">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h3 class="mb-0">
+                <i class="bi bi-people-fill me-2 text-primary"></i>Manage Users
+            </h3>
+            <button class="btn btn-primary" @onclick="ShowAddUserModal">
+                <i class="bi bi-person-plus me-2"></i>Add New User
+            </button>
+        </div>
+
+        <!-- Search Filter -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="input-group">
+                            <span class="input-group-text"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control" placeholder="Search by username, name or email..." 
+                                   @bind="searchTerm" @bind:event="oninput" @onkeyup="OnSearchKeyUp" />
+                            <button class="btn btn-outline-primary" @onclick="LoadUsers">Search</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (isLoading)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <p class="mt-2 text-muted">Loading users...</p>
+            </div>
+        }
+        else if (errorMessage != null)
+        {
+            <div class="alert alert-danger">
+                <i class="bi bi-exclamation-triangle me-2"></i>@errorMessage
+            </div>
+        }
+        else if (users == null || users.Count == 0)
+        {
+            <div class="alert alert-info">
+                <i class="bi bi-info-circle me-2"></i>No users found.
+            </div>
+        }
+        else
+        {
+            <div class="card shadow-sm">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-dark">
+                            <tr>
+                                <th>Username</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Status</th>
+                                <th>Last Login</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var user in users)
+                            {
+                                <tr>
+                                    <td><strong>@user.Username</strong></td>
+                                    <td>@user.FullName</td>
+                                    <td>@user.Email</td>
+                                    <td>
+                                        <span class="badge @(user.Role == "Manager" ? "bg-primary" : "bg-secondary")">
+                                            @user.Role
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (user.IsLocked)
+                                        {
+                                            <span class="badge bg-danger">
+                                                <i class="bi bi-lock-fill me-1"></i>Locked
+                                            </span>
+                                        }
+                                        else if (!user.IsActive)
+                                        {
+                                            <span class="badge bg-warning text-dark">
+                                                <i class="bi bi-x-circle me-1"></i>Inactive
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success">
+                                                <i class="bi bi-check-circle me-1"></i>Active
+                                            </span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (user.LastLoginAt.HasValue)
+                                        {
+                                            <span>@user.LastLoginAt.Value.ToString("MMM dd, yyyy HH:mm")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">Never</span>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="btn-group" role="group">
+                                            @if (user.IsLocked)
+                                            {
+                                                <button class="btn btn-sm btn-outline-success" title="Unlock Account" @onclick="() => UnlockUser(user)">
+                                                    <i class="bi bi-unlock"></i>
+                                                </button>
+                                            }
+                                            <button class="btn btn-sm btn-outline-warning" title="Reset Password" @onclick="() => ShowResetPasswordModal(user)">
+                                                <i class="bi bi-key"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-primary" title="Edit User" @onclick="() => ShowEditUserModal(user)">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button class="btn btn-sm @(user.IsActive ? "btn-outline-danger" : "btn-outline-success")" 
+                                                    title="@(user.IsActive ? "Deactivate" : "Activate")" @onclick="() => ToggleUserActive(user)">
+                                                <i class="bi @(user.IsActive ? "bi-person-dash" : "bi-person-check")"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<!-- Add/Edit User Modal -->
+@if (showUserModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi @(isEditMode ? "bi-pencil" : "bi-person-plus") me-2"></i>
+                        @(isEditMode ? "Edit User" : "Add New User")
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Username <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" @bind="editUser.Username" disabled="@isEditMode" />
+                            </div>
+                            @if (!isEditMode)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label">Password <span class="text-danger">*</span></label>
+                                    <input type="password" class="form-control" @bind="newPassword" />
+                                </div>
+                            }
+                            <div class="mb-3">
+                                <label class="form-label">Full Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" @bind="editUser.FullName" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control" @bind="editUser.Email" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Role <span class="text-danger">*</span></label>
+                                <select class="form-select" @bind="editUser.Role">
+                                    <option value="Agent">Agent</option>
+                                    <option value="Manager">Manager</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Email Config Access</label>
+                                <p class="text-muted small">Select which email configurations this user can access (Agents only)</p>
+                                <div class="border rounded p-2" style="max-height: 250px; overflow-y: auto;">
+                                    @if (emailConfigs.Count == 0)
+                                    {
+                                        <p class="text-muted mb-0">No email configurations available</p>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var config in emailConfigs)
+                                        {
+                                            <div class="form-check">
+                                                <input type="checkbox" class="form-check-input" id="config_@config.Id"
+                                                       checked="@selectedEmailConfigIds.Contains(config.Id)"
+                                                       @onchange="@(e => OnEmailConfigChanged(config.Id, (bool)(e.Value ?? false)))" />
+                                                <label class="form-check-label" for="config_@config.Id">
+                                                    @config.EmailAddress
+                                                </label>
+                                            </div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    @if (modalError != null)
+                    {
+                        <div class="alert alert-danger">@modalError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveUser" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        <i class="bi bi-check-lg me-1"></i>Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Reset Password Modal -->
+@if (showResetPasswordModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-warning">
+                    <h5 class="modal-title">
+                        <i class="bi bi-key me-2"></i>Reset Password
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Reset password for user: <strong>@selectedUser?.Username</strong></p>
+                    <div class="mb-3">
+                        <label class="form-label">New Password <span class="text-danger">*</span></label>
+                        <input type="password" class="form-control" @bind="newPassword" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Confirm Password <span class="text-danger">*</span></label>
+                        <input type="password" class="form-control" @bind="confirmPassword" />
+                    </div>
+                    @if (modalError != null)
+                    {
+                        <div class="alert alert-danger">@modalError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-warning" @onclick="ResetPassword" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        <i class="bi bi-key me-1"></i>Reset Password
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Success Toast -->
+@if (showSuccessToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show bg-success text-white">
+            <div class="toast-body">
+                <i class="bi bi-check-circle me-2"></i>@successMessage
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<UserDto>? users;
+    private bool isLoading = true;
+    private bool isManager = false;
+    private string? errorMessage;
+    private string searchTerm = "";
+
+    // Modals
+    private bool showUserModal = false;
+    private bool showResetPasswordModal = false;
+    private bool isEditMode = false;
+    private bool isSaving = false;
+    private string? modalError;
+    private UserDto? selectedUser;
+    private UserDto editUser = new UserDto();
+    private string newPassword = "";
+    private string confirmPassword = "";
+
+    // Email Config Access
+    private List<EmailConfigDto> emailConfigs = new List<EmailConfigDto>();
+    private HashSet<int> selectedEmailConfigIds = new HashSet<int>();
+
+    // Toast
+    private bool showSuccessToast = false;
+    private string successMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckAccess();
+        if (isManager)
+        {
+            await LoadUsers();
+            await LoadEmailConfigs();
+        }
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        try
+        {
+            var fullConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig") ?? new List<EmailConfigFullDto>();
+            emailConfigs = fullConfigs.Select(c => new EmailConfigDto
+            {
+                Id = c.Id,
+                EmailAddress = c.EmailId ?? c.MailboxUserPrincipalName ?? ""
+            }).ToList();
+        }
+        catch
+        {
+            emailConfigs = new List<EmailConfigDto>();
+        }
+    }
+
+    private void OnEmailConfigChanged(int configId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            selectedEmailConfigIds.Add(configId);
+        }
+        else
+        {
+            selectedEmailConfigIds.Remove(configId);
+        }
+    }
+
+    private async Task CheckAccess()
+    {
+        try
+        {
+            var role = await LocalStorage.GetItemAsync<string>("userRole");
+            isManager = role?.Equals("Manager", StringComparison.OrdinalIgnoreCase) == true;
+        }
+        catch
+        {
+            isManager = false;
+        }
+    }
+
+    private async Task LoadUsers()
+    {
+        try
+        {
+            isLoading = true;
+            errorMessage = null;
+            
+            var endpoint = string.IsNullOrEmpty(searchTerm) 
+                ? "Users" 
+                : $"Users?search={Uri.EscapeDataString(searchTerm)}";
+            
+            users = await ApiService.GetAsync<List<UserDto>>(endpoint);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading users: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task OnSearchKeyUp(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LoadUsers();
+        }
+    }
+
+    private void ShowAddUserModal()
+    {
+        isEditMode = false;
+        editUser = new UserDto { Role = "Agent" };
+        newPassword = "";
+        modalError = null;
+        selectedEmailConfigIds = new HashSet<int>();
+        showUserModal = true;
+    }
+
+    private void ShowEditUserModal(UserDto user)
+    {
+        isEditMode = true;
+        selectedUser = user;
+        editUser = new UserDto
+        {
+            Id = user.Id,
+            Username = user.Username,
+            Email = user.Email,
+            FullName = user.FullName,
+            Role = user.Role
+        };
+        modalError = null;
+        selectedEmailConfigIds = new HashSet<int>();
+        showUserModal = true;
+    }
+
+    private void ShowResetPasswordModal(UserDto user)
+    {
+        selectedUser = user;
+        newPassword = "";
+        confirmPassword = "";
+        modalError = null;
+        showResetPasswordModal = true;
+    }
+
+    private void CloseModals()
+    {
+        showUserModal = false;
+        showResetPasswordModal = false;
+        modalError = null;
+    }
+
+    private async Task SaveUser()
+    {
+        modalError = null;
+
+        if (string.IsNullOrEmpty(editUser.Username) || string.IsNullOrEmpty(editUser.FullName) || string.IsNullOrEmpty(editUser.Email))
+        {
+            modalError = "Please fill in all required fields.";
+            return;
+        }
+
+        if (!isEditMode && string.IsNullOrEmpty(newPassword))
+        {
+            modalError = "Password is required for new users.";
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+
+            if (isEditMode)
+            {
+                var request = new { Email = editUser.Email, FullName = editUser.FullName, Role = editUser.Role };
+                await ApiService.PutAsync($"Users/{editUser.Id}", request);
+                ShowSuccess("User updated successfully!");
+            }
+            else
+            {
+                var request = new { Username = editUser.Username, Password = newPassword, Email = editUser.Email, FullName = editUser.FullName, Role = editUser.Role };
+                await ApiService.PostAsync<object, object>("Users", request);
+                ShowSuccess("User created successfully!");
+            }
+
+            CloseModals();
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ResetPassword()
+    {
+        modalError = null;
+
+        if (string.IsNullOrEmpty(newPassword))
+        {
+            modalError = "Password is required.";
+            return;
+        }
+
+        if (newPassword != confirmPassword)
+        {
+            modalError = "Passwords do not match.";
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+            var request = new { NewPassword = newPassword };
+            await ApiService.PostAsync($"Users/{selectedUser!.Id}/reset-password", request);
+            ShowSuccess("Password reset successfully!");
+            CloseModals();
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task UnlockUser(UserDto user)
+    {
+        try
+        {
+            await ApiService.PostAsync($"Users/{user.Id}/unlock", new { });
+            ShowSuccess($"User {user.Username} unlocked successfully!");
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error unlocking user: {ex.Message}";
+        }
+    }
+
+    private async Task ToggleUserActive(UserDto user)
+    {
+        try
+        {
+            await ApiService.PostAsync($"Users/{user.Id}/toggle-active", new { });
+            ShowSuccess($"User {user.Username} status updated!");
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error updating user status: {ex.Message}";
+        }
+    }
+
+    private async void ShowSuccess(string message)
+    {
+        successMessage = message;
+        showSuccessToast = true;
+        StateHasChanged();
+        await Task.Delay(3000);
+        showSuccessToast = false;
+        StateHasChanged();
+    }
+}

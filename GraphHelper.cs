@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -11,6 +12,7 @@ using Microsoft.Graph.Models;
 using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 using System.Text.Json;
+using MailGraphSqlite.Models;
 
 public class GraphHelper
 {
@@ -44,27 +46,41 @@ public class GraphHelper
 
     public async Task FetchAndStoreEmailsAsync()
     {
-        // Get last run time (UTC). Default to 7 days ago to avoid huge initial sync.
-        var lastRunStr = _db.GetMetadata("last_run_utc");
-        DateTime lastRunUtc;
-        if (!string.IsNullOrEmpty(lastRunStr) && DateTime.TryParse(lastRunStr, out var parsed))
+        await FetchAndStoreEmailsAsync(0); // Default config ID = 0 for backward compatibility
+    }
+
+    public async Task FetchAndStoreEmailsAsync(int configId)
+    {
+        // Get checkpoint from database - use it if exists, otherwise use midnight UTC
+        var checkpointFromDb = _db.GetEmailCheckpoint(configId);
+        DateTime filterFromUtc;
+        
+        if (checkpointFromDb.HasValue)
         {
-            lastRunUtc = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+            // Use checkpoint from database
+            filterFromUtc = checkpointFromDb.Value;
+            _logger.LogInformation("Using checkpoint from database: {Checkpoint}", 
+                filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         }
         else
         {
-            lastRunUtc = DateTime.UtcNow.AddDays(-7);
-            _logger.LogInformation("No checkpoint found. Defaulting last_run_utc to {LastRun}", lastRunUtc);
+            // Fallback to today's midnight UTC if no checkpoint exists
+            var nowUtcForDate = DateTime.UtcNow;
+            filterFromUtc = new DateTime(nowUtcForDate.Year, nowUtcForDate.Month, nowUtcForDate.Day, 0, 0, 0, DateTimeKind.Utc);
+            _logger.LogInformation("No checkpoint found, using today midnight UTC ({MidnightUtc})", 
+                filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         }
 
         var nowUtc = DateTime.UtcNow;
-
-        _logger.LogInformation("Querying messages for {Mailbox} from {From} to {To}", _settings.MailboxUserPrincipalName, lastRunUtc.ToString("o"), nowUtc.ToString("o"));
+        
+        _logger.LogInformation("Querying INBOX messages for {Mailbox} from {From} UTC to {To} UTC", 
+            _settings.MailboxUserPrincipalName, filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"), nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
 
         var selectFields = new[]
         {
             "id",
             "internetMessageId",
+            "conversationId",  // Added for email threading
             "subject",
             "body",
             "bodyPreview",
@@ -73,14 +89,22 @@ public class GraphHelper
             "from",
             "toRecipients",
             "ccRecipients",
-            "bccRecipients"
+            "bccRecipients",
+            "hasAttachments"
         };
 
         try
         {
-            // Initial page request using v5 SDK pattern
-            var filterValue = $"receivedDateTime ge {lastRunUtc.ToString("o")}";
-            var page = await _graph.Users[_settings.MailboxUserPrincipalName].Messages.GetAsync(config =>
+            // IMPORTANT: Query INBOX folder only, not all messages
+            // Filter from today's midnight UTC - duplicates handled by triple-key check in DB
+            // Graph API requires format: yyyy-MM-ddTHH:mm:ssZ
+            var filterValue = $"receivedDateTime ge {filterFromUtc.ToString("yyyy-MM-ddTHH:mm:ssZ")}";
+            _logger.LogInformation("Graph API filter: {Filter}", filterValue);
+            
+            var page = await _graph.Users[_settings.MailboxUserPrincipalName]
+                .MailFolders["inbox"]
+                .Messages
+                .GetAsync(config =>
             {
                 config.QueryParameters.Filter = filterValue;
                 config.QueryParameters.Select = selectFields;
@@ -88,52 +112,112 @@ public class GraphHelper
                 config.QueryParameters.Orderby = new[] { "receivedDateTime asc" };
             });
 
+            int totalFetched = 0;
+            int totalInserted = 0;
+            int totalSkippedDuplicate = 0;
+            
             // Loop through pages: use OdataNextLink (page.OdataNextLink) and create a new MessagesRequestBuilder with that URL
             while (page != null && page.Value != null)
             {
+                _logger.LogInformation("Processing page with {Count} messages", page.Value.Count);
+                totalFetched += page.Value.Count;
+                
                 foreach (var msg in page.Value.OfType<Message>())
                 {
                     if (msg.ReceivedDateTime == null)
                     {
                         _logger.LogWarning("Skipping message with null ReceivedDateTime, id={Id}", msg?.Id);
+                        await _db.InsertEmailAuditAsync(msg, configId, "Error", null, "Null ReceivedDateTime");
                         continue;
                     }
 
-                    var receivedUtc = msg.ReceivedDateTime.Value.UtcDateTime;
-                    if (!(receivedUtc >= lastRunUtc && receivedUtc < nowUtc))
+                    // Check if this is a delivery failure or auto-response - bypass these
+                    if (IsDeliveryFailureOrAutoResponse(msg))
                     {
-                        // skip outside the interval
-                        _logger.LogDebug("Skipping message {Id} outside interval ({Received})", msg.Id, receivedUtc);
+                        var bypassReason = GetBypassReason(msg);
+                        _logger.LogInformation("Bypassing delivery failure: {Subject} - Reason: {Reason}", msg.Subject, bypassReason);
+                        await _db.InsertEmailAuditAsync(msg, configId, "DeliveryFailure", bypassReason, null);
+                        totalSkippedDuplicate++; // Count as skipped
                         continue;
                     }
+
+                    // NO DUPLICATE DETECTION - Checkpoint-based fetching prevents re-processing
+                    // Graph API is queried from checkpoint onwards, so no email is fetched twice
 
                     try
                     {
                         string rawJson = SerializeMessage(msg);
+                        var conversationId = msg.ConversationId ?? "";
 
-                        var record = new EmailRecord
+                        var emailDump = new EmailDump
                         {
                             Id = Guid.NewGuid().ToString(),
                             MessageId = msg.Id ?? "",
                             InternetMessageId = msg.InternetMessageId ?? "",
+                            ConversationId = conversationId,
+                            FromEmailId = ExtractEmailAddress(RecipientToString(msg.From)),
+                            ToEmailId = ExtractEmailAddresses(RecipientsToString(msg.ToRecipients)),
+                            CcEmailId = ExtractEmailAddresses(RecipientsToString(msg.CcRecipients)),
+                            BccEmailId = ExtractEmailAddresses(RecipientsToString(msg.BccRecipients)),
                             Subject = msg.Subject ?? "",
+                            BodyPlainText = ExtractPlainText(msg.Body?.Content ?? ""),
                             BodyHtml = msg.Body?.Content ?? "",
-                            BodyText = ExtractPlainText(msg.Body?.Content ?? ""),
-                            SentTo = RecipientsToString(msg.ToRecipients),
-                            SentFrom = RecipientToString(msg.From),
-                            Cc = RecipientsToString(msg.CcRecipients),
-                            Bcc = RecipientsToString(msg.BccRecipients),
+                            IsActive = true,
+                            Direction = "Incoming",
+                            CreatedAt = ConvertToIST(DateTime.UtcNow),
+                            CreatedBy = "API",
                             SentDateTimeUtc = msg.SentDateTime?.UtcDateTime,
                             ReceivedDateTimeUtc = msg.ReceivedDateTime?.UtcDateTime,
-                            RawJson = rawJson
+                            RawJson = rawJson,
+                            EmailConfigId = configId > 0 ? configId : null // Set EmailConfigId from the config that fetched this email
                         };
 
-                        _db.InsertEmail(record);
-                        _logger.LogInformation("Saved message {MessageId} received {ReceivedDate}", record.MessageId, record.ReceivedDateTimeUtc);
+                        // Insert the email into database - no duplicate checking
+                        // Checkpoint-based fetching ensures we don't re-fetch same emails
+                        _db.InsertEmailDump(emailDump);
+                        
+                        // Audit the inserted email
+                        await _db.InsertEmailAuditAsync(msg, configId, "Inserted", null, null);
+                        
+                        totalInserted++;
+                        _logger.LogInformation("Saved message: {Subject} received at {ReceivedDate}", 
+                            emailDump.Subject.Length > 50 ? emailDump.Subject.Substring(0, 50) + "..." : emailDump.Subject, 
+                            emailDump.ReceivedDateTimeUtc);
+
+                        // NOTE: Interaction creation is handled by InteractionCreationService
+                        // This prevents race conditions when both services run in parallel
+                        // The InteractionCreationService will pick up emails without interactions
+                        // and create them with proper threading based on ConversationId
+
+                        // ONLY download attachments AFTER email is successfully inserted
+                        // This prevents FK constraint violation when EmailDumpId doesn't exist
+                        if (msg.HasAttachments == true)
+                        {
+                            try
+                            {
+                                await DownloadAndSaveAttachments(msg.Id, emailDump.Id);
+                            }
+                            catch (Exception attachEx)
+                            {
+                                // Log attachment error but don't fail the entire email processing
+                                _logger.LogWarning(attachEx, "Failed to download attachments for email {EmailDumpId}, continuing...", emailDump.Id);
+                            }
+                        }
                     }
                     catch (Exception exMsg)
                     {
-                        _logger.LogError(exMsg, "Failed saving message id {MessageId}", msg?.Id);
+                        // Check if it's a duplicate key error
+                        if (exMsg.Message.Contains("duplicate") || exMsg.Message.Contains("UNIQUE"))
+                        {
+                            _logger.LogDebug("Duplicate email skipped: {Subject}", msg.Subject);
+                            await _db.InsertEmailAuditAsync(msg, configId, "Duplicate", null, exMsg.Message);
+                            totalSkippedDuplicate++;
+                        }
+                        else
+                        {
+                            _logger.LogError(exMsg, "Failed saving message id {MessageId}", msg?.Id);
+                            await _db.InsertEmailAuditAsync(msg, configId, "Error", null, exMsg.Message);
+                        }
                         // continue processing others
                     }
                 }
@@ -145,13 +229,17 @@ public class GraphHelper
                 }
 
                 // Create a new request builder for the nextLink and fetch the next page
-                var nextBuilder = new Microsoft.Graph.Users.Item.Messages.MessagesRequestBuilder(page.OdataNextLink, _graph.RequestAdapter);
+                var nextBuilder = new Microsoft.Graph.Users.Item.MailFolders.Item.Messages.MessagesRequestBuilder(page.OdataNextLink, _graph.RequestAdapter);
                 page = await nextBuilder.GetAsync();
             }
 
-            // All good - update checkpoint to nowUtc
-            _db.SetMetadata("last_run_utc", nowUtc.ToString("o"));
-            _logger.LogInformation("Checkpoint updated to {Now}", nowUtc.ToString("o"));
+            // Log summary
+            _logger.LogInformation("Email fetch complete: {Fetched} fetched, {Inserted} inserted, {Skipped} duplicates skipped", 
+                totalFetched, totalInserted, totalSkippedDuplicate);
+            
+            // Update checkpoint to nowUtc
+            _db.UpdateEmailCheckpoint(configId, nowUtc);
+            _logger.LogInformation("Checkpoint updated for config {ConfigId}: {Checkpoint}", configId, nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ"));
         }
         catch (ServiceException sEx)
         {
@@ -206,6 +294,239 @@ public class GraphHelper
         {
             _logger.LogWarning(ex, "Failed to serialize message {Id} to JSON; storing minimal metadata", msg?.Id);
             return $"{{\"id\":\"{msg?.Id}\",\"subject\":\"{msg?.Subject?.Replace("\"", "\\\"")}\"}}";
+        }
+    }
+
+    private async Task DownloadAndSaveAttachments(string? messageId, string emailDumpId)
+    {
+        if (string.IsNullOrEmpty(messageId)) return;
+
+        try
+        {
+            var attachments = await _graph.Users[_settings.MailboxUserPrincipalName]
+                .Messages[messageId]
+                .Attachments
+                .GetAsync();
+
+            if (attachments?.Value == null) return;
+
+            // Ensure attachment storage directory exists
+            var attachmentBasePath = _settings.AttachmentStoragePath ?? "Attachments";
+            var emailAttachmentPath = Path.Combine(attachmentBasePath, emailDumpId);
+            Directory.CreateDirectory(emailAttachmentPath);
+
+            foreach (var attachment in attachments.Value)
+            {
+                if (attachment is FileAttachment fileAttachment)
+                {
+                    await SaveFileAttachment(fileAttachment, emailDumpId, emailAttachmentPath);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error downloading attachments for message {MessageId}", messageId);
+        }
+    }
+
+    private async Task SaveFileAttachment(FileAttachment fileAttachment, string emailDumpId, string storagePath)
+    {
+        try
+        {
+            var fileName = fileAttachment.Name ?? "unknown_attachment";
+            var filePath = Path.Combine(storagePath, fileName);
+
+            // Save file content
+            if (fileAttachment.ContentBytes != null)
+            {
+                await File.WriteAllBytesAsync(filePath, fileAttachment.ContentBytes);
+
+                // Save attachment metadata to database
+                var attachmentRecord = new MailGraphSqlite.Models.Attachment
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    EmailDumpId = emailDumpId,
+                    FileName = fileName,
+                    FilePath = filePath,
+                    FileSize = fileAttachment.Size ?? 0,
+                    ContentType = fileAttachment.ContentType ?? "application/octet-stream",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = "API"
+                };
+
+                _db.InsertAttachment(attachmentRecord);
+                _logger.LogInformation("Saved attachment {FileName} for email {EmailDumpId}", fileName, emailDumpId);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving attachment {FileName}", fileAttachment.Name);
+        }
+    }
+
+    private string ExtractEmailAddress(string recipientString)
+    {
+        if (string.IsNullOrEmpty(recipientString)) return "";
+        
+        // Extract email from "Name <email@example.com>" format
+        var match = System.Text.RegularExpressions.Regex.Match(recipientString, @"<([^>]+)>");
+        if (match.Success)
+        {
+            return match.Groups[1].Value.Trim();
+        }
+        
+        // If no angle brackets, assume the whole string is the email
+        return recipientString.Trim();
+    }
+
+    private string ExtractEmailAddresses(string recipientsString)
+    {
+        if (string.IsNullOrEmpty(recipientsString)) return "";
+        
+        // Split by semicolon and extract each email address
+        var recipients = recipientsString.Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var emails = new List<string>();
+        
+        foreach (var recipient in recipients)
+        {
+            var email = ExtractEmailAddress(recipient);
+            if (!string.IsNullOrEmpty(email))
+            {
+                emails.Add(email);
+            }
+        }
+        
+        return string.Join(";", emails);
+    }
+
+    /// <summary>
+    /// Checks if the message is a delivery failure notification
+    /// Only delivery failures are bypassed. All other emails (including those from noreply addresses) are processed.
+    /// </summary>
+    private bool IsDeliveryFailureOrAutoResponse(Message msg)
+    {
+        if (msg == null) return false;
+
+        var subject = msg.Subject?.ToLowerInvariant() ?? "";
+        var fromEmail = msg.From?.EmailAddress?.Address?.ToLowerInvariant() ?? "";
+        var fromName = msg.From?.EmailAddress?.Name?.ToLowerInvariant() ?? "";
+
+        // Check for common delivery failure patterns
+        var deliveryFailurePatterns = new[]
+        {
+            "delivery status notification",
+            "undeliverable",
+            "undelivered mail",
+            "mail delivery failed",
+            "delivery failure",
+            "delivery has failed",
+            "message not delivered",
+            "failed delivery",
+            "returned mail",
+            "mail system error",
+            "postmaster",
+            "mailer-daemon",
+            "mail delivery subsystem"
+        };
+
+        // Check subject for delivery failure patterns
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (subject.Contains(pattern))
+            {
+                _logger.LogDebug("Detected delivery failure by subject: {Subject}", msg.Subject);
+                return true;
+            }
+        }
+
+        // Check from address for delivery failure patterns
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (fromEmail.Contains(pattern) || fromName.Contains(pattern))
+            {
+                _logger.LogDebug("Detected delivery failure by sender: {From}", fromEmail);
+                return true;
+            }
+        }
+
+        // NOTE: Removed auto-response filtering for noreply emails entirely
+        // Business emails from noreply addresses (like "Lead Captured from Video Call" from donotreply@techmahindra.com)
+        // should ALWAYS be processed. Only delivery failures are bypassed.
+        
+        return false;
+    }
+
+    private string GetBypassReason(Message msg)
+    {
+        if (msg == null) return "Unknown";
+
+        var subject = msg.Subject?.ToLowerInvariant() ?? "";
+        var fromEmail = msg.From?.EmailAddress?.Address?.ToLowerInvariant() ?? "";
+        var fromName = msg.From?.EmailAddress?.Name?.ToLowerInvariant() ?? "";
+
+        var deliveryFailurePatterns = new[]
+        {
+            "delivery status notification",
+            "undeliverable",
+            "undelivered mail",
+            "mail delivery failed",
+            "delivery failure",
+            "delivery has failed",
+            "message not delivered",
+            "failed delivery",
+            "returned mail",
+            "mail system error",
+            "postmaster",
+            "mailer-daemon",
+            "mail delivery subsystem"
+        };
+
+        // Check subject
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (subject.Contains(pattern))
+            {
+                return $"Delivery failure pattern in subject: '{pattern}'";
+            }
+        }
+
+        // Check from address
+        foreach (var pattern in deliveryFailurePatterns)
+        {
+            if (fromEmail.Contains(pattern))
+            {
+                return $"Delivery failure pattern in from email: '{pattern}'";
+            }
+            if (fromName.Contains(pattern))
+            {
+                return $"Delivery failure pattern in from name: '{pattern}'";
+            }
+        }
+
+        return "Delivery failure";
+    }
+
+    private DateTime ConvertToIST(DateTime utcDateTime)
+    {
+        try
+        {
+            // Try Windows timezone ID first
+            var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("India Standard Time");
+            return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            try
+            {
+                // Try IANA timezone ID for Linux/macOS
+                var istTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kolkata");
+                return TimeZoneInfo.ConvertTimeFromUtc(utcDateTime, istTimeZone);
+            }
+            catch
+            {
+                // Fallback to manual offset (UTC+5:30)
+                return utcDateTime.AddHours(5).AddMinutes(30);
+            }
         }
     }
 

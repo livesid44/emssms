@@ -1,0 +1,940 @@
+@page "/email-config"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@using BlazorEmailUI.Components.Layout
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@layout MainLayout
+
+<PageTitle>Email Configuration - Email Management</PageTitle>
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-envelope-gear me-2"></i>Email Configuration
+        </h2>
+        @if (isManager)
+        {
+            <button class="btn btn-primary" @onclick="ShowAddModal">
+                <i class="bi bi-plus-circle me-1"></i>Add Email Config
+            </button>
+        }
+    </div>
+
+    <!-- Scheduler Control Panel -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-clock-history me-2"></i>Email Polling Scheduler</span>
+            <button class="btn btn-sm btn-outline-light" @onclick="LoadSchedulerStatus">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-3">
+                    <strong>Status:</strong>
+                    @if (schedulerStatus.IsEnabled)
+                    {
+                        <span class="badge bg-success ms-2"><i class="bi bi-play-circle me-1"></i>Running</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary ms-2"><i class="bi bi-pause-circle me-1"></i>Stopped</span>
+                    }
+                </div>
+                <div class="col-md-3">
+                    <strong>Interval:</strong>
+                    <span class="ms-2">@(schedulerStatus.IntervalSeconds / 60) minutes</span>
+                </div>
+                <div class="col-md-3">
+                    <strong>Last Run:</strong>
+                    <span class="ms-2 small">@(schedulerStatus.LastRunTime?.ToString("MMM dd, HH:mm:ss") ?? "Never")</span>
+                </div>
+                <div class="col-md-3 text-end">
+                    @if (schedulerStatus.IsEnabled)
+                    {
+                        <button class="btn btn-warning btn-sm me-1" @onclick="DisableScheduler" disabled="@schedulerLoading">
+                            <i class="bi bi-pause-circle me-1"></i>Stop
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success btn-sm me-1" @onclick="EnableScheduler" disabled="@schedulerLoading">
+                            <i class="bi bi-play-circle me-1"></i>Start
+                        </button>
+                    }
+                    <button class="btn btn-primary btn-sm" @onclick="TriggerManualPoll" disabled="@schedulerLoading">
+                        <i class="bi bi-lightning me-1"></i>Run Now
+                    </button>
+                </div>
+            </div>
+            <hr />
+            <div class="row align-items-center">
+                <div class="col-md-4">
+                    <label class="form-label mb-0">Polling Interval (minutes):</label>
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select form-select-sm" @onchange="OnIntervalChanged">
+                        <option value="60" selected="@(schedulerStatus.IntervalSeconds == 60)">1 minute</option>
+                        <option value="120" selected="@(schedulerStatus.IntervalSeconds == 120)">2 minutes</option>
+                        <option value="300" selected="@(schedulerStatus.IntervalSeconds == 300)">5 minutes</option>
+                        <option value="600" selected="@(schedulerStatus.IntervalSeconds == 600)">10 minutes</option>
+                        <option value="900" selected="@(schedulerStatus.IntervalSeconds == 900)">15 minutes</option>
+                        <option value="1800" selected="@(schedulerStatus.IntervalSeconds == 1800)">30 minutes</option>
+                        <option value="3600" selected="@(schedulerStatus.IntervalSeconds == 3600)">60 minutes</option>
+                    </select>
+                </div>
+                <div class="col-md-4 small text-muted">
+                    Status: @schedulerStatus.LastRunStatus
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Email Sending Scheduler Control Panel -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-info text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-send me-2"></i>Email Sending Scheduler (Outgoing)</span>
+            <button class="btn btn-sm btn-outline-light" @onclick="LoadSendingSchedulerStatus">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="row align-items-center">
+                <div class="col-md-3">
+                    <strong>Status:</strong>
+                    @if (sendingSchedulerStatus.IsEnabled)
+                    {
+                        <span class="badge bg-success ms-2"><i class="bi bi-play-circle me-1"></i>Running</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary ms-2"><i class="bi bi-pause-circle me-1"></i>Stopped</span>
+                    }
+                </div>
+                <div class="col-md-3">
+                    <strong>Interval:</strong>
+                    <span class="ms-2">@(sendingSchedulerStatus.IntervalSeconds) seconds</span>
+                </div>
+                <div class="col-md-3">
+                    <strong>Last Run:</strong>
+                    <span class="ms-2 small">@(sendingSchedulerStatus.LastRunTime?.ToString("MMM dd, HH:mm:ss") ?? "Never")</span>
+                </div>
+                <div class="col-md-3 text-end">
+                    @if (sendingSchedulerStatus.IsEnabled)
+                    {
+                        <button class="btn btn-warning btn-sm me-1" @onclick="DisableSendingScheduler" disabled="@sendingSchedulerLoading">
+                            <i class="bi bi-pause-circle me-1"></i>Stop
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success btn-sm me-1" @onclick="EnableSendingScheduler" disabled="@sendingSchedulerLoading">
+                            <i class="bi bi-play-circle me-1"></i>Start
+                        </button>
+                    }
+                    <button class="btn btn-info btn-sm text-white" @onclick="TriggerManualSend" disabled="@sendingSchedulerLoading">
+                        <i class="bi bi-lightning me-1"></i>Send Now
+                    </button>
+                </div>
+            </div>
+            <hr />
+            <div class="row align-items-center">
+                <div class="col-md-4">
+                    <label class="form-label mb-0">Sending Interval (seconds):</label>
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select form-select-sm" @onchange="OnSendingIntervalChanged">
+                        <option value="30" selected="@(sendingSchedulerStatus.IntervalSeconds == 30)">30 seconds</option>
+                        <option value="60" selected="@(sendingSchedulerStatus.IntervalSeconds == 60)">1 minute</option>
+                        <option value="120" selected="@(sendingSchedulerStatus.IntervalSeconds == 120)">2 minutes</option>
+                        <option value="300" selected="@(sendingSchedulerStatus.IntervalSeconds == 300)">5 minutes</option>
+                        <option value="600" selected="@(sendingSchedulerStatus.IntervalSeconds == 600)">10 minutes</option>
+                    </select>
+                </div>
+                <div class="col-md-4 small text-muted">
+                    @sendingSchedulerStatus.LastRunStatus
+                    @if (sendingSchedulerStatus.LastSentCount > 0 || sendingSchedulerStatus.LastFailedCount > 0)
+                    {
+                        <span class="ms-2">(Sent: @sendingSchedulerStatus.LastSentCount, Failed: @sendingSchedulerStatus.LastFailedCount)</span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Auto-Assignment Scheduler Control Panel -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-people me-2"></i>Auto-Assignment Scheduler</span>
+            <button class="btn btn-sm btn-outline-light" @onclick="LoadAutoAssignStatus">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="row align-items-center mb-3">
+                <div class="col-md-3">
+                    <strong>Status:</strong>
+                    @if (autoAssignStatus.IsEnabled)
+                    {
+                        <span class="badge bg-success ms-2"><i class="bi bi-play-circle me-1"></i>Running</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary ms-2"><i class="bi bi-pause-circle me-1"></i>Stopped</span>
+                    }
+                </div>
+                <div class="col-md-3">
+                    <strong>Interval:</strong>
+                    <span class="ms-2">@(autoAssignStatus.IntervalSeconds / 60) minutes</span>
+                </div>
+                <div class="col-md-3">
+                    <strong>Last Run:</strong>
+                    <span class="ms-2 small">@(autoAssignStatus.LastRunTime?.ToString("MMM dd, HH:mm:ss") ?? "Never")</span>
+                </div>
+                <div class="col-md-3 text-end">
+                    @if (autoAssignStatus.IsEnabled)
+                    {
+                        <button class="btn btn-warning btn-sm me-1" @onclick="DisableAutoAssign" disabled="@autoAssignLoading">
+                            <i class="bi bi-pause-circle me-1"></i>Stop
+                        </button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-success btn-sm me-1" @onclick="EnableAutoAssign" disabled="@autoAssignLoading">
+                            <i class="bi bi-play-circle me-1"></i>Start
+                        </button>
+                    }
+                    <button class="btn btn-primary btn-sm" @onclick="TriggerManualAutoAssign" disabled="@autoAssignLoading">
+                        <i class="bi bi-lightning me-1"></i>Run Now
+                    </button>
+                </div>
+            </div>
+            <hr />
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label small">Max Open Tickets Per Agent</label>
+                    <input type="number" class="form-control form-control-sm" min="1" max="100" @bind="autoAssignMaxTickets" />
+                    <small class="text-muted">Agents won't get new tickets if they have this many open</small>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small">Assignment Logic</label>
+                    <select class="form-select form-select-sm" @bind="autoAssignLogic">
+                        <option value="RoundRobin">Round Robin</option>
+                        <option value="FIFO">FIFO (First In First Out)</option>
+                        <option value="LIFO">LIFO (Last In First Out)</option>
+                    </select>
+                    <small class="text-muted">How tickets are ordered for assignment</small>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small">Excluded Agents Today (User IDs)</label>
+                    <input type="text" class="form-control form-control-sm" @bind="autoAssignExcludedAgents" placeholder="e.g. 1,2,5" />
+                    <small class="text-muted">Comma-separated user IDs to skip today</small>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-outline-success btn-sm w-100" @onclick="SaveAutoAssignSettings">
+                        <i class="bi bi-save me-1"></i>Save Settings
+                    </button>
+                </div>
+            </div>
+            <div class="mt-2 small text-muted">
+                @autoAssignStatus.LastRunStatus
+                @if (autoAssignStatus.LastAssignedCount > 0)
+                {
+                    <span class="ms-2">(Assigned: @autoAssignStatus.LastAssignedCount tickets)</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-info mb-4">
+        <i class="bi bi-info-circle me-2"></i>
+        These configurations are used by the email polling scheduler to fetch emails from Microsoft Graph API inbox only.
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = string.Empty"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = string.Empty"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="d-flex justify-content-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Email ID</th>
+                                <th>Mailbox UPN</th>
+                                <th>Tenant ID</th>
+                                <th>Client ID</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                @if (isManager)
+                                {
+                                    <th class="text-end">Actions</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (emailConfigs == null || !emailConfigs.Any())
+                            {
+                                <tr>
+                                    <td colspan="@(isManager ? 7 : 6)" class="text-center py-4 text-muted">
+                                        No email configurations found
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var config in emailConfigs)
+                                {
+                                    <tr>
+                                        <td>
+                                            <i class="bi bi-envelope me-1 text-primary"></i>
+                                            @config.EmailId
+                                        </td>
+                                        <td>@config.MailboxUserPrincipalName</td>
+                                        <td><code class="small">@TruncateId(config.TenantId)</code></td>
+                                        <td><code class="small">@TruncateId(config.ClientId)</code></td>
+                                        <td>
+                                            @if (config.IsActive)
+                                            {
+                                                <span class="badge bg-success">Active</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">Inactive</span>
+                                            }
+                                        </td>
+                                        <td>@config.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                        @if (isManager)
+                                        {
+                                            <td class="text-end">
+                                                <button class="btn btn-sm btn-outline-primary me-1" 
+                                                        @onclick="() => ShowEditModal(config)" title="Edit">
+                                                    <i class="bi bi-pencil"></i>
+                                                </button>
+                                                <button class="btn btn-sm @(config.IsActive ? "btn-outline-warning" : "btn-outline-success")" 
+                                                        @onclick="() => ToggleActive(config)" 
+                                                        title="@(config.IsActive ? "Deactivate" : "Activate")">
+                                                    <i class="bi @(config.IsActive ? "bi-pause-circle" : "bi-play-circle")"></i>
+                                                </button>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Modal -->
+@if (showModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi @(isEditing ? "bi-pencil" : "bi-plus-circle") me-2"></i>
+                        @(isEditing ? "Edit Email Configuration" : "Add Email Configuration")
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Email ID <span class="text-danger">*</span></label>
+                            <input type="email" class="form-control" @bind="editModel.EmailId" 
+                                   placeholder="support@company.com" />
+                            <small class="text-muted">The email address identifier</small>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Mailbox User Principal Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" @bind="editModel.MailboxUserPrincipalName" 
+                                   placeholder="user@tenant.onmicrosoft.com" />
+                            <small class="text-muted">The UPN of the mailbox to poll</small>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Tenant ID <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="editModel.TenantId" 
+                               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                        <small class="text-muted">Azure AD Tenant ID (GUID)</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Client ID <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" @bind="editModel.ClientId" 
+                               placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                        <small class="text-muted">Azure AD App Registration Client ID (GUID)</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Client Secret @(isEditing ? "" : "*")</label>
+                        <div class="input-group">
+                            <input type="@(showSecret ? "text" : "password")" class="form-control" 
+                                   @bind="editModel.ClientSecret" 
+                                   placeholder="@(isEditing ? "Leave blank to keep existing" : "Enter client secret")" />
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => showSecret = !showSecret">
+                                <i class="bi @(showSecret ? "bi-eye-slash" : "bi-eye")"></i>
+                            </button>
+                        </div>
+                        <small class="text-muted">Azure AD App Registration Client Secret</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveConfig" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status"></span>
+                        }
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<EmailConfigFullDto>? emailConfigs;
+    private bool isLoading = true;
+    private bool isManager = false;
+    private string errorMessage = "";
+    private string successMessage = "";
+    private bool showModal = false;
+    private bool isEditing = false;
+    private bool isSaving = false;
+    private bool showSecret = false;
+    private EmailConfigEditModel editModel = new();
+    private int? editingId;
+    
+    // Polling Scheduler state
+    private SchedulerStatusDto schedulerStatus = new();
+    private bool schedulerLoading = false;
+    
+    // Sending Scheduler state
+    private SendingSchedulerStatusDto sendingSchedulerStatus = new();
+    private bool sendingSchedulerLoading = false;
+    
+    // Auto-Assignment Scheduler state
+    private AutoAssignStatusDto autoAssignStatus = new();
+    private bool autoAssignLoading = false;
+    private int autoAssignMaxTickets = 10;
+    private string autoAssignLogic = "RoundRobin";
+    private string autoAssignExcludedAgents = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await AuthService.InitializeAsync();
+        
+        if (!AuthService.IsAuthenticated())
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        isManager = AuthService.IsManager();
+        
+        if (!isManager)
+        {
+            Navigation.NavigateTo("/dashboard");
+            return;
+        }
+
+        await LoadEmailConfigs();
+        await LoadSchedulerStatus();
+        await LoadSendingSchedulerStatus();
+        await LoadAutoAssignStatus();
+    }
+
+    private async Task LoadSchedulerStatus()
+    {
+        try
+        {
+            schedulerStatus = await ApiService.GetAsync<SchedulerStatusDto>("Scheduler/status") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading scheduler status: {ex.Message}");
+            schedulerStatus = new SchedulerStatusDto { LastRunStatus = "Could not load status" };
+        }
+    }
+
+    private async Task EnableScheduler()
+    {
+        schedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/enable", new { });
+            successMessage = "Scheduler enabled";
+            await LoadSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            schedulerLoading = false;
+        }
+    }
+
+    private async Task DisableScheduler()
+    {
+        schedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/disable", new { });
+            successMessage = "Scheduler disabled";
+            await LoadSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            schedulerLoading = false;
+        }
+    }
+
+    private async Task TriggerManualPoll()
+    {
+        schedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/run-now", new { });
+            successMessage = "Email polling started - check back in a moment for results";
+            await Task.Delay(2000);
+            await LoadSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            schedulerLoading = false;
+        }
+    }
+
+    private async Task OnIntervalChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var seconds))
+        {
+            schedulerLoading = true;
+            try
+            {
+                await ApiService.PostAsync<object>("Scheduler/interval", new { IntervalSeconds = seconds });
+                successMessage = $"Polling interval set to {seconds / 60} minutes";
+                await LoadSchedulerStatus();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error: {ex.Message}";
+            }
+            finally
+            {
+                schedulerLoading = false;
+            }
+        }
+    }
+
+    // ========== EMAIL SENDING SCHEDULER METHODS ==========
+    
+    private async Task LoadSendingSchedulerStatus()
+    {
+        try
+        {
+            sendingSchedulerStatus = await ApiService.GetAsync<SendingSchedulerStatusDto>("Scheduler/sending/status") ?? new();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading sending scheduler status: {ex.Message}");
+            sendingSchedulerStatus = new SendingSchedulerStatusDto { LastRunStatus = "Could not load status" };
+        }
+    }
+
+    private async Task EnableSendingScheduler()
+    {
+        sendingSchedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/sending/enable", new { });
+            successMessage = "Sending scheduler enabled";
+            await LoadSendingSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            sendingSchedulerLoading = false;
+        }
+    }
+
+    private async Task DisableSendingScheduler()
+    {
+        sendingSchedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/sending/disable", new { });
+            successMessage = "Sending scheduler disabled";
+            await LoadSendingSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            sendingSchedulerLoading = false;
+        }
+    }
+
+    private async Task TriggerManualSend()
+    {
+        sendingSchedulerLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/sending/run-now", new { });
+            successMessage = "Email sending started - check back in a moment for results";
+            await Task.Delay(2000);
+            await LoadSendingSchedulerStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            sendingSchedulerLoading = false;
+        }
+    }
+
+    private async Task OnSendingIntervalChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var seconds))
+        {
+            sendingSchedulerLoading = true;
+            try
+            {
+                await ApiService.PostAsync<object>("Scheduler/sending/interval", new { IntervalSeconds = seconds });
+                successMessage = $"Sending interval set to {seconds} seconds";
+                await LoadSendingSchedulerStatus();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error: {ex.Message}";
+            }
+            finally
+            {
+                sendingSchedulerLoading = false;
+            }
+        }
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        isLoading = true;
+        try
+        {
+            emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading email configurations: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAddModal()
+    {
+        editModel = new EmailConfigEditModel();
+        editingId = null;
+        isEditing = false;
+        showSecret = false;
+        showModal = true;
+    }
+
+    private void ShowEditModal(EmailConfigFullDto config)
+    {
+        editModel = new EmailConfigEditModel
+        {
+            EmailId = config.EmailId,
+            TenantId = config.TenantId,
+            ClientId = config.ClientId,
+            ClientSecret = "", // Don't pre-fill secret
+            MailboxUserPrincipalName = config.MailboxUserPrincipalName
+        };
+        editingId = config.Id;
+        isEditing = true;
+        showSecret = false;
+        showModal = true;
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editModel = new EmailConfigEditModel();
+    }
+
+    private async Task SaveConfig()
+    {
+        if (string.IsNullOrWhiteSpace(editModel.EmailId))
+        {
+            errorMessage = "Email ID is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.TenantId))
+        {
+            errorMessage = "Tenant ID is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.ClientId))
+        {
+            errorMessage = "Client ID is required";
+            return;
+        }
+        if (!isEditing && string.IsNullOrWhiteSpace(editModel.ClientSecret))
+        {
+            errorMessage = "Client Secret is required";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(editModel.MailboxUserPrincipalName))
+        {
+            errorMessage = "Mailbox User Principal Name is required";
+            return;
+        }
+
+        isSaving = true;
+        errorMessage = "";
+
+        try
+        {
+            if (isEditing && editingId.HasValue)
+            {
+                var updateData = new Dictionary<string, object?>
+                {
+                    ["EmailId"] = editModel.EmailId,
+                    ["TenantId"] = editModel.TenantId,
+                    ["ClientId"] = editModel.ClientId,
+                    ["MailboxUserPrincipalName"] = editModel.MailboxUserPrincipalName
+                };
+                
+                // Only update secret if provided
+                if (!string.IsNullOrWhiteSpace(editModel.ClientSecret))
+                {
+                    updateData["ClientSecret"] = editModel.ClientSecret;
+                }
+                
+                await ApiService.PutAsync($"EmailConfig/{editingId}", updateData);
+                successMessage = "Email configuration updated successfully";
+            }
+            else
+            {
+                await ApiService.PostAsync<int>("EmailConfig", new
+                {
+                    EmailId = editModel.EmailId,
+                    TenantId = editModel.TenantId,
+                    ClientId = editModel.ClientId,
+                    ClientSecret = editModel.ClientSecret,
+                    MailboxUserPrincipalName = editModel.MailboxUserPrincipalName
+                });
+                successMessage = "Email configuration added successfully";
+            }
+
+            CloseModal();
+            await LoadEmailConfigs();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ToggleActive(EmailConfigFullDto config)
+    {
+        try
+        {
+            await ApiService.PutAsync($"EmailConfig/{config.Id}", new { IsActive = !config.IsActive });
+            successMessage = config.IsActive ? "Email configuration deactivated" : "Email configuration activated";
+            await LoadEmailConfigs();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private string TruncateId(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return "";
+        if (id.Length <= 12) return id;
+        return id.Substring(0, 8) + "...";
+    }
+
+    private class EmailConfigEditModel
+    {
+        public string EmailId { get; set; } = "";
+        public string TenantId { get; set; } = "";
+        public string ClientId { get; set; } = "";
+        public string ClientSecret { get; set; } = "";
+        public string MailboxUserPrincipalName { get; set; } = "";
+    }
+
+    private class SchedulerStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; } = 300;
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+    }
+
+    private class AutoAssignStatusDto
+    {
+        public bool IsEnabled { get; set; }
+        public int IntervalSeconds { get; set; } = 300;
+        public DateTime? LastRunTime { get; set; }
+        public string LastRunStatus { get; set; } = "";
+        public int LastAssignedCount { get; set; }
+        public int MaxTicketsPerAgent { get; set; } = 10;
+        public string AssignmentLogic { get; set; } = "RoundRobin";
+        public string ExcludedAgents { get; set; } = "";
+    }
+
+    // ========== AUTO-ASSIGNMENT SCHEDULER METHODS ==========
+
+    private async Task LoadAutoAssignStatus()
+    {
+        try
+        {
+            autoAssignStatus = await ApiService.GetAsync<AutoAssignStatusDto>("Scheduler/auto-assign/status") ?? new();
+            autoAssignMaxTickets = autoAssignStatus.MaxTicketsPerAgent;
+            autoAssignLogic = autoAssignStatus.AssignmentLogic;
+            autoAssignExcludedAgents = autoAssignStatus.ExcludedAgents;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading auto-assign status: {ex.Message}");
+            autoAssignStatus = new AutoAssignStatusDto { LastRunStatus = "Could not load status" };
+        }
+    }
+
+    private async Task EnableAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/enable", new { });
+            successMessage = "Auto-assignment scheduler enabled";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task DisableAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/disable", new { });
+            successMessage = "Auto-assignment scheduler disabled";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task TriggerManualAutoAssign()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/run-now", new { });
+            successMessage = "Auto-assignment started - check back in a moment for results";
+            await Task.Delay(2000);
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+
+    private async Task SaveAutoAssignSettings()
+    {
+        autoAssignLoading = true;
+        try
+        {
+            await ApiService.PostAsync<object>("Scheduler/auto-assign/settings", new 
+            { 
+                MaxTicketsPerAgent = autoAssignMaxTickets,
+                AssignmentLogic = autoAssignLogic,
+                ExcludedAgents = autoAssignExcludedAgents
+            });
+            successMessage = "Auto-assignment settings saved";
+            await LoadAutoAssignStatus();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            autoAssignLoading = false;
+        }
+    }
+}

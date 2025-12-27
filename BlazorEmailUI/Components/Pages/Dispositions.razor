@@ -1,0 +1,396 @@
+@page "/dispositions"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@inject ApiService ApiService
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+
+<PageTitle>Manage Dispositions - Email Management</PageTitle>
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-tags me-2"></i>Manage Dispositions
+        </h2>
+        <button class="btn btn-primary" @onclick="ShowAddDispositionModal">
+            <i class="bi bi-plus-circle me-1"></i>Add Disposition
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show">
+            <i class="bi bi-exclamation-triangle me-2"></i>@errorMessage
+            <button type="button" class="btn-close" @onclick="() => errorMessage = string.Empty"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(successMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show">
+            <i class="bi bi-check-circle me-2"></i>@successMessage
+            <button type="button" class="btn-close" @onclick="() => successMessage = string.Empty"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var disposition in dispositions)
+            {
+                <div class="col-md-6 col-lg-4 mb-4">
+                    <div class="card shadow-sm h-100">
+                        <div class="card-header d-flex justify-content-between align-items-center @(disposition.IsActive ? "bg-success" : "bg-secondary") text-white">
+                            <span>
+                                <i class="bi bi-tag me-2"></i>@disposition.Name
+                            </span>
+                            <span class="badge bg-light text-dark">@disposition.SubDispositions.Count sub</span>
+                        </div>
+                        <div class="card-body">
+                            <p class="text-muted small mb-3">@(string.IsNullOrEmpty(disposition.Description) ? "No description" : disposition.Description)</p>
+                            
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="badge @(disposition.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(disposition.IsActive ? "Active" : "Inactive")
+                                </span>
+                                <span class="text-muted small">Order: @disposition.DisplayOrder</span>
+                            </div>
+
+                            <div class="mb-3">
+                                <strong class="small">Sub-Dispositions:</strong>
+                                @if (disposition.SubDispositions.Any())
+                                {
+                                    <ul class="list-group list-group-flush mt-2">
+                                        @foreach (var sub in disposition.SubDispositions)
+                                        {
+                                            <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-2">
+                                                <span class="small @(sub.IsActive ? "" : "text-muted")">@sub.Name</span>
+                                                <div>
+                                                    <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => ShowEditSubDispositionModal(sub, disposition.Id)" title="Edit">
+                                                        <i class="bi bi-pencil"></i>
+                                                    </button>
+                                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteSubDisposition(sub.Id)" title="Delete">
+                                                        <i class="bi bi-trash"></i>
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    <p class="text-muted small mt-2 mb-0">No sub-dispositions defined</p>
+                                }
+                            </div>
+                        </div>
+                        <div class="card-footer bg-light">
+                            <div class="btn-group btn-group-sm w-100">
+                                <button class="btn btn-outline-primary" @onclick="() => ShowEditDispositionModal(disposition)">
+                                    <i class="bi bi-pencil me-1"></i>Edit
+                                </button>
+                                <button class="btn btn-outline-success" @onclick="() => ShowAddSubDispositionModal(disposition.Id)">
+                                    <i class="bi bi-plus me-1"></i>Add Sub
+                                </button>
+                                <button class="btn btn-outline-danger" @onclick="() => DeleteDisposition(disposition.Id)">
+                                    <i class="bi bi-trash me-1"></i>Delete
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Disposition Modal -->
+@if (showDispositionModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-tag me-2"></i>@(editingDisposition?.Id > 0 ? "Edit" : "Add") Disposition
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name *</label>
+                        <input type="text" class="form-control" @bind="editingDisposition!.Name" placeholder="Enter disposition name" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" @bind="editingDisposition!.Description" rows="3" placeholder="Enter description"></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Display Order</label>
+                            <input type="number" class="form-control" @bind="editingDisposition!.DisplayOrder" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Status</label>
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" @bind="editingDisposition!.IsActive" />
+                                <label class="form-check-label">Active</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveDisposition">
+                        <i class="bi bi-check-circle me-1"></i>Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Sub-Disposition Modal -->
+@if (showSubDispositionModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="bi bi-bookmark me-2"></i>@(editingSubDisposition?.Id > 0 ? "Edit" : "Add") Sub-Disposition
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name *</label>
+                        <input type="text" class="form-control" @bind="editingSubDisposition!.Name" placeholder="Enter sub-disposition name" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea class="form-control" @bind="editingSubDisposition!.Description" rows="3" placeholder="Enter description"></textarea>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Display Order</label>
+                            <input type="number" class="form-control" @bind="editingSubDisposition!.DisplayOrder" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Status</label>
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" @bind="editingSubDisposition!.IsActive" />
+                                <label class="form-check-label">Active</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="SaveSubDisposition">
+                        <i class="bi bi-check-circle me-1"></i>Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<DispositionDto> dispositions = new();
+    private bool isLoading = true;
+    private string errorMessage = string.Empty;
+    private string successMessage = string.Empty;
+
+    // Modal state
+    private bool showDispositionModal = false;
+    private bool showSubDispositionModal = false;
+    private DispositionDto? editingDisposition;
+    private SubDispositionDto? editingSubDisposition;
+    private int currentDispositionId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var role = AuthService.GetUserRole();
+        if (role != "Manager")
+        {
+            Navigation.NavigateTo("/dashboard");
+            return;
+        }
+
+        await LoadDispositions();
+    }
+
+    private async Task LoadDispositions()
+    {
+        try
+        {
+            isLoading = true;
+            dispositions = await ApiService.GetDispositionsAsync() ?? new List<DispositionDto>();
+
+            // Load sub-dispositions for each disposition
+            foreach (var disp in dispositions)
+            {
+                disp.SubDispositions = await ApiService.GetSubDispositionsAsync(disp.Id) ?? new List<SubDispositionDto>();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading dispositions: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAddDispositionModal()
+    {
+        editingDisposition = new DispositionDto { IsActive = true, DisplayOrder = dispositions.Count + 1 };
+        showDispositionModal = true;
+    }
+
+    private void ShowEditDispositionModal(DispositionDto disposition)
+    {
+        editingDisposition = new DispositionDto
+        {
+            Id = disposition.Id,
+            Name = disposition.Name,
+            Description = disposition.Description,
+            IsActive = disposition.IsActive,
+            DisplayOrder = disposition.DisplayOrder
+        };
+        showDispositionModal = true;
+    }
+
+    private void ShowAddSubDispositionModal(int dispositionId)
+    {
+        currentDispositionId = dispositionId;
+        var parentDisp = dispositions.FirstOrDefault(d => d.Id == dispositionId);
+        editingSubDisposition = new SubDispositionDto 
+        { 
+            DispositionId = dispositionId,
+            IsActive = true, 
+            DisplayOrder = (parentDisp?.SubDispositions.Count ?? 0) + 1 
+        };
+        showSubDispositionModal = true;
+    }
+
+    private void ShowEditSubDispositionModal(SubDispositionDto sub, int dispositionId)
+    {
+        currentDispositionId = dispositionId;
+        editingSubDisposition = new SubDispositionDto
+        {
+            Id = sub.Id,
+            DispositionId = dispositionId,
+            Name = sub.Name,
+            Description = sub.Description,
+            IsActive = sub.IsActive,
+            DisplayOrder = sub.DisplayOrder
+        };
+        showSubDispositionModal = true;
+    }
+
+    private void CloseModals()
+    {
+        showDispositionModal = false;
+        showSubDispositionModal = false;
+        editingDisposition = null;
+        editingSubDisposition = null;
+    }
+
+    private async Task SaveDisposition()
+    {
+        if (string.IsNullOrWhiteSpace(editingDisposition?.Name))
+        {
+            errorMessage = "Disposition name is required";
+            return;
+        }
+
+        try
+        {
+            if (editingDisposition.Id > 0)
+            {
+                await ApiService.UpdateDispositionAsync(editingDisposition);
+                successMessage = "Disposition updated successfully";
+            }
+            else
+            {
+                await ApiService.CreateDispositionAsync(editingDisposition);
+                successMessage = "Disposition created successfully";
+            }
+
+            CloseModals();
+            await LoadDispositions();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving disposition: {ex.Message}";
+        }
+    }
+
+    private async Task SaveSubDisposition()
+    {
+        if (string.IsNullOrWhiteSpace(editingSubDisposition?.Name))
+        {
+            errorMessage = "Sub-disposition name is required";
+            return;
+        }
+
+        try
+        {
+            if (editingSubDisposition.Id > 0)
+            {
+                await ApiService.UpdateSubDispositionAsync(editingSubDisposition);
+                successMessage = "Sub-disposition updated successfully";
+            }
+            else
+            {
+                await ApiService.CreateSubDispositionAsync(editingSubDisposition);
+                successMessage = "Sub-disposition created successfully";
+            }
+
+            CloseModals();
+            await LoadDispositions();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error saving sub-disposition: {ex.Message}";
+        }
+    }
+
+    private async Task DeleteDisposition(int id)
+    {
+        try
+        {
+            await ApiService.DeleteDispositionAsync(id);
+            successMessage = "Disposition deleted successfully";
+            await LoadDispositions();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error deleting disposition: {ex.Message}";
+        }
+    }
+
+    private async Task DeleteSubDisposition(int id)
+    {
+        try
+        {
+            await ApiService.DeleteSubDispositionAsync(id);
+            successMessage = "Sub-disposition deleted successfully";
+            await LoadDispositions();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error deleting sub-disposition: {ex.Message}";
+        }
+    }
+}

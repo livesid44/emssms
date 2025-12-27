@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tickets - Email Management System</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h2>📧 Email System</h2>
+            </div>
+            
+            <div class="sidebar-user">
+                <div class="sidebar-user-avatar" id="userAvatar">A</div>
+                <div class="sidebar-user-info">
+                    <h4 id="userName">User Name</h4>
+                    <p id="userRole">Role</p>
+                </div>
+            </div>
+            
+            <ul class="sidebar-menu">
+                <li><a href="tickets.html" class="active"><span class="icon">📋</span> Tickets</a></li>
+                <li><a href="#" onclick="auth.logout(); return false;"><span class="icon">🚪</span> Logout</a></li>
+            </ul>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="topbar">
+                <h1>Ticket Management</h1>
+                <div class="topbar-actions">
+                    <button class="btn btn-primary" id="exportBtn" style="display: none;">Export CSV</button>
+                </div>
+            </div>
+            
+            <div class="content">
+                <!-- Filters -->
+                <div class="card">
+                    <div class="filters">
+                        <div class="filter-group">
+                            <label>Status</label>
+                            <select id="statusFilter">
+                                <option value="">All Status</option>
+                                <option value="Open">Open</option>
+                                <option value="Assigned">Assigned</option>
+                                <option value="Resolved">Resolved</option>
+                            </select>
+                        </div>
+                        <div class="filter-group">
+                            <button class="btn btn-primary" id="applyFilters" style="margin-top: 22px;">Apply Filters</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tickets Table -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>Tickets</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Ticket ID</th>
+                                        <th>Name</th>
+                                        <th>Email</th>
+                                        <th>Subject</th>
+                                        <th>Status</th>
+                                        <th>Assigned To</th>
+                                        <th>Emails</th>
+                                        <th>Created</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ticketsTable">
+                                    <tr>
+                                        <td colspan="9" style="text-align: center; padding: 40px;">
+                                            <div class="spinner" style="margin: 0 auto;"></div>
+                                            <p style="margin-top: 10px; color: var(--gray-500);">Loading tickets...</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Assign Modal -->
+    <div id="assignModal" class="modal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3>Assign Ticket</h3>
+            </div>
+            <div class="modal-body">
+                <form id="assignForm">
+                    <input type="hidden" id="assignInteractionId">
+                    <div class="form-group">
+                        <label>Assign To (User ID)</label>
+                        <input type="number" id="assignUserId" required placeholder="Enter user ID">
+                    </div>
+                    <div id="assign-error" class="error-message" style="display: none;"></div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeAssignModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="submitAssign()">Assign</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/config.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/tickets.js"></script>
+</body>
+</html>

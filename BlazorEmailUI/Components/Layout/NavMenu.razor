@@ -1,0 +1,104 @@
+﻿@using Blazored.LocalStorage
+@inject NavigationManager Navigation
+
+<div class="top-row ps-3 navbar navbar-dark" style="background: linear-gradient(135deg, #f37021 0%, #e65100 100%);">
+    <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="">
+            <i class="bi bi-envelope-fill me-2"></i>Email Management
+        </a>
+    </div>
+</div>
+
+<div class="nav-scrollable">
+    <nav class="flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="dashboard" Match="NavLinkMatch.All" @onclick="CloseMenu">
+                <span class="bi bi-speedometer2 me-2" aria-hidden="true"></span> Dashboard
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="tickets" @onclick="CloseMenu">
+                <span class="bi bi-ticket-detailed me-2" aria-hidden="true"></span> Tickets
+            </NavLink>
+        </div>
+
+        @if (isManager)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="users" @onclick="CloseMenu">
+                    <span class="bi bi-people me-2" aria-hidden="true"></span> Manage Users
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="email-config" @onclick="CloseMenu">
+                    <span class="bi bi-envelope-gear me-2" aria-hidden="true"></span> Email Config
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="dispositions" @onclick="CloseMenu">
+                    <span class="bi bi-tags me-2" aria-hidden="true"></span> Dispositions
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="templates" @onclick="CloseMenu">
+                    <span class="bi bi-file-earmark-text me-2" aria-hidden="true"></span> Templates
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="forward-emails" @onclick="CloseMenu">
+                    <span class="bi bi-forward me-2" aria-hidden="true"></span> Forward Emails
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="reports/ageing" @onclick="CloseMenu">
+                    <span class="bi bi-clock-history me-2" aria-hidden="true"></span> Ageing Reports
+                </NavLink>
+            </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="reports/ticket-resolution" @onclick="CloseMenu">
+                    <span class="bi bi-file-earmark-bar-graph me-2" aria-hidden="true"></span> Ticket Resolution
+                </NavLink>
+            </div>
+        }
+    </nav>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback OnToggle { get; set; }
+
+    [Parameter]
+    public bool IsCollapsed { get; set; }
+
+    [Inject]
+    private ILocalStorageService LocalStorage { get; set; } = default!;
+
+    private bool isManager = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var role = await LocalStorage.GetItemAsync<string>("userRole");
+                isManager = role?.Equals("Manager", StringComparison.OrdinalIgnoreCase) == true;
+                StateHasChanged();
+            }
+            catch
+            {
+                isManager = false;
+            }
+        }
+    }
+
+    private async Task CloseMenu()
+    {
+        // Close the sidebar menu when a nav item is clicked
+        if (!IsCollapsed)
+        {
+            await OnToggle.InvokeAsync();
+        }
+    }
+}

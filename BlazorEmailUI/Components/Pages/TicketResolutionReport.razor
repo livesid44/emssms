@@ -1,0 +1,166 @@
+@page "/reports/ticket-resolution"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@using System.Text
+
+<PageTitle>Ticket Resolution Report - Email Management</PageTitle>
+
+<div class="container-fluid px-4 py-3">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">
+            <i class="bi bi-file-earmark-bar-graph me-2"></i>Ticket Resolution Report
+        </h2>
+        <div>
+            <button class="btn btn-success me-2" @onclick="ExportToCSV" disabled="@(report.Items.Count == 0)">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export to CSV
+            </button>
+            <button class="btn btn-outline-primary" @onclick="LoadReport">
+                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Start Date</label>
+                    <input type="date" class="form-control" @bind="startDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">End Date</label>
+                    <input type="date" class="form-control" @bind="endDate" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Email Configuration</label>
+                    <select class="form-select" @bind="selectedEmailConfigId">
+                        <option value="0">All Configurations</option>
+                        @foreach (var config in emailConfigs)
+                        {
+                            <option value="@config.Id">@config.EmailId</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <button class="btn btn-primary w-100" @onclick="LoadReport">
+                        <i class="bi bi-search me-1"></i>Apply Filters
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Card -->
+        <div class="card shadow-sm mb-4" style="background: var(--card-bg);">
+            <div class="card-body">
+                <div class="row text-center">
+                    <div class="col-md-12">
+                        <h5 class="mb-0 text-primary">Total Tickets: @report.TotalCount</h5>
+                        <small class="text-muted">Matching the selected criteria</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ticket Resolution Details Table -->
+        <div class="card shadow-sm" style="background: var(--card-bg);">
+            <div class="card-header" style="background: var(--card-header-bg); border-bottom: 1px solid var(--border-color);">
+                <i class="bi bi-table me-2"></i>Ticket Resolution Details
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead style="background: var(--table-header-bg); position: sticky; top: 0;">
+                            <tr>
+                                <th>Ticket ID</th>
+                                <th>Email Config ID</th>
+                                <th>Email Configuration</th>
+                                <th>Status</th>
+                                <th>Customer Email</th>
+                                <th>Customer Name</th>
+                                <th>Mail Subject</th>
+                                <th>Disposition</th>
+                                <th>Sub-Disposition</th>
+                                <th>Created At (IST)</th>
+                                <th>Assigned At (IST)</th>
+                                <th>Resolved At (IST)</th>
+                                <th>Agent Username</th>
+                                <th>Agent Full Name</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (report.Items.Count == 0)
+                            {
+                                <tr>
+                                    <td colspan="14" class="text-center py-4 text-muted">
+                                        <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                                        No tickets found for the selected criteria
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var ticket in report.Items)
+                                {
+                                    <tr>
+                                        <td><code>@ticket.TicketId</code></td>
+                                        <td>@(ticket.EmailConfigId?.ToString() ?? "-")</td>
+                                        <td>@(ticket.EmailConfigName ?? "-")</td>
+                                        <td>
+                                            @if (ticket.Status == "Open")
+                                            {
+                                                <span class="badge bg-primary">@ticket.Status</span>
+                                            }
+                                            else if (ticket.Status == "In Progress")
+                                            {
+                                                <span class="badge bg-warning text-dark">@ticket.Status</span>
+                                            }
+                                            else if (ticket.Status == "Resolved" || ticket.Status == "Closed")
+                                            {
+                                                <span class="badge bg-success">@ticket.Status</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">@(ticket.Status ?? "-")</span>
+                                            }
+                                        </td>
+                                        <td>@(ticket.CustomerEmail ?? "-")</td>
+                                        <td>@(ticket.CustomerName ?? "-")</td>
+                                        <td class="small" title="@(ticket.MailSubject ?? "-")">
+                                            @if (!string.IsNullOrEmpty(ticket.MailSubject))
+                                            {
+                                                <text>@(ticket.MailSubject.Length > 50 ? ticket.MailSubject.Substring(0, 50) + "..." : ticket.MailSubject)</text>
+                                            }
+                                            else
+                                            {
+                                                <text>-</text>
+                                            }
+                                        </td>
+                                        <td>@(ticket.Disposition ?? "-")</td>
+                                        <td>@(ticket.SubDisposition ?? "-")</td>
+                                        <td class="small">@ticket.CreatedAt.ToString("dd-MMM-yyyy HH:mm:ss")</td>
+                                        <td class="small">@(ticket.AssignedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
+                                        <td class="small">@(ticket.ResolvedAt?.ToString("dd-MMM-yyyy HH:mm:ss") ?? "-")</td>
+                                        <td>@(ticket.ResolvedByAgentUsername ?? "-")</td>
+                                        <td>@(ticket.ResolvedByAgentName ?? "-")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

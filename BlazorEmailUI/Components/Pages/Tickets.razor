@@ -1,0 +1,765 @@
+@page "/tickets"
+@using BlazorEmailUI.Services
+@using BlazorEmailUI.Models
+@using Blazored.LocalStorage
+@inject AuthService AuthService
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject ILocalStorageService LocalStorage
+@inject IJSRuntime JS
+
+<PageTitle>Tickets - Email Management System</PageTitle>
+
+@if (!AuthService.IsAuthenticated())
+{
+    <p>Redirecting to login...</p>
+    Navigation.NavigateTo("/login");
+    return;
+}
+
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="mb-0">
+            <i class="bi bi-ticket-detailed me-2 text-primary"></i>Ticket Management
+        </h3>
+        @if (isManager)
+        {
+            <div class="btn-group">
+                @if (selectedTicketIds.Count > 0)
+                {
+                    <button class="btn btn-secondary" @onclick="ShowBulkAssignModal">
+                        <i class="bi bi-people-fill me-1"></i>Assign Selected (@selectedTicketIds.Count)
+                    </button>
+                }
+                <button class="btn btn-success" @onclick="ExportTickets">
+                    <i class="bi bi-download me-1"></i>Export CSV
+                </button>
+            </div>
+        }
+    </div>
+
+    <!-- Page Level Filters -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
+                    <select @bind="statusFilter" class="form-select">
+                        <option value="">All Status</option>
+                        <option value="Open">Open</option>
+                        <option value="Assigned">Assigned</option>
+                        <option value="Resolved">Resolved</option>
+                        <option value="Closed">Closed</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Email Config</label>
+                    <select @bind="emailConfigFilter" class="form-select">
+                        <option value="0">All Email Configs</option>
+                        @foreach (var config in emailConfigs)
+                        {
+                            <option value="@config.Id">@(!string.IsNullOrEmpty(config.EmailId) ? config.EmailId : config.MailboxUserPrincipalName)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">From Date</label>
+                    <input type="date" class="form-control" @bind="fromDate" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">To Date</label>
+                    <input type="date" class="form-control" @bind="toDate" />
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-primary w-100" @onclick="LoadTickets">
+                        <i class="bi bi-search me-1"></i>Apply Filters
+                    </button>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button class="btn btn-outline-secondary w-100" @onclick="ClearFilters">
+                        <i class="bi bi-x-circle me-1"></i>Clear
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2 text-muted">Loading tickets...</p>
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            <h4 class="alert-heading"><i class="bi bi-exclamation-triangle me-2"></i>Error</h4>
+            <p>@errorMessage</p>
+            <button class="btn btn-primary" @onclick="LoadTickets">
+                <i class="bi bi-arrow-clockwise me-1"></i>Retry
+            </button>
+        </div>
+    }
+    else if (filteredTickets != null)
+    {
+        <div class="card shadow-sm">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <span>
+                    <strong>@filteredTickets.Count</strong> of <strong>@totalCount</strong> ticket(s)
+                </span>
+                <div class="d-flex gap-2 align-items-center">
+                    <span class="me-2">Page Size:</span>
+                    <select class="form-select form-select-sm" style="width: auto;" @bind="pageSize" @bind:after="OnPageSizeChanged">
+                        <option value="25">25</option>
+                        <option value="50">50</option>
+                        <option value="100">100</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Column Filters -->
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                        <tr>
+                            @if (isManager)
+                            {
+                                <th style="width: 40px;">
+                                    <input type="checkbox" class="form-check-input" @bind="selectAll" @bind:after="OnSelectAllChanged" />
+                                </th>
+                            }
+                            <th>Ticket ID</th>
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Subject</th>
+                            <th>Status</th>
+                            <th>Assigned To</th>
+                            <th>Emails</th>
+                            <th>Created</th>
+                            <th>Actions</th>
+                        </tr>
+                        <!-- Filter Row -->
+                        <tr class="table-light">
+                            @if (isManager)
+                            {
+                                <td></td>
+                            }
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterTicketId" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterName" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterEmail" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterSubject" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterStatus" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterAssigned" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td></td>
+                            <td><input type="text" class="form-control form-control-sm" placeholder="Filter..." @bind="filterCreated" @bind:event="oninput" @bind:after="ApplyClientFilters" /></td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="ClearColumnFilters" title="Clear Filters">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ticket in GetPagedTickets())
+                        {
+                            <tr class="@(selectedTicketIds.Contains(ticket.Id) ? "table-primary" : "")">
+                                @if (isManager)
+                                {
+                                    <td>
+                                        <input type="checkbox" class="form-check-input" 
+                                               checked="@selectedTicketIds.Contains(ticket.Id)"
+                                               @onchange="@(e => OnTicketSelectionChanged(ticket.Id, (bool)(e.Value ?? false)))" />
+                                    </td>
+                                }
+                                <td><strong>@ticket.TicketId</strong></td>
+                                <td>@ticket.Name</td>
+                                <td>@ticket.EmailId</td>
+                                <td title="@ticket.Subject">@TruncateText(ticket.Subject, 40)</td>
+                                <td><span class="badge bg-@GetStatusColor(ticket.Status)">@ticket.Status</span></td>
+                                <td>
+                                    @if (string.IsNullOrEmpty(ticket.AssignedToUserName))
+                                    {
+                                        <span class="text-muted fst-italic">Unassigned</span>
+                                    }
+                                    else
+                                    {
+                                        @ticket.AssignedToUserName
+                                    }
+                                </td>
+                                <td><span class="badge bg-info">@ticket.EmailCount</span></td>
+                                <td>@(TimeZoneInfo.ConvertTimeFromUtc(ticket.CreatedAt, TimeZoneInfo.FindSystemTimeZoneById("India Standard Time")).ToString("yyyy-MM-dd"))</td>
+                                <td>
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-primary" @onclick="() => ViewInteraction(ticket.Id)" title="View">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        @if (isManager && ticket.Status != "Resolved" && ticket.Status != "Closed")
+                                        {
+                                            <button class="btn btn-outline-secondary" @onclick="() => ShowAssignModal(ticket)" title="Assign">
+                                                <i class="bi bi-person-plus"></i>
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center">
+                <span class="text-muted">
+                    Showing @(((currentPage - 1) * pageSize) + 1) to @Math.Min(currentPage * pageSize, filteredTickets.Count) of @filteredTickets.Count
+                </span>
+                <nav>
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(1)">First</button>
+                        </li>
+                        <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(currentPage - 1)">Prev</button>
+                        </li>
+                        @for (int i = Math.Max(1, currentPage - 2); i <= Math.Min(totalPages, currentPage + 2); i++)
+                        {
+                            var pageNum = i;
+                            <li class="page-item @(pageNum == currentPage ? "active" : "")">
+                                <button class="page-link" @onclick="() => GoToPage(pageNum)">@pageNum</button>
+                            </li>
+                        }
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(currentPage + 1)">Next</button>
+                        </li>
+                        <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                            <button class="page-link" @onclick="() => GoToPage(totalPages)">Last</button>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Assign Modal -->
+@if (showAssignModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi bi-person-plus me-2"></i>Assign Ticket
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    @if (selectedTicketForAssign != null)
+                    {
+                        <p>Assigning ticket: <strong>@selectedTicketForAssign.TicketId</strong></p>
+                    }
+                    <div class="mb-3">
+                        <label class="form-label">Select Agent</label>
+                        <select class="form-select" @bind="selectedAgentId">
+                            <option value="0">-- Select Agent --</option>
+                            @foreach (var agent in availableAgents)
+                            {
+                                <option value="@agent.Id">@agent.FullName (@agent.Username)</option>
+                            }
+                        </select>
+                    </div>
+                    @if (!string.IsNullOrEmpty(modalError))
+                    {
+                        <div class="alert alert-danger">@modalError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="AssignTicket" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        <i class="bi bi-check-lg me-1"></i>Assign
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Bulk Assign Modal -->
+@if (showBulkAssignModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header bg-secondary text-white">
+                    <h5 class="modal-title">
+                        <i class="bi bi-people-fill me-2"></i>Bulk Assign Tickets
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" @onclick="CloseModals"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Assigning <strong>@selectedTicketIds.Count</strong> ticket(s)</p>
+                    <div class="mb-3">
+                        <label class="form-label">Select Agent</label>
+                        <select class="form-select" @bind="selectedAgentId">
+                            <option value="0">-- Select Agent --</option>
+                            @foreach (var agent in availableAgents)
+                            {
+                                <option value="@agent.Id">@agent.FullName (@agent.Username)</option>
+                            }
+                        </select>
+                    </div>
+                    @if (!string.IsNullOrEmpty(modalError))
+                    {
+                        <div class="alert alert-danger">@modalError</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseModals">Cancel</button>
+                    <button type="button" class="btn btn-primary" @onclick="BulkAssignTickets" disabled="@isSaving">
+                        @if (isSaving)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        <i class="bi bi-check-lg me-1"></i>Assign All
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Success Toast -->
+@if (showSuccessToast)
+{
+    <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100">
+        <div class="toast show bg-success text-white">
+            <div class="toast-body">
+                <i class="bi bi-check-circle me-2"></i>@successMessage
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<InteractionDto>? tickets;
+    private List<InteractionDto>? filteredTickets;
+    private List<EmailConfigFullDto> emailConfigs = new();
+    private List<UserDto> availableAgents = new();
+    
+    // Page level filters
+    private string statusFilter = "";
+    private int emailConfigFilter = 0;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    
+    // Column filters
+    private string filterTicketId = "";
+    private string filterName = "";
+    private string filterEmail = "";
+    private string filterSubject = "";
+    private string filterStatus = "";
+    private string filterAssigned = "";
+    private string filterCreated = "";
+    
+    // Pagination
+    private int currentPage = 1;
+    private int pageSize = 50;
+    private int totalCount = 0;
+    private int totalPages => (int)Math.Ceiling((double)(filteredTickets?.Count ?? 0) / pageSize);
+    
+    // Selection
+    private HashSet<string> selectedTicketIds = new();
+    private bool selectAll = false;
+    
+    // State
+    private bool isLoading = false;
+    private bool isManager = false;
+    private string errorMessage = "";
+    
+    // Modals
+    private bool showAssignModal = false;
+    private bool showBulkAssignModal = false;
+    private InteractionDto? selectedTicketForAssign;
+    private int selectedAgentId = 0;
+    private bool isSaving = false;
+    private string? modalError;
+    
+    // Toast
+    private bool showSuccessToast = false;
+    private string successMessage = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CheckRole();
+        await LoadSavedFilters();
+        await LoadEmailConfigs();
+        await LoadTickets();
+    }
+
+    private async Task LoadSavedFilters()
+    {
+        try
+        {
+            // Restore filters from local storage
+            statusFilter = await LocalStorage.GetItemAsync<string>("tickets_statusFilter") ?? "";
+            emailConfigFilter = await LocalStorage.GetItemAsync<int>("tickets_emailConfigFilter");
+            fromDate = await LocalStorage.GetItemAsync<DateTime?>("tickets_fromDate");
+            toDate = await LocalStorage.GetItemAsync<DateTime?>("tickets_toDate");
+            filterTicketId = await LocalStorage.GetItemAsync<string>("tickets_filterTicketId") ?? "";
+            filterName = await LocalStorage.GetItemAsync<string>("tickets_filterName") ?? "";
+            filterEmail = await LocalStorage.GetItemAsync<string>("tickets_filterEmail") ?? "";
+            filterSubject = await LocalStorage.GetItemAsync<string>("tickets_filterSubject") ?? "";
+            filterStatus = await LocalStorage.GetItemAsync<string>("tickets_filterStatus") ?? "";
+            filterAssigned = await LocalStorage.GetItemAsync<string>("tickets_filterAssigned") ?? "";
+            filterCreated = await LocalStorage.GetItemAsync<string>("tickets_filterCreated") ?? "";
+        }
+        catch { }
+    }
+
+    private async Task SaveFiltersToStorage()
+    {
+        try
+        {
+            await LocalStorage.SetItemAsync("tickets_statusFilter", statusFilter);
+            await LocalStorage.SetItemAsync("tickets_emailConfigFilter", emailConfigFilter);
+            await LocalStorage.SetItemAsync("tickets_fromDate", fromDate);
+            await LocalStorage.SetItemAsync("tickets_toDate", toDate);
+            await LocalStorage.SetItemAsync("tickets_filterTicketId", filterTicketId);
+            await LocalStorage.SetItemAsync("tickets_filterName", filterName);
+            await LocalStorage.SetItemAsync("tickets_filterEmail", filterEmail);
+            await LocalStorage.SetItemAsync("tickets_filterSubject", filterSubject);
+            await LocalStorage.SetItemAsync("tickets_filterStatus", filterStatus);
+            await LocalStorage.SetItemAsync("tickets_filterAssigned", filterAssigned);
+            await LocalStorage.SetItemAsync("tickets_filterCreated", filterCreated);
+        }
+        catch { }
+    }
+
+    private async Task CheckRole()
+    {
+        try
+        {
+            var role = await LocalStorage.GetItemAsync<string>("userRole");
+            isManager = role?.Equals("Manager", StringComparison.OrdinalIgnoreCase) == true;
+        }
+        catch { }
+    }
+
+    private async Task LoadEmailConfigs()
+    {
+        try
+        {
+            emailConfigs = await ApiService.GetAsync<List<EmailConfigFullDto>>("EmailConfig") ?? new();
+        }
+        catch { }
+    }
+
+    private async Task LoadTickets()
+    {
+        isLoading = true;
+        errorMessage = "";
+        selectedTicketIds.Clear();
+        selectAll = false;
+        
+        try
+        {
+            var queryParams = new List<string>();
+            
+            if (!string.IsNullOrEmpty(statusFilter))
+                queryParams.Add($"status={Uri.EscapeDataString(statusFilter)}");
+            if (emailConfigFilter > 0)
+                queryParams.Add($"emailConfigId={emailConfigFilter}");
+            if (fromDate.HasValue)
+                queryParams.Add($"fromDate={fromDate.Value:yyyy-MM-dd}");
+            if (toDate.HasValue)
+                queryParams.Add($"toDate={toDate.Value:yyyy-MM-dd}");
+            
+            // Get more records for client-side filtering
+            queryParams.Add("pageSize=1000");
+            
+            var endpoint = "Interactions";
+            if (queryParams.Count > 0)
+                endpoint += "?" + string.Join("&", queryParams);
+            
+            tickets = await ApiService.GetAsync<List<InteractionDto>>(endpoint) ?? new();
+            totalCount = tickets.Count;
+            ApplyClientFilters();
+            currentPage = 1;
+            
+            // Save filters to storage
+            await SaveFiltersToStorage();
+        }
+        catch (HttpRequestException ex)
+        {
+            errorMessage = $"Cannot connect to API: {ex.Message}. Make sure the Web API is running on http://localhost:5000";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading tickets: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async void ApplyClientFilters()
+    {
+        if (tickets == null)
+        {
+            filteredTickets = new();
+            return;
+        }
+        
+        filteredTickets = tickets.Where(t =>
+            (string.IsNullOrEmpty(filterTicketId) || t.TicketId.Contains(filterTicketId, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterName) || t.Name.Contains(filterName, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterEmail) || t.EmailId.Contains(filterEmail, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterSubject) || t.Subject.Contains(filterSubject, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterStatus) || t.Status.Contains(filterStatus, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterAssigned) || (t.AssignedToUserName ?? "Unassigned").Contains(filterAssigned, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filterCreated) || t.CreatedAt.ToString("yyyy-MM-dd").Contains(filterCreated))
+        ).ToList();
+        
+        currentPage = 1;
+        
+        // Save column filters to storage
+        await SaveFiltersToStorage();
+    }
+
+    private async Task ClearColumnFiltersAsync()
+    {
+        filterTicketId = "";
+        filterName = "";
+        filterEmail = "";
+        filterSubject = "";
+        filterStatus = "";
+        filterAssigned = "";
+        filterCreated = "";
+        ApplyClientFilters();
+    }
+
+    private async void ClearColumnFilters()
+    {
+        await ClearColumnFiltersAsync();
+    }
+
+    private async Task ClearFilters()
+    {
+        statusFilter = "";
+        emailConfigFilter = 0;
+        fromDate = null;
+        toDate = null;
+        await ClearColumnFiltersAsync();
+        await LoadTickets();
+    }
+
+    private List<InteractionDto> GetPagedTickets()
+    {
+        if (filteredTickets == null) return new();
+        return filteredTickets.Skip((currentPage - 1) * pageSize).Take(pageSize).ToList();
+    }
+
+    private void GoToPage(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            selectAll = false;
+        }
+    }
+
+    private void OnPageSizeChanged()
+    {
+        currentPage = 1;
+    }
+
+    private void OnSelectAllChanged()
+    {
+        var pageTickets = GetPagedTickets();
+        if (selectAll)
+        {
+            foreach (var ticket in pageTickets.Where(t => t.Status != "Resolved" && t.Status != "Closed"))
+            {
+                selectedTicketIds.Add(ticket.Id);
+            }
+        }
+        else
+        {
+            foreach (var ticket in pageTickets)
+            {
+                selectedTicketIds.Remove(ticket.Id);
+            }
+        }
+    }
+
+    private void OnTicketSelectionChanged(string ticketId, bool isSelected)
+    {
+        if (isSelected)
+            selectedTicketIds.Add(ticketId);
+        else
+            selectedTicketIds.Remove(ticketId);
+    }
+
+    private void ViewInteraction(string id)
+    {
+        Navigation.NavigateTo($"/interaction/{id}");
+    }
+
+    private async Task ShowAssignModal(InteractionDto ticket)
+    {
+        selectedTicketForAssign = ticket;
+        selectedAgentId = 0;
+        modalError = null;
+        await LoadAgents();
+        showAssignModal = true;
+    }
+
+    private async Task ShowBulkAssignModal()
+    {
+        selectedAgentId = 0;
+        modalError = null;
+        await LoadAgents();
+        showBulkAssignModal = true;
+    }
+
+    private async Task LoadAgents()
+    {
+        try
+        {
+            var users = await ApiService.GetAsync<List<UserDto>>("Users") ?? new();
+            availableAgents = users.Where(u => u.IsActive && u.Role == "Agent").ToList();
+        }
+        catch { }
+    }
+
+    private void CloseModals()
+    {
+        showAssignModal = false;
+        showBulkAssignModal = false;
+        selectedTicketForAssign = null;
+        modalError = null;
+    }
+
+    private async Task AssignTicket()
+    {
+        if (selectedAgentId == 0)
+        {
+            modalError = "Please select an agent.";
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+            var request = new { AssignedToUserId = selectedAgentId };
+            await ApiService.PostAsync($"Interactions/{selectedTicketForAssign!.Id}/assign", request);
+            ShowSuccess($"Ticket {selectedTicketForAssign.TicketId} assigned successfully!");
+            CloseModals();
+            await LoadTickets();
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task BulkAssignTickets()
+    {
+        if (selectedAgentId == 0)
+        {
+            modalError = "Please select an agent.";
+            return;
+        }
+
+        try
+        {
+            isSaving = true;
+            var request = new { AssignedToUserId = selectedAgentId };
+            
+            foreach (var ticketId in selectedTicketIds)
+            {
+                await ApiService.PostAsync($"Interactions/{ticketId}/assign", request);
+            }
+            
+            var count = selectedTicketIds.Count;
+            selectedTicketIds.Clear();
+            ShowSuccess($"{count} ticket(s) assigned successfully!");
+            CloseModals();
+            await LoadTickets();
+        }
+        catch (Exception ex)
+        {
+            modalError = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ExportTickets()
+    {
+        try
+        {
+            var queryParams = new List<string>();
+            if (!string.IsNullOrEmpty(statusFilter))
+                queryParams.Add($"status={Uri.EscapeDataString(statusFilter)}");
+            
+            // Use POST for export
+            var endpoint = "Interactions/export";
+            if (queryParams.Count > 0)
+                endpoint += "?" + string.Join("&", queryParams);
+            
+            var bytes = await ApiService.GetBytesAsync(endpoint);
+            
+            // Trigger download
+            var fileName = $"tickets_export_{DateTime.Now:yyyyMMddHHmmss}.csv";
+            await JS.InvokeVoidAsync("downloadFile", fileName, "text/csv", Convert.ToBase64String(bytes));
+            
+            ShowSuccess("Export completed!");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error exporting tickets: {ex.Message}";
+        }
+    }
+
+    private async void ShowSuccess(string message)
+    {
+        successMessage = message;
+        showSuccessToast = true;
+        StateHasChanged();
+        await Task.Delay(3000);
+        showSuccessToast = false;
+        StateHasChanged();
+    }
+
+    private string TruncateText(string? text, int maxLength)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        return text.Length <= maxLength ? text : text.Substring(0, maxLength) + "...";
+    }
+
+    private string GetStatusColor(string status)
+    {
+        return status switch
+        {
+            "Open" => "primary",
+            "Assigned" => "warning",
+            "Resolved" => "success",
+            "Closed" => "secondary",
+            _ => "secondary"
+        };
+    }
+}

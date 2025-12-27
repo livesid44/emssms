@@ -1,0 +1,87 @@
+﻿@inherits LayoutComponentBase
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<div class="page @(sidebarCollapsed ? "sidebar-collapsed" : "")" data-theme="@currentTheme">
+    <div class="sidebar">
+        <NavMenu OnToggle="ToggleSidebar" IsCollapsed="sidebarCollapsed" />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <div class="d-flex align-items-center flex-grow-1">
+                <button class="btn btn-link p-0 me-3 sidebar-toggle-btn" style="color: var(--text-primary);" @onclick="ToggleSidebar" title="Toggle Menu">
+                    <i class="bi bi-list fs-4"></i>
+                </button>
+                <div class="d-flex align-items-center">
+                    <img src="techmlogo.png" 
+                         alt="Tech Mahindra" style="height: 32px;" class="me-3" 
+                         onerror="this.style.display='none'" />
+                    <span class="fw-bold" style="color: var(--text-primary);">Email Management System</span>
+                </div>
+            </div>
+            <div class="d-flex align-items-center">
+                <button class="theme-toggle me-3" @onclick="ToggleTheme" title="@(currentTheme == "dark" ? "Switch to Light Mode" : "Switch to Dark Mode")">
+                    <i class="bi @(currentTheme == "dark" ? "bi-sun-fill" : "bi-moon-fill")"></i>
+                </button>
+                <span class="text-muted me-3">@userName</span>
+                <button class="btn btn-outline-danger btn-sm" @onclick="Logout">
+                    <i class="bi bi-box-arrow-right me-1"></i>Logout
+                </button>
+            </div>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">🗙</a>
+</div>
+
+@code {
+    private bool sidebarCollapsed = true; // Collapsed by default
+    private string userName = "";
+    private string currentTheme = "light";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            userName = await LocalStorage.GetItemAsync<string>("userName") ?? "User";
+            currentTheme = await LocalStorage.GetItemAsync<string>("theme") ?? "light";
+            await ApplyTheme();
+            StateHasChanged();
+        }
+    }
+
+    private void ToggleSidebar()
+    {
+        sidebarCollapsed = !sidebarCollapsed;
+    }
+
+    private async Task ToggleTheme()
+    {
+        currentTheme = currentTheme == "light" ? "dark" : "light";
+        await LocalStorage.SetItemAsync("theme", currentTheme);
+        await ApplyTheme();
+    }
+
+    private async Task ApplyTheme()
+    {
+        await JS.InvokeVoidAsync("eval", $"document.documentElement.setAttribute('data-theme', '{currentTheme}')");
+    }
+
+    private async Task Logout()
+    {
+        await LocalStorage.RemoveItemAsync("authToken");
+        await LocalStorage.RemoveItemAsync("userName");
+        await LocalStorage.RemoveItemAsync("userRole");
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+}
