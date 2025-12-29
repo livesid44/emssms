@@ -13,7 +13,7 @@ Features
 - Checkpointing with last_run_utc to process only new messages (safe for scheduled Task Scheduler runs)
 - Structured logging (Serilog) to console and rolling file
 - Retry/backoff for transient Graph errors
-- Idempotent inserts (avoids duplicates on overlapping runs) based on MessageId UNIQUE constraint
+- All emails are inserted directly without duplicate checking
 
 Important configuration
 - Put your SQL Server connection string into ConnectionStrings:DefaultConnection in appsettings.json.
@@ -41,6 +41,6 @@ Task Scheduler notes
 - The app uses a metadata key "last_run_utc" stored in the Metadata table in the database. Each run:
   - Reads last_run_utc (defaults to UTC now - 7 days on first run),
   - Queries messages receivedDateTime >= last_run_utc and < nowUtc,
-  - Inserts messages idempotently,
+  - Inserts all messages directly (including duplicates if any),
   - Updates last_run_utc to nowUtc on successful completion.
 ```

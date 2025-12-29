@@ -27,7 +27,7 @@ IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Em
 BEGIN
     CREATE TABLE dbo.Emails (
         Id NVARCHAR(50) PRIMARY KEY,
-        MessageId NVARCHAR(200) UNIQUE,
+        MessageId NVARCHAR(200),
         InternetMessageId NVARCHAR(500),
         Subject NVARCHAR(1000),
         BodyHtml NVARCHAR(MAX),
@@ -65,11 +65,10 @@ END
 
     public void InsertEmail(EmailRecord r)
     {
-        // Idempotent insert: only insert if a row with same MessageId does not exist.
+        // Direct insert: all emails are inserted without duplicate checking.
         var sql = @"
 INSERT INTO dbo.Emails (Id, MessageId, InternetMessageId, Subject, BodyHtml, BodyText, SentTo, SentFrom, Cc, Bcc, SentDateTimeUtc, ReceivedDateTimeUtc, RawJson)
-SELECT @Id, @MessageId, @InternetMessageId, @Subject, @BodyHtml, @BodyText, @SentTo, @SentFrom, @Cc, @Bcc, @SentDateTimeUtc, @ReceivedDateTimeUtc, @RawJson
-WHERE NOT EXISTS (SELECT 1 FROM dbo.Emails WHERE MessageId = @MessageId);
+VALUES (@Id, @MessageId, @InternetMessageId, @Subject, @BodyHtml, @BodyText, @SentTo, @SentFrom, @Cc, @Bcc, @SentDateTimeUtc, @ReceivedDateTimeUtc, @RawJson);
 ";
         using var tran = _conn.BeginTransaction();
         using var cmd = _conn.CreateCommand();
