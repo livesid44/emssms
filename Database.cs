@@ -21,7 +21,7 @@ public class Database : IDisposable
 
     public void EnsureSchema()
     {
-        // Create Emails and Metadata tables if not exist (SQL Server compatible)
+        // Create Emails, Actions and Metadata tables if not exist (SQL Server compatible)
         var createSql = @"
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Emails]') AND type in (N'U'))
 BEGIN
@@ -42,6 +42,19 @@ BEGIN
     );
 END
 
+IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Actions]') AND type in (N'U'))
+BEGIN
+    CREATE TABLE dbo.Actions (
+        Id NVARCHAR(50) PRIMARY KEY,
+        InteractionId NVARCHAR(50) NOT NULL,
+        Comment NVARCHAR(MAX),
+        Disposition NVARCHAR(200),
+        SubDisposition NVARCHAR(200),
+        CreatedDateTimeUtc DATETIME2 NOT NULL,
+        FOREIGN KEY (InteractionId) REFERENCES dbo.Emails(Id)
+    );
+END
+
 IF NOT EXISTS (SELECT * FROM sys.objects WHERE object_id = OBJECT_ID(N'[dbo].[Metadata]') AND type in (N'U'))
 BEGIN
     CREATE TABLE dbo.Metadata (
@@ -53,6 +66,11 @@ END
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Emails_ReceivedDateTimeUtc' AND object_id = OBJECT_ID('dbo.Emails'))
 BEGIN
     CREATE INDEX IX_Emails_ReceivedDateTimeUtc ON dbo.Emails (ReceivedDateTimeUtc);
+END
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_Actions_InteractionId_CreatedDateTimeUtc' AND object_id = OBJECT_ID('dbo.Actions'))
+BEGIN
+    CREATE INDEX IX_Actions_InteractionId_CreatedDateTimeUtc ON dbo.Actions (InteractionId, CreatedDateTimeUtc DESC);
 END
 ";
         using var cmd = _conn.CreateCommand();
@@ -95,6 +113,30 @@ WHERE NOT EXISTS (SELECT 1 FROM dbo.Emails WHERE MessageId = @MessageId);
         _logger?.LogDebug("InsertEmail executed for MessageId={MessageId}", r.MessageId);
     }
 
+    public void InsertAction(ActionRecord a)
+    {
+        var sql = @"
+INSERT INTO dbo.Actions (Id, InteractionId, Comment, Disposition, SubDisposition, CreatedDateTimeUtc)
+VALUES (@Id, @InteractionId, @Comment, @Disposition, @SubDisposition, @CreatedDateTimeUtc);
+";
+        using var tran = _conn.BeginTransaction();
+        using var cmd = _conn.CreateCommand();
+        cmd.Transaction = tran;
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("@Id", (object)a.Id ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@InteractionId", (object)a.InteractionId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Comment", (object)a.Comment ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Disposition", (object)a.Disposition ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@SubDisposition", (object)a.SubDisposition ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@CreatedDateTimeUtc", a.CreatedDateTimeUtc);
+
+        cmd.ExecuteNonQuery();
+        tran.Commit();
+
+        _logger?.LogDebug("InsertAction executed for InteractionId={InteractionId}", a.InteractionId);
+    }
+
+
     public string? GetMetadata(string key)
     {
         using var cmd = _conn.CreateCommand();
@@ -128,6 +170,48 @@ ELSE
         tran.Commit();
         _logger?.LogDebug("Metadata set {Key}={Value}", key, value);
     }
+
+    public System.Data.DataTable GetTicketResolutionReport()
+    {
+        // Query to get ticket resolution report with latest action data (Comment, Disposition, SubDisposition)
+        var sql = @"
+SELECT 
+    e.Id,
+    e.MessageId,
+    e.InternetMessageId,
+    e.Subject,
+    e.SentTo,
+    e.SentFrom,
+    e.SentDateTimeUtc,
+    e.ReceivedDateTimeUtc,
+    la.Comment,
+    la.Disposition,
+    la.SubDisposition,
+    la.CreatedDateTimeUtc AS ActionCreatedDateTimeUtc
+FROM dbo.Emails e
+LEFT JOIN (
+    SELECT 
+        a.InteractionId,
+        a.Comment,
+        a.Disposition,
+        a.SubDisposition,
+        a.CreatedDateTimeUtc,
+        ROW_NUMBER() OVER (PARTITION BY a.InteractionId ORDER BY a.CreatedDateTimeUtc DESC) AS rn
+    FROM dbo.Actions a
+) la ON e.Id = la.InteractionId AND la.rn = 1
+ORDER BY e.ReceivedDateTimeUtc DESC;
+";
+        using var cmd = _conn.CreateCommand();
+        cmd.CommandText = sql;
+        
+        using var adapter = new SqlDataAdapter(cmd);
+        var dataTable = new System.Data.DataTable();
+        adapter.Fill(dataTable);
+        
+        _logger?.LogInformation("Generated ticket resolution report with {Count} records", dataTable.Rows.Count);
+        return dataTable;
+    }
+
 
     public void Dispose()
     {
